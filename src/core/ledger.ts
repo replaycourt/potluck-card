@@ -176,42 +176,34 @@ export function claim(l: Ledger, purchaseId: string, memberId: string, scope: Sc
   Object.assign(p, l.claims[p.id]);
 }
 
-/** What a member could still take for themselves, with `cents` of an open purchase no longer shared. */
-function selfRoom(l: Shares, memberId: string, cents: number, more = 0): number {
-  const paid = memberOf(l, memberId).paid + more;
-  const total = totalPaid(l) + more;
-  if (!total) return 0;
-  return Math.floor(((l.pot + more + personalTotal(l) + cents) * paid) / total) - personalOf(l, memberId);
-}
-type Shares = Pick<Ledger, 'pot' | 'purchases'> & { members: Pick<Member, 'id' | 'paid'>[] };
+/** What a member could still take for themselves, with `cents` of an open purchase no longer shared and `more` paid in first. */
+const selfRoom = (l: Shares & Pick<Ledger, 'pot'>, id: string, cents: number, more = 0): number =>
+  shares(paidIn(l, id, more), l.pot + more + cents)[l.members.findIndex((m) => m.id === id)] ?? 0;
 
 /** What someone has to pay in, in whole steps, before a purchase can be just for them. 0: their share is enough. */
-export function payFirst(l: Shares, memberId: string, cents: number, step: number): number {
+export function payFirst(l: Shares & Pick<Ledger, 'pot'>, id: string, cents: number, step: number): number {
   let more = 0;
-  while (cents > selfRoom(l, memberId, cents, more)) more += step;
+  while (cents > selfRoom(l, id, cents, more)) more += step;
   return more;
 }
 
+/** What someone who has not paid in yet would bear of all that was shared so far. `money`: what the group still has. */
+export const partSoFar = (l: Shares, money: number, id: string, cents: number): number =>
+  cents - shares(paidIn(l, id, cents), money + cents)[l.members.findIndex((m) => m.id === id)];
+
 export const personalOf = (l: Pick<Ledger, 'purchases'>, id: string) =>
   l.purchases.reduce((s, p) => s + (p.approved && p.claimedBy === id && p.scope === 'self' ? p.cents : 0), 0);
-const personalTotal = (l: Shares) => l.members.reduce((s, m) => s + personalOf(l, m.id), 0);
 
-/** Splits `cents` by weight; the parts always add up exactly (largest remainder, earlier first). */
-export function split(cents: number, weights: number[]): number[] {
-  const total = weights.reduce((a, b) => a + b, 0);
-  if (!total) return weights.map(() => 0);
-  const exact = weights.map((w) => (cents * w) / total);
-  const parts = exact.map(Math.floor);
-  let rest = cents - parts.reduce((a, b) => a + b, 0);
-  const order = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-  for (const [, i] of order) { if (rest <= 0) break; parts[i]++; rest--; }
-  return parts;
+/** Even parts that add up exactly; the odd cents go to the last ones. */
+export const evenly = (cents: number, n: number): number[] => Array.from({ length: n }, (_, i) => Math.floor((cents + i) / n));
+
+/** What is shared is split evenly between everyone who has paid in. */
+function evenPart(l: Shares, id: string, cents: number): number {
+  const payers = l.members.filter((m) => m.paid > 0), i = payers.findIndex((m) => m.id === id);
+  return i < 0 ? 0 : evenly(cents, payers.length)[i];
 }
 
-/**
- * What each member gets back from the pot, in member order. Shared costs weigh by what
- * everyone paid in; a purchase "just for me" is taken from that person's part alone.
- */
+/** What each member gets back from the pot, in member order. */
 export const refunds = (l: Ledger): number[] => shares(l, l.pot);
 
 export const spent = (l: Ledger) => l.purchases.reduce((s, p) => s + (p.approved ? p.cents : 0), 0);
@@ -227,31 +219,38 @@ export const stayed = (l: Ledger, back: number[]): number[] =>
 
 /**
  * Where someone's money went once the trip is over. The three add up to what they paid in and did
- * not get back. `carried`: when one person took more "just for me" than they had, the others bear the
- * rest; then it is above zero for them and below zero for that person.
+ * not get back. `carried`: when someone's money ran out, the others bear the rest; then it is above
+ * zero for them and below zero for that person.
  */
 export function whereItWent(trip: Pick<Ledger, 'fees' | 'purchases'> & { members: { id: string; paid: number; back: number; left: number }[] }, id: string): { spent: number; carried: number; costs: number } {
-  const i = trip.members.findIndex((m) => m.id === id), me = trip.members[i], paid = trip.members.map((m) => m.paid);
+  const me = trip.members.find((m) => m.id === id)!;
   const sum = (mine: (p: Purchase) => boolean) => trip.purchases.reduce((s, p) => s + (p.approved && mine(p) ? p.cents : 0), 0);
-  const spent = sum((p) => p.scope === 'self' && p.claimedBy === id) + split(sum((p) => p.scope !== 'self'), paid)[i];
-  const rest = me.paid - me.back - me.left - spent, more = rest - split(trip.fees, paid)[i];
+  const spent = sum((p) => p.scope === 'self' && p.claimedBy === id) + evenPart(trip, id, sum((p) => p.scope !== 'self'));
+  const rest = me.paid - me.back - me.left - spent, more = rest - evenPart(trip, id, trip.fees);
   const carried = Math.abs(more) > 2 ? more : 0; // two cents are rounding, and go with the costs
   return { spent, carried, costs: rest - carried };
 }
 
-function shares(l: Ledger, money: number): number[] {
-  const n = l.members.length;
-  const out = new Array<number>(n).fill(0);
-  const own = l.members.map((m) => personalOf(l, m.id));
-  let active = l.members.map((_, i) => i).filter((i) => l.members[i].paid > 0);
-  while (active.length) {
-    const pool = money + active.reduce((s, i) => s + own[i], 0);
-    const parts = split(pool, active.map((i) => l.members[i].paid));
-    const over = active.filter((i, k) => parts[k] < own[i]);
-    if (!over.length) { active.forEach((i, k) => { out[i] = parts[k] - own[i]; }); break; }
-    active = active.filter((i) => !over.includes(i));
+type Shares = Pick<Ledger, 'purchases'> & { members: Pick<Member, 'id' | 'paid'>[] };
+const paidIn = <S extends Shares>(l: S, id: string, more: number): S => ({ ...l, members: l.members.map((m) => (m.id === id ? { ...m, paid: m.paid + more } : m)) });
+
+/**
+ * What is left of everyone's money while the group still has `money`. A purchase "just for me" is
+ * taken from that person alone. Everything else that is gone, costs included, is borne in even
+ * parts by all who have paid in. Whoever has less than such a part gives what they have, and the
+ * others bear the rest: nobody ever owes anything.
+ */
+function shares(l: Shares, money: number): number[] {
+  const left = l.members.map((m) => m.paid - personalOf(l, m.id));
+  let gone = left.reduce((a, b) => a + b, 0) - money;
+  let bear = left.map((_, i) => i).filter((i) => left[i] > 0);
+  while (bear.length) {
+    const parts = evenly(gone, bear.length), short = bear.filter((i, k) => left[i] < parts[k]);
+    if (!short.length) { bear.forEach((i, k) => { left[i] -= parts[k]; }); break; }
+    for (const i of short) { gone -= left[i]; left[i] = 0; }
+    bear = bear.filter((i) => !short.includes(i));
   }
-  return out;
+  return left;
 }
 
 /**

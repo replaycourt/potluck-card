@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_PAY, MIN_LOAD, payFirst, type Purchase } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_PAY, MIN_LOAD, partSoFar, payFirst, type Purchase } from '../../src/core/ledger.ts';
 import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
 import { ApiFailure } from './api.ts';
 import { money, short, t, whole } from './i18n.ts';
@@ -193,6 +193,7 @@ function PaySheet({ view, me, start = view.suggested, compact, story, busy, hint
   const room = MAX_PAY - me.paid;
   const picks = [...new Set([5000, start, 15000])].filter((c) => c <= room).sort((a, b) => a - b);
   const [cents, setCents] = useState(start <= room ? start : picks[0] ?? STEP);
+  const late = !me.paid && view.purchases.some((p) => p.approved && p.scope !== 'self'); // whoever pays in now shares what was bought before
   return <>
     <h2>{me.paid ? t('Pay in more') : t('How much do you pay in?')}</h2>
     {story ? <div class="big">{short(cents)}</div> : <div class="big stepper">
@@ -202,6 +203,7 @@ function PaySheet({ view, me, start = view.suggested, compact, story, busy, hint
     </div>}
     {!compact && <div class="picks">{picks.map((c) => <button type="button" key={c} aria-pressed={c === cents} onClick={() => setCents(c)}>{short(c)}</button>)}</div>}
     <Pot view={view} me={me} draft={cents} />
+    {late && <p class="note">{t('Shared so far: your part would be {amount}.', { amount: money(partSoFar(view, leftOf(view), me.id, cents)) })}</p>}
     {!compact && <p class="note">{t('The card costs {card} once and {percent}% on what is loaded. You share that. What is left at the end comes back to you.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>}
     <div class="end">
       <button type="button" class={`btn ${hint === 'pay' ? 'hint' : ''}`} disabled={busy !== null} onClick={() => onPay(cents)}>{busy === 'pay' ? t('One moment') : t(compact ? 'Pay in {amount}' : 'Pay in {amount} of test money', { amount: short(cents) })}</button>

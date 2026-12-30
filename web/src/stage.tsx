@@ -76,7 +76,7 @@ export function Stage() {
     'Four friends go to Lisbon. First, everyone pays {put} into one pot.',
     'The pot becomes one card. That costs {cost}. All four have it on their phone.',
     'Ravi pays for dinner with it: {dinner}. All four see it at once.',
-    'Ravi taps “I did, for all of us”. So all four share the dinner.',
+    'Ravi taps “I did, for all of us”. So all four share the dinner evenly.',
     'A payment nobody knows? Anyone can freeze the card.',
     'Back home. Everyone gets back what is left of their money.',
   ];

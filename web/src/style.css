@@ -64,7 +64,9 @@ figure { margin: 0; }
 .gone.new::before { content: ''; position: absolute; inset: calc(var(--ry) * -1) 0 0; border-radius: 50% 50% 0 0 / var(--ry) var(--ry) 0 0; background: rgba(16, 48, 43, .11); }
 .gone.new b, .gone.new em { font-weight: 800; }
 @starting-style { .gone { flex-grow: 0 !important; } }
-.gone.row { min-height: 22px; } /* the final account: every line can be read, however small */
+/* Every line can be read, however little it is, as long as there is room for all of them. */
+.layer:not(.none), .gone { min-height: min(18px, calc(100% / var(--rows, 5))); }
+.gone.row { min-height: 22px; }
 /* never smaller than readable: a layer too thin for its label goes without */
 @container (height < 21px) { .layer > span, .gone > span { font-size: 14px !important; } }
 @container (height < 14px) { .layer > span, .gone > span { visibility: hidden; } }

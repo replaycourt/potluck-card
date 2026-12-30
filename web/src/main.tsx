@@ -38,7 +38,7 @@ const Home = () => <Shell>
   <section class="facts" aria-label={t('Good questions')}>
     <h2>{t('Good questions')}</h2>
     <div class="qa">
-      <article><h3>{t('We all have the same card. Who paid?')}</h3><p>{t('After each payment the phones ask. One tap is enough.')}</p></article>
+      <article><h3>{t('We all have the same card. Who paid?')}</h3><p>{t('After each payment the phones ask. One tap is enough. What is shared is split evenly between everyone who has paid in.')}</p></article>
       <article><h3>{t('What if someone spends everything?')}</h3><p>{t('Everyone sees each payment at once, and anyone can freeze the card. Only a small amount is on it, for example {limit}. More is loaded only once someone has said who paid.', { limit: short(LIMIT) })}</p></article>
       <article><h3>{t('Why not just pay and split later?')}</h3><p>{t('Because then one of you pays for everyone and has to ask for the money. Here nobody owes anybody anything.')}</p></article>
       <article><h3>{t('What does it cost?')}</h3><p>{t('The card costs {card}, once. Loading it costs {percent}%. Four people who load {load} pay about {each} each in total. The card’s bank may add small fees on some payments, such as abroad.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT, load: short(24_000), each: money(EACH_OF_FOUR) })}</p></article>

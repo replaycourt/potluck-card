@@ -13,6 +13,8 @@ One virtual card for the whole trip. Everyone chips in from their own phone, eve
 5. Anyone can freeze the card.
 6. At the end, one tap sends everyone what they paid in minus their share, in a single Solana transaction.
 
+What is shared, the costs of the card included, is split evenly between everyone who has paid in. A purchase "just for me" is taken from that person alone. Whoever runs out of money gives what they have, and the others bear the rest: nobody ever owes anything. Whoever pays in for the first time later on also shares what was bought before; the phone says how much that is.
+
 ## Why the money stays in the pot
 
 The Cards API has no limit per purchase and no way to take money back off a card. So the card is only filled up to the amount the group chose, and the balance is the limit. It carries more only when someone loads what a declined purchase was missing. Until someone says who paid, nothing goes onto the card at all.

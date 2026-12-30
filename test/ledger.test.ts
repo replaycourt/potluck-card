@@ -106,14 +106,14 @@ test('what each person still has adds up to pot and card, and only the buyer pay
   const a = has();
   buy(l, { id: 'p', merchant: 'Dinner', cents: 4000, approved: true });
   const b = has();
-  a.forEach((x, i) => assert.ok(Math.abs(b[i] / x - b[0] / a[0]) < 0.001, 'everyone thinner by the same share'));
+  a.forEach((x, i) => assert.ok(Math.abs(x - b[i] - 1000) <= 1, 'a quarter for everyone, however much they paid in'));
   L.claim(l, 'p', 'm1', 'self');
   const c = has();
   assert.ok(c[1] < b[1]);
   [0, 2, 3].forEach((i) => assert.ok(Math.abs(c[i] - a[i]) <= 1, 'the others are back where they were'));
 });
 
-test('the rest goes back in proportion and adds up to the cent', () => {
+test('the rest goes back and adds up to the cent', () => {
   const l = trip();
   start(l);
   buy(l, { id: 'p1', merchant: 'Tasca Azul', cents: 4820, approved: true });
@@ -274,6 +274,41 @@ test('someone took more for themselves than they had: the others see that they c
   assert.ok(all[0].carried < -5000 && all.slice(1).every((w) => w.spent === 6025 && w.carried > 1700), JSON.stringify(all));
 });
 
+const dinner = (l: L.Ledger, id: string, cents = 4000, who = 'm0', scope: L.Scope = 'everyone') => { buy(l, { id, merchant: 'Dinner', cents, approved: true }); L.claim(l, id, who, scope); land(l, L.takeRefill(l)); };
+
+test('paying in more later changes nobody else, and costs nothing', () => {
+  const l = trip(6000, [10000, 10000, 10000, 10000]);
+  start(l);
+  dinner(l, 'a');
+  const before = L.holdings(l);
+  L.pay(l, 'm0', 2000);
+  assert.deepEqual(L.holdings(l), [before[0] + 2000, ...before.slice(1)]);
+});
+
+test('whoever pays in for the first time after a dinner shares it too, and is told how much that is', () => {
+  const l = trip(6000, [10000, 10000, 10000, 0]);
+  start(l);
+  dinner(l, 'a', 6000);
+  const before = L.holdings(l), told = L.partSoFar(l, before.reduce((a, b) => a + b, 0), 'm3', 10000);
+  assert.equal(before[3], 0);
+  L.pay(l, 'm3', 10000);
+  const after = L.holdings(l);
+  assert.equal(10000 - after[3], told);
+  assert.ok(Math.abs(told - (6000 + l.fees) / 4) < 1, 'a quarter of dinner and costs');
+  after.slice(0, 3).forEach((x, i) => assert.ok(x > before[i], 'the others get some of it back'));
+});
+
+test('who put in only a little gives that, the others bear the rest, and paying in later takes it back over', () => {
+  const l = trip(6000, [10000, 10000, 10000, 1000]);
+  start(l);
+  dinner(l, 'a', 6000);
+  const gone = 6000 + l.fees, short = L.holdings(l);
+  assert.equal(short[3], 0);
+  short.slice(0, 3).forEach((x) => assert.ok(Math.abs(10000 - x - (gone - 1000) / 3) < 1));
+  L.pay(l, 'm3', 9000);
+  L.holdings(l).forEach((x) => assert.ok(Math.abs(10000 - x - gone / 4) < 1, 'even again'));
+});
+
 test('what is missing is not loaded when it must not or cannot be', () => {
   const l = trip();
   start(l);
@@ -301,8 +336,8 @@ test('a failed load puts every cent back', () => {
 });
 
 test('random trips always balance and never pay out more than the pot', () => {
-  let seed = 7;
-  const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  let seed = 7, selfs = 0;
+  const rnd = (n: number) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
   for (let t = 0; t < 400; t++) {
     const l = trip(1000 + rnd(9000), Array.from({ length: 1 + rnd(6) }, () => rnd(30000)).map((x) => (x < 100 ? 0 : x)));
     start(l);
@@ -311,7 +346,23 @@ test('random trips always balance and never pay out more than the pot', () => {
       const cents = 1 + rnd(7000);
       const reason = cents > l.card.balance ? ('limit' as const) : undefined;
       buy(l, { id: `p${i}`, merchant: 'X', cents, approved: !reason, reason });
-      if (!reason) { try { L.claim(l, `p${i}`, `m${rnd(l.members.length)}`, rnd(2) ? 'self' : 'everyone'); } catch (e) { assert.ok(e instanceof L.RuleError); } }
+      if (!reason) {
+        const who = rnd(l.members.length), self = rnd(2) > 0;
+        try { L.claim(l, `p${i}`, `m${who}`, self ? 'self' : 'everyone'); } catch (e) { assert.ok(e instanceof L.RuleError); L.claim(l, `p${i}`, `m${who}`, 'everyone'); }
+        if (l.claims[`p${i}`].scope === 'self') {
+          selfs++;
+          const never = L.holdings({ ...l, purchases: l.purchases.slice(0, -1) });
+          L.holdings(l).forEach((x, k) => assert.ok(k === who ? x === never[k] - cents : x === never[k], 'just for me: the buyer pays all of it, nobody else a cent'));
+        }
+      }
+      if (!rnd(3)) {
+        const k = rnd(l.members.length), before = L.holdings(l), first = !l.members[k].paid, more = 100 + rnd(5000);
+        if (l.members[k].paid + more <= L.MAX_PAY) {
+          L.pay(l, `m${k}`, more);
+          const after = L.holdings(l), nobodyShort = l.members.every((m, j) => !m.paid || j === k || before[j] > 0) && (first || before[k] > 0);
+          before.forEach((x, j) => { if (j !== k) assert.ok(nobodyShort && !first ? after[j] === x : after[j] >= x, 'never less for the others'); });
+        }
+      }
       const r = (rnd(2) && L.takeMissing(l, `p${i}`)) || L.takeRefill(l);
       if (r) { if (rnd(5)) land(l, r); else L.failLoad(l, r); }
       assert.ok(l.pot >= 0 && l.card.balance >= 0);
@@ -323,4 +374,5 @@ test('random trips always balance and never pay out more than the pot', () => {
     assert.equal(parts.reduce((a, b) => a + b, 0), pot);
     ended(l, parts);
   }
+  assert.ok(selfs > 100, `${selfs} purchases just for one`);
 });

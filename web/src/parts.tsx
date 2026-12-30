@@ -65,7 +65,7 @@ export function Pot({ view, me, draft = 0, names }: PotProps) {
   const size = (m: PublicMember) => (view.settled ? m.back : m.left);
   const text = view.settled ? t('The pot is empty. {parts}.', { parts: layers.map((m) => t('{amount} went back to {name}', { amount: money(m.back), name: m.name })).join(', ') }) : t('{amount} left. {parts}.', { amount: money(leftOf(view)), parts: layers.filter((m) => m.left > 0).map((m) => `${m.id === me?.id ? t('You') : m.name} ${money(m.left)}`).join(', ') });
   return (
-    <div class="pot" role="img" aria-label={text}><div class="pot-in">
+    <div class="pot" role="img" aria-label={text}><div class="pot-in" style={{ '--rows': layers.length + 4 }}>
       {layers.map((m) => (
         <div key={m.id} class={`layer ${m.id === me?.id ? 'own' : ''} ${size(m) > 0 ? '' : 'none'} ${view.settled ? 'went' : ''}`} style={{ ...seatStyle(m.seat), flexGrow: size(m) }}>
           <span><b>{m.id === me?.id ? t('You') : m.name}</b>{!names && <em>{view.settled ? '−' : ''}{say(size(m))}</em>}</span>
