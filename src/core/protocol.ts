@@ -1,54 +1,103 @@
 // What phones and server say to each other.
-import type { Card, Purchase, Scope } from './ledger.ts';
-export type { Card, Purchase, Scope };
+import { MAX_PAYMENTS, mayAct, memberOf, ownCard, type Card, type Entry, type Purchase } from './ledger.ts';
+export type { Card, Entry, Purchase };
 
-export interface PublicMember { id: string; name: string; seat: number; paid: number; /** From the pot, if the trip ended now. */ back: number; /** Their part of everything the group still has, pot and card. After the trip: of what stayed on the card. */ left: number }
+export interface PublicMember {
+  id: string;
+  name: string;
+  seat: number;
+  paid: number;
+  /** A companion: goes along and pays the bills. */
+  goes: boolean;
+  /** An example family of the demo. The page says so wherever it shows them. */
+  example?: boolean;
+  /** Their part of everything the group still has, in the pot and on the cards. After the trip: 0. */
+  left: number;
+  /** From the pot, if the trip ended now. After the trip: as it was paid out. The same goes for the next two. */
+  back: number;
+  /** What they have on their card. */
+  keeps: number;
+  /** Their part of what is lost with cards. */
+  lost: number;
+}
+
+export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {
+  /** Went to it and was not spent. Of a closed card: what is lost with it. */
+  left: number;
+  /** How much of that belongs to the others, if the trip ended now. */
+  owes: number;
+  /** An answer of the card service is missing. Until it is there, nobody can pay with this card. */
+  checking: boolean;
+  /** Something everyone should know about this card, such as money that did not get onto it. */
+  notice: string | null;
+  /** The stand-in answers for this card, because there is no Vibed key or no room for another card. */
+  standIn: boolean;
+  /** What the server would accept right now: load and shop from its holder, freeze and lose from every companion. */
+  can: Record<'load' | 'shop' | 'freeze' | 'lose', boolean>;
+}
+
 export type ReceiptState = 'sending' | 'confirmed' | 'offline';
-export interface Receipt { id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; member?: string; signature?: string }
+/** One transfer on Solana. `members`: whom it is for, up to ten in a refund. */
+export interface Receipt { id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string }
 
+/** The same for every phone. Nothing in it opens more than a payer may do. */
 export interface TripView {
   code: string;
   name: string;
-  limit: number;
   suggested: number;
+  /** Friends instead of a class: whoever pays in may do what companions do. */
+  everyonePays: boolean;
   members: PublicMember[];
   pot: number;
   fees: number;
-  card: Card;
+  cards: PublicCard[];
   purchases: Purchase[];
+  /** Everything that changed the pot, in order, each with its fee. Adds up to the pot. */
+  entries: Entry[];
   receipts: Receipt[];
-  lastDay: boolean;
   settled: boolean;
   settling: boolean;
-  /** Something everyone should know, such as a card that could not be made. */
+  /** Something everyone should know about the whole trip. */
   notice: string | null;
-  /** The card is lost, and what was on it with it. The pot is not. */
-  cardGone: boolean;
-  /** An answer of the card service is missing. Until it is there, nobody can pay. */
-  checking: boolean;
-  /** What the server would accept right now. The page offers exactly this. */
-  can: Record<Action['do'], boolean>;
-  needed: number; // still missing before the card can be made
-  missing: number; // what the last purchase needs on top of what is on the card, if the pot has it
-  onCardAtEnd: number;
+  /** What the server would accept right now from somebody who may do it: see `mayAct`. */
+  can: Record<'pay' | 'take' | 'settle', boolean>;
+  needed: number; // still missing in the pot before somebody can take a card
   back: number;
   potAddress: string | null;
-  engine: 'sandbox' | 'local'; // local: the stand-in answers, because there is no Vibed key or no room for another card
+  engine: 'sandbox' | 'local'; // local: the stand-in answers for at least one card
   chain: 'devnet' | 'off';
 }
 
 export type Action =
   | { do: 'pay'; cents: number }
-  | { do: 'shop'; merchant: string; cents: number }
-  | { do: 'claim'; purchase: string; scope: Scope }
-  | { do: 'load'; purchase: string } // what was missing on the card for this one
-  | { do: 'freeze'; on: boolean }
-  | { do: 'lastday'; on: boolean }
+  // All of these only for companions, or for everyone on a trip where everyone pays.
+  | { do: 'take' } // a card of one's own
+  | { do: 'load'; cents: number } // the bill: what is missing for it goes from the pot to one's own card
+  | { do: 'shop'; merchant: string; cents: number } // with one's own card
+  | { do: 'freeze'; card: string; on: boolean }
+  | { do: 'lose'; card: string } // for good
   | { do: 'settle' };
+
+/**
+ * What this person can do right now: exactly what the server accepts from them, up to the amount.
+ * load, shop, freeze and lose are about their own card; for the card of somebody else see its `can`.
+ */
+export function offered(v: TripView, id: string): Record<Action['do'], boolean> {
+  const me = memberOf(v, id), may = mayAct(v, me), own = ownCard(v, id), mine = v.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === id);
+  const card = (what: keyof PublicCard['can']) => may && !!own?.can[what];
+  return {
+    pay: v.can.pay && mine.length < MAX_PAYMENTS && !mine.some((r) => r.state === 'sending'),
+    take: may && v.can.take && !own && (me.goes || me.paid > 0),
+    load: card('load'), shop: card('shop'), freeze: card('freeze'), lose: card('lose'),
+    settle: may && v.can.settle,
+  };
+}
 
 /** What this server is connected to, so the page never claims more than is true. */
 export interface Status { engine: TripView['engine']; chain: TripView['chain'] }
-export interface Joined { code: string; member: string; token: string }
+/** `key` makes whoever joins with it a companion. Only who starts the trip and the companions get to see it. */
+export interface Created { code: string; key: string }
+export interface Joined { code: string; member: string; token: string; goes: boolean; key?: string }
 export interface ApiError { error: { code: string; message: string } }
 
 export const NAME_MAX = 16;

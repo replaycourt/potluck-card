@@ -14,6 +14,7 @@ export const MIN_LOAD = 900;
 export const MAX_MEMBERS = 40;
 export const MAX_CARDS = 3; // per trip, one per companion: the sandbox holds 50 for all visitors together
 export const MAX_PAY = 50_000;
+export const MAX_PAYMENTS = 20; // per person: every one of them is a transfer that everyone sees
 export const MIN_BILL = 50;
 export const MAX_BILL = 100_000;
 
@@ -52,6 +53,7 @@ export interface Card {
   closed?: 'lost' | 'gone';
   lostBy?: string;
   at: number;
+  closedAt?: number;
 }
 
 /** Money that went from the pot to a card, landed or not. */
@@ -211,6 +213,7 @@ export function close(l: Ledger, card: string, why: 'lost' | 'gone', by?: string
   const c = cardOf(l, card);
   if (c.closed) throw new RuleError('CLOSED', 'This card is closed for good.');
   c.closed = why;
+  c.closedAt = ++l.n;
   if (by) c.lostBy = by;
 }
 
@@ -346,7 +349,7 @@ export function entries(l: Ledger): Entry[] {
     const lost = c.closed ? Math.max(0, rest) : l.end ? Math.min(c.loading, Math.max(0, rest)) : 0;
     if (rest < 0) list.push({ kind: 'over', card: c.id, cents: -rest, fee: open, at: last });
     else if (rest > lost || (open && !lost)) list.push({ kind: 'load', card: c.id, cents: lost - rest || 0, fee: open, at: last });
-    if (lost) list.push({ kind: 'lost', card: c.id, cents: -lost, fee: rest > lost ? 0 : open, at: last });
+    if (lost) list.push({ kind: 'lost', card: c.id, cents: -lost, fee: rest > lost ? 0 : open, at: c.closedAt ?? Infinity });
   }
   list.sort((a, b) => a.at - b.at);
   const back = l.end && sum(l.end.back);

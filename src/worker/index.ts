@@ -101,13 +101,14 @@ export class Trip extends DurableObject<Env> {
   async create(code: string, input: Record<string, unknown>) {
     return answer(async () => {
       if (this.engine) throw new RuleError('TAKEN', 'Try again.');
-      this.start(await Engine.create(code, input, await this.deps()));
-      return this.engine!.view();
+      const { engine, created } = await Engine.create(code, input, await this.deps());
+      this.start(engine);
+      return created; // the only time that the server names the key by itself
     });
   }
   private need(): Engine { if (!this.engine) throw new RuleError('NO_TRIP', 'This trip does not exist or has ended.'); return this.engine; }
   async view() { return answer(async () => this.need().view()); }
-  async join(name: unknown) { return answer(() => this.need().join(name)); }
+  async join(name: unknown, key: unknown) { return answer(() => this.need().join(name, key)); }
   async act(token: string | null, action: Action) {
     return answer(async () => {
       const e = this.need();
@@ -118,12 +119,12 @@ export class Trip extends DurableObject<Env> {
     });
   }
 
-  /** The card service says something happened on this trip's card. */
+  /** The card service says something happened on a card of this trip. */
   async sync(data: unknown): Promise<void> { try { await this.engine?.sync(data); } finally { this.work(); } }
 
   override async fetch(_request: Request): Promise<Response> {
     if (!this.engine) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');
-    if (this.ctx.getWebSockets().length >= 60) return fail(429, 'FULL', 'Too many open screens on this trip.');
+    if (this.ctx.getWebSockets().length >= 100) return fail(429, 'FULL', 'Too many open screens on this trip.');
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     server.send(JSON.stringify(this.engine.view()));
@@ -201,7 +202,7 @@ export default {
     if (post && (verb === 'join' || verb === 'act')) {
       const input = await body(request);
       if (!input) return fail(400, 'BAD_JSON', 'Bad body.');
-      if (verb === 'join') return trip.join(input.name);
+      if (verb === 'join') return trip.join(input.name, input.key);
       const token = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? null;
       return trip.act(token, input as unknown as Action);
     }
