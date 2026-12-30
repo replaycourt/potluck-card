@@ -831,6 +831,7 @@ test('the card is gone in the middle of a trip: everyone is told, and the pot go
     await idle();
     const v = e.view();
     assert.match(v.notice!, /card is gone/, what);
+    assert.equal(v.checking, false, what);
     assert.deepEqual([v.can.shop, v.can.freeze, v.can.settle, v.pot], [false, false, true, 31810], what);
     await e.act(who[0], { do: 'settle' });
     assert.equal(e.view().back, 31810);

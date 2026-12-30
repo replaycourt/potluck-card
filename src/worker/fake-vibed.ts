@@ -1,5 +1,6 @@
-// A stand-in for the sandbox: same shapes, in memory of the trip. Used by the tests and
-// when no test key is set; the page then says so.
+// A stand-in for the sandbox: same shapes and decisions, all it knows is saved with the trip.
+// Used by the tests, without a test key, and by a trip for whose card the sandbox had no room;
+// the page then says so.
 import { VibedError, type Vibed, type VibedCard, type VibedPayment, type VibedTx } from './vibed.ts';
 
 export interface FakeState { n: number; payments: Record<string, VibedPayment & { kind: 'card' | 'topup' }>; cards: Record<string, VibedCard & { balance_usd: number; frozen: boolean }>; seen: Record<string, unknown>; txs: Record<string, VibedTx[]> }

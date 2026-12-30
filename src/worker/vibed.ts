@@ -8,9 +8,9 @@ export class VibedError extends Error {
   status: number; code: string; retryAfter: number;
   constructor(status: number, code: string, message: string, retryAfter = 0) { super(message); this.status = status; this.code = code; this.retryAfter = retryAfter; }
   /** Worth another try with the same Idempotency-Key. */
+  get temporary() { return this.status === 429 || this.status >= 500 || this.status === 0 || this.code === 'CARD_NOT_ACTIVE'; }
   /** No room for another card. The API has no code for it, so this sentence is the only sign. */
   get full() { return this.status === 400 && /holds up to \d+ open cards/i.test(this.message); }
-  get temporary() { return this.status === 429 || this.status >= 500 || this.status === 0 || this.code === 'CARD_NOT_ACTIVE'; }
 }
 
 /** Something answered as if this were real money. Never retried. */

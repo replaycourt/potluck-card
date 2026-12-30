@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import qrcode from 'qrcode-generator';
 import type { PublicMember, TripView } from '../../src/core/protocol.ts';
-import { money, t, whole } from './i18n.ts';
+import { money, short, t, whole } from './i18n.ts';
 
 /** One colour per person, with the text colour that reads on it. */
 const LIGHT = '#fff', INK = '#10302B';
@@ -51,6 +51,7 @@ interface PotProps {
  * is left, the empty strips above them what is gone, and the whole glass what was paid in.
  */
 export function Pot({ view, me, draft = 0, names }: PotProps) {
+  const say = names ? whole : short;
   const layers = view.members;
   const paid = view.members.reduce((s, m) => s + m.paid, 0);
   const bought = view.purchases.filter((p) => p.approved);
@@ -66,14 +67,14 @@ export function Pot({ view, me, draft = 0, names }: PotProps) {
     <div class="pot" role="img" aria-label={text}><div class="pot-in">
       {layers.map((m) => (
         <div key={m.id} class={`layer ${m.id === me?.id ? 'own' : ''} ${size(m) > 0 ? '' : 'none'} ${view.settled ? 'went' : ''}`} style={{ ...seatStyle(m.seat), flexGrow: size(m) }}>
-          <span><b>{m.id === me?.id ? t('You') : m.name}</b>{!names && <em>{view.settled ? '−' : ''}{whole(size(m))}</em>}</span>
+          <span><b>{m.id === me?.id ? t('You') : m.name}</b>{!names && <em>{view.settled ? '−' : ''}{say(size(m))}</em>}</span>
         </div>
       ))}
-      {draft > 0 && me && <div key="draft" class="layer own draft" style={{ ...seatStyle(me.seat), flexGrow: draft }}><span><b>{me.paid ? t('More') : t('You')}</b><em>{whole(draft)}</em></span></div>}
-      {last && <div key={last.id} class={`gone ${last.claimedBy ? '' : 'new'}`} style={{ flexGrow: last.cents }}><span><b>{t(last.merchant)}</b><em>−{whole(last.cents)}</em></span></div>}
-      {before > 0 && <div key="before" class="gone" style={{ flexGrow: before }}><span><b>{bought.length > 2 ? t('Earlier') : t(bought[0].merchant)}</b><em>−{whole(before)}</em></span></div>}
-      {view.fees > 0 && <div key="fees" class="gone" style={{ flexGrow: view.fees }}><span><b>{t('Costs')}</b><em>−{whole(view.fees)}</em></span></div>}
-      {view.settled && view.onCardAtEnd > 0 && <div key="stays" class="gone" style={{ flexGrow: view.onCardAtEnd }}><span><b>{t('Still on the card')}</b><em>−{whole(view.onCardAtEnd)}</em></span></div>}
+      {draft > 0 && me && <div key="draft" class="layer own draft" style={{ ...seatStyle(me.seat), flexGrow: draft }}><span><b>{me.paid ? t('More') : t('You')}</b><em>{say(draft)}</em></span></div>}
+      {last && <div key={last.id} class={`gone ${last.claimedBy ? '' : 'new'}`} style={{ flexGrow: last.cents }}><span><b>{t(last.merchant)}</b><em>−{say(last.cents)}</em></span></div>}
+      {before > 0 && <div key="before" class="gone" style={{ flexGrow: before }}><span><b>{bought.length > 2 ? t('Earlier') : t(bought[0].merchant)}</b><em>−{say(before)}</em></span></div>}
+      {view.fees > 0 && <div key="fees" class="gone" style={{ flexGrow: view.fees }}><span><b>{t('Costs')}</b><em>−{say(view.fees)}</em></span></div>}
+      {view.settled && view.onCardAtEnd > 0 && <div key="stays" class="gone" style={{ flexGrow: view.onCardAtEnd }}><span><b>{t('Still on the card')}</b><em>−{say(view.onCardAtEnd)}</em></span></div>}
       {room > 0 && <div key="room" class="gone room" style={{ flexGrow: room }}><span><b>{absent.length ? t('{names}: not yet', { names: absent.map((m) => m.id === me?.id ? t('You') : m.name).join(', ') }) : ''}</b></span></div>}
     </div></div>
   );
@@ -100,14 +101,14 @@ export function CardFace({ view, plain }: { view: TripView; /** A picture of the
     <div class={`card ${state}`} role="img" aria-label={t('Virtual card for {name}. {says}', { name: t(view.name), says: live && !plain ? `${money(card.balance)}. ${says}` : says })}>
       <div class="card-row"><b>{t(view.name)}</b><Waves /></div>
       <div class="card-sum">{plain ? '' : live ? <Amount cents={card.balance} /> : state === 'making' ? t('One moment') : t('No card yet')}</div>
-      <MiniLayers view={view} />
+      <MiniLayers view={view} full={plain} />
       <div class="card-row"><span>{card.last4 && !card.frozen && !plain ? `•••• ${card.last4}` : ''}</span><span class="says">{says || t('Virtual card')}</span></div>
     </div>
   );
 }
 
-function MiniLayers({ view }: { view: TripView }) {
-  const share = view.card.status === 'active' ? Math.min(1, view.card.balance / view.limit) : 0;
+function MiniLayers({ view, full }: { view: TripView; /** A picture of a card that is not made yet. */ full?: boolean }) {
+  const share = view.card.status === 'active' ? Math.min(1, view.card.balance / view.limit) : full ? 1 : 0;
   return <div class="card-fill"><div style={{ '--level': share }}>{view.members.map((m) => <i key={m.id} style={{ ...seatStyle(m.seat), flexGrow: m.paid }} />)}</div></div>;
 }
 

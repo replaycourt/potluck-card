@@ -22,19 +22,18 @@ function Shell({ children, small }: { children: ComponentChildren; small?: boole
 }
 
 /** Says only what this server is really connected to. */
-function RealPart({ status }: { status: Status | null }) {
+function RealPart() {
+  const [status, setStatus] = useState<Status | null>(null);
+  useEffect(() => { readStatus().then(setStatus, () => {}); }, []);
   if (!status) return null;
   return <>
     <h2>{t('What is real in this demo')}</h2>
-    <p class="real">{status.engine === 'sandbox' ? t('The card is a test card from the Vibed Cards API sandbox: made, loaded, charged, frozen and refilled through the same calls a live card uses.') : t('The card is simulated on our own server right now, with the same steps as the Vibed Cards API.')} {status.chain === 'devnet' ? t('The pot is an address on Solana devnet. Paying in and paying back are devnet transactions in Circle’s test USDC, at one hundredth of the amount shown.') : t('Payments are simulated right now, nothing goes to Solana.')} {t('No real card, no real money. The names are made up.')}</p>
+    <p class="real">{status.engine === 'sandbox' ? t('The card is a test card from Vibed, a service that makes payment cards for other apps. It is made, loaded, used and frozen through the same calls as a real one (Vibed Cards API, sandbox).') + ' ' + t('When their test service is full, our own server plays the card, and the trip says so.') : t('Right now our own server plays the card, with the same steps as Vibed, a service that makes payment cards for other apps.')} {status.chain === 'devnet' ? t('The pot is an account on the test network of Solana, a network for sending digital money. Paying in and paying back are transfers there, in Circle’s test USDC on devnet, at one hundredth of the amount shown.') : t('Right now no money is sent anywhere, not even test money.')} {t('No real card, no real money. The names are made up.')}</p>
     <p class="real">{t('With a live card, topping up usually takes a few minutes instead of seconds.')}</p>
   </>;
 }
 
-function Home() {
-  const [status, setStatus] = useState<Status | null>(null);
-  useEffect(() => { readStatus().then(setStatus, () => {}); }, []);
-  return <Shell>
+const Home = () => <Shell>
   <Stage />
   <section class="facts" aria-label={t('Good questions')}>
     <h2>{t('Good questions')}</h2>
@@ -44,10 +43,9 @@ function Home() {
       <article><h3>{t('Why not just pay and split later?')}</h3><p>{t('Because then one of you pays for everyone and has to ask for the money. Here nobody owes anybody anything.')}</p></article>
       <article><h3>{t('What does it cost?')}</h3><p>{t('The card costs {card}, once. Loading it costs {percent}%. Four people who load {load} pay about {each} each in total. The card’s bank may add small fees on some payments, such as abroad.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT, load: short(24_000), each: money(EACH_OF_FOUR) })}</p></article>
     </div>
-    <RealPart status={status} />
+    <RealPart />
   </section>
 </Shell>;
-}
 
 function NewTrip() {
   const [name, setName] = useState('');

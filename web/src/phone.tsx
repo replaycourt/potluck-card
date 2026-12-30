@@ -13,8 +13,8 @@ const link = (r?: Receipt) => r?.signature ? `https://explorer.solana.com/tx/${r
 function ReceiptLine({ receipt }: { receipt?: Receipt }) {
   if (!receipt) return <span class="receipt">{t('The pot was empty at the end')}</span>;
   const url = link(receipt);
-  if (url) return <a class="receipt" href={url} target="_blank" rel="noreferrer">{t('Receipt on Solana devnet')}</a>;
-  return <span class="receipt">{receipt.state === 'sending' ? t('Sending on Solana devnet') : t('Not on Solana: test network unavailable')}</span>;
+  if (url) return <a class="receipt" href={url} target="_blank" rel="noreferrer">{t('See the receipt')}</a>;
+  return <span class="receipt">{receipt.state === 'sending' ? t('On its way') : t('Test money: nothing was really sent')}</span>;
 }
 
 export interface PhoneProps {
@@ -103,7 +103,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
     body = <>
       <h2>{ready ? t('Finish the trip') : t('Get the money back')}</h2>
       <ul class="people">{view.members.map((m) => <li key={m.id}><i style={seatStyle(m.seat)} /><span>{m.id === me.id ? t('You') : m.name}</span><b>{money(m.back)}</b></li>)}</ul>
-      <p class="note">{view.back ? t('Everyone gets back what is left in the pot.') : t('Nothing is left in the pot.')}{view.onCardAtEnd > 0 && ` ${t('{amount} is on the card. You can still spend it, but it cannot be paid out.', { amount: money(view.onCardAtEnd) })}${ready && !view.lastDay ? ` ${t('To use it up first, go back and tap “Last day”. Then the card is not topped up any more.')}` : ''}`}</p>
+      <p class="note">{view.back ? t('Everyone gets back what is left in the pot.') : t('Nothing is left in the pot.')}{view.onCardAtEnd > 0 && ` ${t(can.freeze || !ready ? '{amount} is on the card. You can still spend it, but it cannot be paid out.' : '{amount} was on the card and is gone with it.', { amount: money(view.onCardAtEnd) })}${can.freeze && !view.lastDay ? ` ${t('To use it up first, go back and tap “Last day”. Then the card is not topped up any more.')}` : ''}`}</p>
       <div class="end">
         {button('settle', view.back ? t('Send {amount} back', { amount: money(view.back) }) : 'Close the trip', { do: 'settle' }, '', !can.settle)}
         {back}
@@ -113,7 +113,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
     body = <>
       <div class="big"><Amount cents={leftOf(view)} round={story} /></div>
       <p class="cap">{ready ? (view.pot ? t('left for all of you') : t('left for all of you, all of it on the card')) : card.status === 'issuing' ? t('in the pot. The card is being made.') : paying ? t('in the pot. Your money is on its way.') : view.needed > 0 && !story ? t('in the pot. {amount} more and you get the card.', { amount: money(view.needed) }) : t('in the pot')}</p>
-      {ready && !(story && !card.frozen) && <CardLine view={view} />}
+      {ready && can.freeze && !(story && !card.frozen) && <CardLine view={view} />}
       {ready && view.lastDay && !open && !story && <p class="cap">{t('Last day: the card is not topped up any more.')}</p>}
       {checking ? <p class="line dark" role="status">{t('Checking the last payment')}</p>
         : open ? <AskLine open={open} quiet={story} onMe={() => { setMine(true); setNotMe(null); }} />

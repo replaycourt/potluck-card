@@ -30,7 +30,7 @@ export interface TripView {
   onCardAtEnd: number;
   back: number;
   potAddress: string | null;
-  engine: 'sandbox' | 'local'; // local: no Vibed key, a stand-in answers
+  engine: 'sandbox' | 'local'; // local: the stand-in answers, because there is no Vibed key or no room for another card
   chain: 'devnet' | 'off';
 }
 

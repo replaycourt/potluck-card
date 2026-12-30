@@ -8,11 +8,11 @@ import { CardFace, Pot, Qr, seatStyle } from './parts.tsx';
 import { Phone } from './phone.tsx';
 
 
-/** What the page shows before anybody has pressed anything: everyone has paid in. */
+/** What the page shows before anybody has pressed anything: everyone has paid in, there is no card yet. */
 const PAID_IN: TripView = {
-  code: '', name: 'Lisbon trip', limit: LIMIT, suggested: PUT, pot: 0, fees: 0,
+  code: '', name: 'Lisbon trip', limit: LIMIT, suggested: PUT, pot: CAST.length * PUT, fees: 0,
   members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: PUT, left: PUT, back: 0 })),
-  card: { status: 'active', frozen: false, balance: LIMIT, loading: 0 }, purchases: [], receipts: [],
+  card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], receipts: [],
   lastDay: false, settled: false, settling: false, notice: null, checking: false, can: { pay: true, shop: true, claim: true, freeze: true, lastday: true, settle: true },
   needed: 0, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
 };
@@ -183,7 +183,7 @@ export function Stage() {
         <h2>{guests.length ? t('{names} joined', { names: guests.map((g) => g.name).join(', ') }) : t('Join with your own phone')}</h2>
         {live?.engine === 'local' && <p>{t('This trip runs with our own copy of the card service.')}</p>}
         <p>{url ? <>{before}{link}{after}</> : t('Tap “Try it yourself”. Then a code appears here for your phone.')}</p>
-        {live?.potAddress && live.chain === 'devnet' && <p><a href={`https://explorer.solana.com/address/${live.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See this pot on Solana devnet')}</a></p>}
+        {live?.potAddress && live.chain === 'devnet' && <p><a href={`https://explorer.solana.com/address/${live.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See this pot on the test network (Solana devnet)')}</a></p>}
         <p><a class="btn soft" href="/new">{t('Start a trip of your own')}</a></p>
       </div>
     </section>

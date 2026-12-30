@@ -240,6 +240,7 @@ export class Engine {
     try { return await call(this.s.standIn ? new FakeVibed(this.s.standIn) : this.d.vibed!); } catch (e) {
       if (e instanceof VibedError && e.code === 'CARD_NOT_FOUND' && this.s.cardId) {
         this.s.halted = true;
+        this.s.question = undefined; // nothing is left to ask
         this.s.notice = CARD_GONE;
         await this.commit();
         throw new L.RuleError('NO_CARD', CARD_GONE);
