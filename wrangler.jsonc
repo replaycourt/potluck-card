@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "potluck-card-api",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "TRIP", "class_name": "Trip" }, { "name": "DOOR", "class_name": "Door" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Trip", "Door"] }]
+}
