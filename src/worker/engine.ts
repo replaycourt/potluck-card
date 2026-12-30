@@ -157,15 +157,16 @@ export class Engine {
     this.recent = this.recent.filter((t) => t > now - 10_000);
     if (this.recent.length >= MAX_ACTIONS) throw new L.RuleError('BUSY', 'That was a lot at once. Wait a few seconds.');
     this.recent.push(now);
+    const no = this.blocked(a?.do);
+    if (no) throw no; // nothing has changed
     // Saved and told in every case: an action that fails may have changed or learned something too.
     // Only what can make a card or refill due starts one: after a refusal not every tap tries again.
-    try { await this.perform(member, a); } finally { if (['shop', 'claim', 'lastday'].includes(a?.do)) this.cardWork(); await this.commit(); }
+    // Freeze is among them, because a frozen card is not refilled: unfreezing makes up for it.
+    try { await this.perform(member, a); } finally { if (['shop', 'claim', 'lastday', 'freeze'].includes(a?.do)) this.cardWork(); await this.commit(); }
   }
 
   private async perform(member: string, a: Action): Promise<void> {
     const l = this.s.ledger;
-    const no = this.blocked(a?.do);
-    if (no) throw no;
     switch (a.do) {
       case 'pay': {
         const waiting = this.payments().reduce((s, j) => s + (j.member === member ? j.cents : 0), 0);
@@ -338,6 +339,7 @@ export class Engine {
     if (!this.s.cardId || this.s.ledger.settled || this.s.halted) return;
     // After a running command, so its answer is known by then, and cannot close our question.
     await this.serial(async () => {
+      if (this.ended || this.s.ledger.settled || this.s.halted) return; // while we waited for our turn
       const d = data as { transaction?: Partial<VibedTx> } & Partial<VibedTx> | undefined, t = d?.transaction ?? d;
       const known = t?.id && this.s.ledger.purchases.find((p) => p.id === t.id);
       if (known && typeof t.status === 'string' && typeof t.amount_usd === 'number') {
@@ -481,6 +483,7 @@ export class Engine {
     const { chain } = this.d;
     if (!chain || (this.s.chainOff && !job.signed)) return this.chainDone(job, false);
     const since = job.since ??= this.d.now();
+    let sent = false; // in this very round: then it deserves a look before we give up
     try {
       if (job.signed) {
         const state = await chain.status(job.signed.signature, job.signed.lastValidBlockHeight);
@@ -495,9 +498,9 @@ export class Engine {
         await this.save(); // the signature is on record before anything is sent
       }
       // The same signed transaction can only land once, so sending it again is safe.
-      if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) { await chain.send(job.signed.wire); job.sentAt = this.d.now(); }
+      if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) { await chain.send(job.signed.wire); job.sentAt = this.d.now(); sent = true; }
     } catch (e) { this.d.log?.(`chain ${job.kind} ${job.id}: ${e instanceof Error ? e.message : e}`); }
-    if (this.d.now() - since >= CHAIN_PATIENCE) return this.chainDone(job, false);
+    if (!sent && this.d.now() - since >= CHAIN_PATIENCE) return this.chainDone(job, false);
     job.next = this.d.now() + 400;
     await this.save();
   }

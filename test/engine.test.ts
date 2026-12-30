@@ -10,7 +10,7 @@ import type { Move } from '../src/worker/solana.ts';
 class FakeChain implements Chain {
   balance: Record<string, number> = { bank: 10_000_000 };
   sent: { moves: Move[]; memo: string }[] = [];
-  mode: 'ok' | 'down' | 'expire-once' | 'send-fails-once' = 'ok';
+  mode: 'ok' | 'down' | 'send-down' | 'expire-once' | 'send-fails-once' = 'ok';
   /** When set, preparing waits for it: a payment that is still on its way. */
   hold: Promise<void> | null = null;
   private wires: Record<string, { moves: Move[]; memo: string; state: 'new' | 'confirmed' | 'expired' }> = {};
@@ -24,6 +24,7 @@ class FakeChain implements Chain {
   }
   async send(id: string) {
     const w = this.wires[id];
+    if (this.mode === 'send-down') throw new Error('no network');
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
     if (this.mode === 'expire-once') { w.state = 'expired'; this.mode = 'ok'; return; }
     assert.equal(w.state, 'new', 'a transaction lands once');
@@ -349,11 +350,14 @@ test('a freeze and a purchase at the same moment never cross', async () => {
 // ---- Solana
 
 test('the test network is down: the trip goes on and says so', async () => {
-  const chain = new FakeChain(); chain.mode = 'down';
-  const { e } = await setup({ chain });
-  assert.equal(e.view().card.status, 'active');
-  assert.equal(e.view().chain, 'off');
-  assert.ok(e.view().receipts.every((r) => r.state === 'offline' && !r.signature));
+  for (const mode of ['down', 'send-down'] as const) {
+    const chain = new FakeChain(); chain.mode = mode;
+    const { e, clock } = await setup({ chain });
+    assert.equal(e.view().card.status, 'active', mode);
+    assert.equal(e.view().chain, 'off');
+    assert.ok(e.view().receipts.every((r) => r.state === 'offline' && !r.signature));
+    assert.ok(clock.t < 60_000, `${mode}: gives up in time`);
+  }
 });
 
 test('a transaction that expired or could not be sent moves the money once', async () => {
@@ -674,4 +678,61 @@ test('after a refusal not every tap starts over; paying in does', async () => {
   await e.act(who[1], { do: 'pay', cents: 1000 });
   await idle();
   assert.equal(e.view().card.status, 'active');
+});
+
+test('a purchase claimed while the card is frozen is made up for when it is unfrozen', async () => {
+  const { e, who, vibed, idle } = await setup();
+  await e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 4000 });
+  await e.act(who[1], { do: 'freeze', on: true });
+  await e.act(who[0], { do: 'claim', purchase: e.view().purchases[0].id, scope: 'everyone' });
+  await idle();
+  assert.equal(e.view().card.balance, 2000, 'a frozen card is not refilled');
+  await e.act(who[1], { do: 'freeze', on: false });
+  await idle();
+  assert.equal(e.view().card.balance, 6000);
+  agree(e, vibed);
+});
+
+test('a purchase claimed during a running freeze or unfreeze is made up for', async () => {
+  const vibed = new FakeVibed(emptyFake());
+  const { e, who, idle } = await setup({ vibed });
+  await e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 4000 });
+  await e.act(who[1], { do: 'freeze', on: true });
+  const real = vibed.freeze.bind(vibed);
+  let claimed: Promise<void> | undefined;
+  vibed.freeze = async (...a) => { claimed = e.act(who[0], { do: 'claim', purchase: e.view().purchases[0].id, scope: 'everyone' }); await claimed; return real(...a); };
+  await e.act(who[1], { do: 'freeze', on: false });
+  await idle();
+  assert.ok(claimed);
+  assert.equal(e.view().card.balance, 6000);
+  agree(e, vibed);
+});
+
+test('a payment sent late in its time still gets a look before it is given up', async () => {
+  const chain = new FakeChain();
+  const { e, who, clock, idle } = await setup({ chain, pays: [1000] });
+  chain.mode = 'send-fails-once';
+  await e.act(who[0], { do: 'pay', cents: 1000 });
+  await e.step(); // the first try fails
+  clock.t += 40_000; // the card took long
+  await idle();
+  assert.equal(e.view().chain, 'devnet');
+  assert.equal(e.view().receipts.at(-1)!.state, 'confirmed');
+  assert.equal(chain.balance.pot, 2000);
+});
+
+test('news that comes to its turn after the trip was settled asks nothing any more', async () => {
+  const vibed = broken({ transactions: () => 'before' });
+  const s = await setup({ vibed });
+  const real = vibed.card.bind(vibed);
+  let waiting = true;
+  // The look before keeps the line busy, and meanwhile the trip is settled.
+  vibed.card = async (id) => { if (waiting) { waiting = false; second = s.e.sync({}); s.clock.t += 100_000; await s.e.act(s.who[0], { do: 'settle' }); } return real(id); };
+  let second: Promise<void> | undefined;
+  await s.e.sync({});
+  await second;
+  await s.idle();
+  assert.equal(s.e.view().settled, true);
+  assert.equal(s.e.view().checking, false);
+  assert.equal(await s.e.step(), Infinity);
 });
