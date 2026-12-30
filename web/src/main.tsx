@@ -1,15 +1,17 @@
-import '@fontsource-variable/bricolage-grotesque/standard.css';
+import '@fontsource-variable/parkinsans/index.css';
 import './style.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Joined, Status } from '../../src/core/protocol.ts';
+import { CARD_PRICE, loadFee, startCost } from '../../src/core/ledger.ts';
 import { act, ApiFailure, createTrip, joinTrip, money, readStatus, recall, remember, short, useTrip } from './api.ts';
+import { Mark } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { Stage } from './stage.tsx';
 
 function Shell({ children, small }: { children: ComponentChildren; small?: boolean }) {
   return <>
-    <header class={`top ${small ? 'small' : ''}`}><a href="/" class="brand">Potluck Card</a><span class="test">Demo with test money</span></header>
+    <header class={`top ${small ? 'small' : ''}`}><a href="/" class="brand"><Mark />Potluck Card</a><span class="test">Demo with test money</span></header>
     <main>{children}</main>
   </>;
 }
@@ -46,7 +48,6 @@ function NewTrip() {
   const [limit, setLimit] = useState(6000);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const start = 2010 + limit + Math.round(limit * 0.03);
   const go = async (e: Event) => {
     e.preventDefault(); setBusy(true); setError(null);
     try { const t = await createTrip({ name, suggested, limit }); location.href = `/t/${t.code}`; } catch (x) { setError(x instanceof ApiFailure ? x.message : 'Try again.'); setBusy(false); }
@@ -56,7 +57,7 @@ function NewTrip() {
     <label>Where are you going?<input value={name} maxLength={28} placeholder="Lisbon" onInput={(e) => setName(e.currentTarget.value)} /></label>
     <label>Each of you puts in about <b>{short(suggested)}</b><input type="range" min={2000} max={30000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
     <label>At most on the card at once <b>{short(limit)}</b><input type="range" min={2000} max={30000} step={1000} value={limit} onInput={(e) => setLimit(Number(e.currentTarget.value))} /></label>
-    <p class="note">Until someone says “Me”, nobody can spend more than that. The card starts once the pot holds {money(start)}: {money(2010)} for the card, {money(limit)} on it, {money(start - 2010 - limit)} for loading.</p>
+    <p class="note">Until someone says “Me”, nobody can spend more than that. The card starts once the pot holds {money(startCost(limit))}: {money(CARD_PRICE)} for the card, {money(limit)} on it, {money(loadFee(limit))} for loading.</p>
     {error && <p class="error" role="alert">{error}</p>}
     <button class="btn" disabled={busy}>{busy ? 'One moment' : 'Create the trip'}</button>
   </form></Shell>;

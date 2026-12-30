@@ -1,77 +1,107 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Action, Joined, TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, createTrip, joinTrip, useTrip } from './api.ts';
-import { CardFace, Qr } from './parts.tsx';
+import { Amount, CardFace, leftOf, Pot, Qr } from './parts.tsx';
 import { Phone } from './phone.tsx';
 
 const CAST = ['Mia', 'Jonas', 'Ravi', 'Lou'];
 const PUTS = [12000, 12000, 10000, 6000];
+const HELLO = 'Four phones, one trip: this is how it goes.';
 
-/** What the four phones show before a trip exists. */
-const preview: TripView = {
+/** One trip at four moments: what the page shows before anybody has pressed anything. */
+const moment = (paid: number[], left: number[], over: Partial<TripView>, back = left): TripView => ({
   code: '', name: 'Lisbon', limit: 6000, suggested: 10000, pot: 0, fees: 0,
-  members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: 0, back: 0 })),
-  card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], feed: [], receipts: [],
-  lastDay: false, settled: false, settling: false, needed: 8190, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
-};
+  members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: paid[seat], left: left[seat], back: back[seat] })),
+  card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], receipts: [],
+  lastDay: false, settled: false, settling: false, notice: null, checking: false, needed: 8190, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet', ...over,
+});
+const card = (balance: number) => ({ status: 'active' as const, frozen: false, balance, loading: 0, last4: '4242' });
+const FULL = moment(PUTS, [11343, 11343, 9453, 5671], { pot: 31810, fees: 2190, needed: 0, card: card(6000) });
+const SCENES: { title: string; view: TripView; asked?: boolean }[] = [
+  { title: 'Chip in', view: moment([0, 12000, 10000, 6000], [0, 11061, 9218, 5531], { pot: 19810, fees: 2190, needed: 0, card: card(6000) }) },
+  { title: 'See who is in', view: FULL },
+  { title: 'Say who paid', asked: true, view: moment(PUTS, [9897, 9897, 8248, 4948], { pot: 31810, fees: 2190, needed: 0, card: card(1180), purchases: [{ id: 'p1', merchant: 'Tasca Azul', cents: 4820, approved: true }] }) },
+  { title: 'Get back the rest', view: moment(PUTS, [0, 0, 0, 0], { settled: true, back: 26845, fees: 2335, onCardAtEnd: 600, needed: 0, card: card(600), receipts: [{ id: 'r1', kind: 'back', state: 'confirmed', cents: 26845, signature: 'preview' }] }, [8054, 8053, 6711, 4027]) },
+];
 
 class Stopped extends Error {}
 
 export function Stage() {
   const [code, setCode] = useState<string | null>(null);
-  const live = useTrip(code);
-  const view = live.view && live.view.members.length >= 4 ? live.view : preview;
-  const latest = useRef(view); latest.current = view;
+  const trip = useTrip(code);
+  const live = trip.view && trip.view.members.length >= 4 ? trip.view : null;
+  const latest = useRef(live); latest.current = live;
   const cast = useRef<Promise<Joined[]> | null>(null);
   const round = useRef(0);
+  const row = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   const [ended, setEnded] = useState(false);
-  const [caption, setCaption] = useState('Four friends, four phones, one virtual card.');
+  const [starting, setStarting] = useState(false);
+  const [shopper, setShopper] = useState<number | null>(null);
+  const [caption, setCaption] = useState(HELLO);
   const [hint, setHint] = useState<{ seat: number; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const ensure = useCallback(() => {
     cast.current ??= (async () => {
-      const trip = await createTrip({ name: 'Lisbon', limit: 6000, suggested: 10000 });
+      const t = await createTrip({ name: 'Lisbon', limit: 6000, suggested: 10000 });
       const joined: Joined[] = [];
-      for (const name of CAST) joined.push(await joinTrip(trip.code, name));
-      setCode(trip.code);
+      for (const name of CAST) joined.push(await joinTrip(t.code, name));
+      setCode(t.code);
       return joined;
     })().catch((e) => { cast.current = null; throw e; });
     return cast.current;
   }, []);
 
-  const send = useCallback(async (seat: number, action: Action) => { const joined = await ensure(); await act(joined[seat], action); }, [ensure]);
+  const send = useCallback(async (seat: number, action: Action) => {
+    const joined = await ensure();
+    if (action.do === 'shop') setShopper(seat);
+    await act(joined[seat], action);
+  }, [ensure]);
+
+  /** On a small screen the phones lie side by side: bring the one that matters into view. */
+  const show = (seat: number) => {
+    const box = row.current, phone = box?.children[seat] as HTMLElement | undefined;
+    if (box && phone && box.scrollWidth > box.clientWidth) box.scrollTo({ left: phone.offsetLeft - (box.clientWidth - phone.offsetWidth) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  const toPhones = () => { if (row.current && row.current.getBoundingClientRect().top > innerHeight * 0.6) row.current.closest('.trip')!.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   const stop = () => { round.current++; setPlaying(false); setHint(null); };
-  const reset = () => { stop(); cast.current = null; setCode(null); setEnded(false); setError(null); setCaption('Four friends, four phones, one virtual card.'); };
+  const reset = () => { stop(); cast.current = null; setCode(null); setShopper(null); setEnded(false); setError(null); setCaption(HELLO); };
+
+  const takeOver = async () => {
+    if (playing) { stop(); setCaption('Your turn. Tap any phone.'); return; }
+    reset(); setStarting(true);
+    try { await ensure(); setCaption('Your turn. Tap any phone.'); toPhones(); } catch (e) { setError(e instanceof ApiFailure ? e.message : 'That did not work. Try again.'); } finally { setStarting(false); }
+  };
 
   const play = async () => {
     reset();
     const mine = round.current;
-    setPlaying(true);
+    setPlaying(true); toPhones();
     const check = () => { if (mine !== round.current) throw new Stopped(); };
     const pause = async (ms: number) => { await new Promise((r) => setTimeout(r, ms)); check(); };
-    const until = async (ok: (v: TripView) => boolean, ms = 100_000) => { const end = Date.now() + ms; while (!ok(latest.current)) { if (Date.now() > end) throw new ApiFailure('SLOW', 'The test services are slow right now. Try again in a moment.'); await pause(80); } };
+    const now = () => latest.current!;
+    const until = async (ok: (v: TripView) => boolean, ms = 100_000) => { const end = Date.now() + ms; while (!latest.current || !ok(latest.current)) { if (Date.now() > end) throw new ApiFailure('SLOW', 'The test services are slow right now. Try again in a moment.'); await pause(80); } };
     /** Shows where the finger goes, then taps. */
-    const tap = async (seat: number, key: string, action: Action) => { setHint({ seat, key }); await pause(900); await send(seat, action); check(); setHint(null); };
+    const tap = async (seat: number, key: string, action: Action) => { show(seat); setHint({ seat, key }); await pause(900); await send(seat, action); check(); setHint(null); };
     try {
       setCaption('Everyone chips in from their own phone. No app, no sign-up.');
       await ensure(); check();
-      await until((v) => v.code !== '');
+      await until(() => true);
       await pause(500);
-      for (let i = 0; i < 4; i++) { setHint({ seat: i, key: 'pay' }); await pause(650); void send(i, { do: 'pay', cents: PUTS[i] }).catch(() => {}); }
+      for (let i = 0; i < 4; i++) { show(i); setHint({ seat: i, key: 'pay' }); await pause(650); void send(i, { do: 'pay', cents: PUTS[i] }).catch(() => {}); }
       setHint(null);
       await until((v) => v.members.slice(0, 4).every((m) => m.paid > 0));
-      setCaption('The pot becomes a virtual card. Only $60 is ever on it, the rest stays in the pot.');
+      setCaption('The pot becomes a virtual card. Only $60 is on it, the rest stays in the pot.');
       await until((v) => v.card.status === 'active');
       await pause(3200);
-      setCaption('Ravi pays for dinner. All four phones see it at once.');
+      setCaption('Ravi pays for dinner. Every phone sees it, every layer gets thinner.');
       await tap(2, 'shop', { do: 'shop', merchant: 'Tasca Azul', cents: 4820 });
       await until((v) => v.purchases.length === 1);
       await pause(3000);
       setCaption('One tap says who it was. Only then does the card refill.');
-      await tap(2, 'claim', { do: 'claim', purchase: latest.current.purchases[0].id, scope: 'everyone' });
+      await tap(2, 'claim', { do: 'claim', purchase: now().purchases[0].id, scope: 'everyone' });
       await until((v) => v.card.balance === 6000);
       await pause(2600);
       setCaption('Something looks odd? Anyone can freeze the card.');
@@ -79,15 +109,17 @@ export function Stage() {
       await pause(1800);
       setCaption('A frozen card pays nothing.');
       await send(0, { do: 'shop', merchant: 'Unknown shop', cents: 3900 }); check();
+      show(0);
       await pause(3000);
       setCaption('Last day: the card stops refilling, so little is left on it.');
       await tap(3, 'freeze', { do: 'freeze', on: false });
       await send(3, { do: 'lastday', on: true }); check();
       await pause(900);
+      show(0);
       await send(0, { do: 'shop', merchant: 'Boat trip', cents: 5400 }); check();
       await until((v) => v.purchases.length === 3);
       await pause(1500);
-      await tap(0, 'claim', { do: 'claim', purchase: latest.current.purchases[2].id, scope: 'everyone' });
+      await tap(0, 'claim', { do: 'claim', purchase: now().purchases[2].id, scope: 'everyone' });
       await pause(1600);
       setCaption('Home again. What is left goes back to everyone, to the cent.');
       await tap(0, 'settle', { do: 'settle' });
@@ -106,31 +138,51 @@ export function Stage() {
     if (playing) { stop(); setCaption('You took over. Tap any phone.'); }
     await send(seat, action);
   };
-  const guests = view.members.slice(4);
+  const big = live ?? FULL;
+  const guests = live?.members.slice(4) ?? [];
   const url = code ? `${location.origin}/t/${code}` : null;
 
   return <>
-    <section class="stage" aria-label="Demo with four phones">
-      <div class="side">
-        <h1>Everyone brings some&shy;thing.</h1>
-        <p class="lead">One virtual card for the whole trip. Chip in from your own phone, see every purchase, get back what’s left.</p>
-        <CardFace view={view.code ? view : null} name={view.name} preview={PUTS} />
-        <p class="caption" aria-live="polite">{error ?? caption}</p>
-        <div class="controls">
-          {playing ? <button type="button" class="btn" onClick={() => { stop(); setCaption('Paused. Tap any phone to go on yourself.'); }}>Stop and try it yourself</button>
-            : <button type="button" class="btn" onClick={play}>{ended ? 'Play the trip again' : 'Play the trip in 60 seconds'}</button>}
-          {!playing && code && <button type="button" class="btn line" onClick={reset}>Start over</button>}
+    <section class="hero" aria-label="Potluck Card">
+      <div class="say">
+        <h1>Everyone brings something.</h1>
+        <p class="lead">One virtual card for the whole trip, filled by all of you.</p>
+        <div class="go">
+          <button type="button" class="btn play" onClick={playing ? takeOver : play} disabled={starting}>{playing ? 'Stop and try it yourself' : ended ? 'Play the trip again' : 'Play the trip in 60 seconds'}</button>
+          {!playing && <button type="button" class="plain" onClick={live ? reset : takeOver} disabled={starting}>{live ? 'Start over' : starting ? 'One moment' : 'Try it yourself'}</button>}
         </div>
       </div>
-      <div class="phones">
-        {view.members.slice(0, 4).map((m) => <Phone key={m.seat} view={view} me={m} start={PUTS[m.seat]} send={byHand(m.seat)} hint={hint?.seat === m.seat ? hint.key : null} />)}
+      <div class="show">
+        <Pot view={big} />
+        <p class="total"><strong><Amount cents={big.settled ? big.back : leftOf(big)} /></strong>{big.settled ? 'went back to everyone' : big.members.every((m) => !m.paid) ? 'in the pot so far' : 'left for the group'}</p>
+        <CardFace view={big} />
+      </div>
+    </section>
+    <section class="trip" aria-label="Demo with four phones">
+      <div class="aside">
+        <p class="caption" aria-live="polite">{error ?? caption}</p>
+        <dl class="terms">
+          <div><dt>What it costs</dt><dd>$20.10 once for the virtual card, 3% on what you load.</dd></div>
+          <div><dt>Who is in charge</dt><dd>All of you. Anyone can freeze the card, and it never carries more than you agreed.</dd></div>
+          <div><dt>What comes back</dt><dd>What you paid in, minus your share.</dd></div>
+        </dl>
+      </div>
+      <div class="phones" ref={row}>
+        {CAST.map((name, seat) => {
+          const scene = SCENES[seat];
+          return <figure key={seat} {...(live ? {} : { inert: true })}>
+            <figcaption>{live ? `${name}’s phone` : <><b>{seat + 1}</b> {scene.title}</>}</figcaption>
+            {live ? <Phone key="live" compact view={live} me={live.members[seat]} start={PUTS[seat]} asked={shopper === seat} send={byHand(seat)} hint={hint?.seat === seat ? hint.key : null} />
+              : <Phone key="scene" compact view={scene.view} me={scene.view.members[seat]} start={PUTS[seat]} asked={scene.asked} send={async () => {}} />}
+          </figure>;
+        })}
       </div>
     </section>
     <section class="fifth">
       {url && <Qr text={url} />}
       <div>
         <h2>{guests.length ? `${guests.map((g) => g.name).join(', ')} joined` : 'Be the fifth phone'}</h2>
-        <p>{url ? <>Scan the code or open <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>. Your phone joins this trip, live.</> : 'Play the trip or tap a phone. Then a code appears here, and your own phone can join.'}</p>
+        <p>{url ? <>Scan the code or open <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>. Your phone joins this trip, live.</> : 'Once the trip runs, a code appears here and your own phone can join.'}</p>
         <p><a class="btn soft" href="/new">Start a trip of your own</a></p>
       </div>
     </section>
