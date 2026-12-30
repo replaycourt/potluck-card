@@ -1,5 +1,6 @@
 // What phones and server say to each other.
 import type { Card, Purchase, Scope } from './ledger.ts';
+export type { Card, Purchase, Scope };
 
 export interface PublicMember { id: string; name: string; seat: number; paid: number; /** From the pot, if the trip ended now. */ back: number; /** Their part of everything the group still has, pot and card. Adds up to pot + card. */ left: number }
 export type ReceiptState = 'sending' | 'confirmed' | 'offline';
