@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, MAX_PAY, MIN_LOAD, type Purchase } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_PAY, MIN_LOAD, type Purchase } from '../../src/core/ledger.ts';
 import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
 import { ApiFailure } from './api.ts';
 import { money, short, t, whole } from './i18n.ts';
@@ -161,7 +161,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
 
 /** Short form on the phones that did not pay. "Not me" leads back here, so it can be changed. */
 const AskLine = ({ open, onMe, quiet }: { open: Purchase; onMe(): void; quiet?: boolean }) =>
-  <div class="line ask" aria-live="polite"><p><b>{t(open.merchant)}</b><b>−{(quiet ? whole : money)(open.cents)}</b></p>{!quiet && <><span>{t('Was it you?')}</span><button type="button" onClick={onMe}>{t('It was me')}</button></>}</div>;
+  <div class="line ask" aria-live="polite"><p><b>{t(open.merchant)}</b><b>−{(quiet ? whole : short)(open.cents)}</b></p>{!quiet && <><span>{t('Was it you?')}</span><button type="button" onClick={onMe}>{t('It was me')}</button></>}</div>;
 
 /** Why a purchase did not go through and, when the pot has the money, the way out of it. */
 function TooMuch({ view, last, button }: { view: TripView; last: Purchase; button: MakeButton }) {
@@ -180,7 +180,7 @@ function LastLine({ view, me, say, story, button }: { view: TripView; me: Public
   if (!last.approved) return <div class="line dark" aria-live="polite"><b>{t(last.merchant)} {say(last.cents)}</b><br />{last.reason === 'limit' ? <TooMuch view={view} last={last} button={button} /> : last.reason === 'frozen' ? t('Not paid: the card is frozen') : t('Not paid')}</div>;
   const who = view.members.find((m) => m.id === last.claimedBy);
   if (!who) return null;
-  return <p class="line" aria-live="polite"><b>{t(last.merchant)} −{say(last.cents)}</b><br />{who.id === me.id ? (last.scope === 'self' ? t('Paid by you, just for you') : t('Paid by you, for everyone')) : last.scope === 'self' ? t('Paid by {name}, just for {name}', { name: who.name }) : t('Paid by {name}, for everyone', { name: who.name })}{!story && !view.lastDay && view.pot > 0 && view.card.balance <= view.limit && <><br />{t('The card fills up to {amount} again by itself. Loading costs {percent}%.', { amount: short(view.limit), percent: LOAD_FEE_PERCENT })}</>}</p>;
+  return <p class="line" aria-live="polite"><b>{t(last.merchant)} −{say(last.cents)}</b><br />{who.id === me.id ? (last.scope === 'self' ? t('Paid by you, just for you') : t('Paid by you, for everyone')) : last.scope === 'self' ? t('Paid by {name}, just for {name}', { name: who.name }) : t('Paid by {name}, for everyone', { name: who.name })}{!story && !view.lastDay && !view.cardGone && view.pot >= loadCost(MIN_LOAD) && view.card.balance <= view.limit && <><br />{t('The card fills up to {amount} again by itself. Loading costs {percent}%.', { amount: short(view.limit), percent: LOAD_FEE_PERCENT })}</>}</p>;
 }
 
 function PaySheet({ view, me, start = view.suggested, compact, story, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; compact?: boolean; story?: boolean; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {

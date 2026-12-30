@@ -51,7 +51,7 @@ export const de: Record<string, string> = {
   'We all have the same card. Who paid?': 'Alle haben dieselbe Karte. Wer hat bezahlt?',
   'After each payment the phones ask. One tap is enough.': 'Nach jeder Zahlung fragen die Handys nach. Ein Tipp genügt.',
   'What if someone spends everything?': 'Was, wenn einer alles ausgibt?',
-  'Everyone sees each payment at once, and anyone can freeze the card. Only a small amount is on it, for example {limit}. For more, someone has to load it from the pot, and everyone sees that too.': 'Jede Zahlung sehen alle sofort, und jeder kann die Karte sperren. Auf der Karte ist nur ein kleiner Betrag, zum Beispiel {limit}. Für mehr muss jemand aus dem Topf nachladen, und auch das sehen alle.',
+  'Everyone sees each payment at once, and anyone can freeze the card. Only a small amount is on it, for example {limit}. More is loaded only once someone has said who paid.': 'Jede Zahlung sehen alle sofort, und jeder kann die Karte sperren. Auf der Karte ist nur ein kleiner Betrag, zum Beispiel {limit}. Nachgeladen wird erst, wenn jemand gesagt hat, wer bezahlt hat.',
   'Why not just pay and split later?': 'Warum nicht auslegen und später teilen?',
   'Because then one of you pays for everyone and has to ask for the money. Here nobody owes anybody anything.': 'Weil dann einer für alle zahlt und seinem Geld nachlaufen muss. Hier schuldet keiner keinem etwas.',
   'What does it cost?': 'Was kostet es?',
