@@ -39,8 +39,12 @@ export interface Ledger {
   members: Member[];
   pot: number;
   fees: number;
+  /** Everything that went to the card so far, landed or not. */
+  sent: number;
   card: Card;
   purchases: Purchase[];
+  /** Who said "it was me". Kept apart, so nothing the issuer reports can lose it. */
+  claims: Record<string, { claimedBy: string; scope: Scope }>;
   /** Last day: the card is no longer refilled, so little is left on it at the end. */
   lastDay: boolean;
   settled: boolean;
@@ -53,7 +57,7 @@ export class RuleError extends Error {
 
 export const newLedger = (limit: number): Ledger => {
   if (!Number.isInteger(limit) || limit < MIN_FIRST_LOAD || limit > 50_000) throw new RuleError('BAD_LIMIT', 'The card can carry between $10 and $500.');
-  return { limit, members: [], pot: 0, fees: 0, card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], lastDay: false, settled: false };
+  return { limit, members: [], pot: 0, fees: 0, sent: 0, card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], claims: {}, lastDay: false, settled: false };
 };
 
 export const loadFee = (cents: number) => Math.round((cents * LOAD_FEE_PERCENT) / 100);
@@ -101,6 +105,7 @@ export function startCard(l: Ledger): number {
 function takeLoad(l: Ledger, cents: number): number {
   l.pot -= loadCost(cents);
   l.fees += loadFee(cents);
+  l.sent += cents;
   l.card.loading += cents;
   return cents;
 }
@@ -112,6 +117,7 @@ export function landLoad(l: Ledger, cents: number): void { l.card.loading -= cen
 export function failLoad(l: Ledger, cents: number): void {
   l.card.loading -= cents;
   l.fees -= loadFee(cents);
+  l.sent -= cents;
   l.pot += loadCost(cents);
 }
 
@@ -135,15 +141,12 @@ export function takeRefill(l: Ledger): number {
 
 export type Observed = Pick<Purchase, 'id' | 'merchant' | 'cents' | 'approved' | 'reason'>;
 
-/** Takes over what the issuer reports, all of it, every time. Only who claimed a purchase is ours. */
+/** Takes over what the issuer reports, all of it, every time. Only the claims are ours. */
 export function observe(l: Ledger, card: { balance: number; frozen: boolean }, purchases: Observed[]): void {
   l.card.balance = card.balance;
   l.card.frozen = card.frozen;
   if (!card.frozen) delete l.card.frozenBy;
-  l.purchases = purchases.map((p) => {
-    const known = l.purchases.find((x) => x.id === p.id);
-    return known ? { ...p, merchant: known.merchant, ...(known.claimedBy ? { claimedBy: known.claimedBy, scope: known.scope } : {}) } : p;
-  });
+  l.purchases = purchases.map((p) => ({ ...p, ...l.claims[p.id] }));
 }
 
 export function claim(l: Ledger, purchaseId: string, memberId: string, scope: Scope): void {
@@ -153,8 +156,8 @@ export function claim(l: Ledger, purchaseId: string, memberId: string, scope: Sc
   if (!p || !p.approved) throw new RuleError('NO_PURCHASE', 'That purchase does not exist.');
   if (p.claimedBy) throw new RuleError('CLAIMED', 'Someone already said it was them.');
   if (scope === 'self' && p.cents > selfRoom(l, memberId, p.cents)) throw new RuleError('OVER_SHARE', 'That is more than your share has left. Take it for everyone instead.');
-  p.claimedBy = memberId;
-  p.scope = scope;
+  l.claims[p.id] = { claimedBy: memberId, scope };
+  Object.assign(p, l.claims[p.id]);
 }
 
 /** What a member could still take for themselves, with `cents` of an open purchase no longer shared. */
@@ -187,8 +190,12 @@ export function split(cents: number, weights: number[]): number[] {
  */
 export const refunds = (l: Ledger): number[] => shares(l, l.pot);
 
-/** The same split of everything the group still has: the pot and what is on or on its way to the card. */
-export const holdings = (l: Ledger): number[] => shares(l, l.pot + l.card.balance + l.card.loading);
+export const spent = (l: Ledger) => l.purchases.reduce((s, p) => s + (p.approved ? p.cents : 0), 0);
+/** Went to the card and was not spent. True no matter whether a load is on its way or has just landed. */
+export const onCard = (l: Ledger) => Math.max(0, l.sent - spent(l));
+
+/** The same split of everything the group still has, pot and card. */
+export const holdings = (l: Ledger): number[] => shares(l, l.pot + onCard(l));
 
 function shares(l: Ledger, money: number): number[] {
   const n = l.members.length;

@@ -35,10 +35,9 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
   const [error, setError] = useState<string | null>(null);
   const [mine, setMine] = useState(false); // this phone pressed "pay", or its owner said "It was me"
   const [notMe, setNotMe] = useState<string | null>(null);
-  const card = view.card, ready = card.status === 'active', { checking, notice } = view;
+  const card = view.card, ready = card.status === 'active', { checking, notice, can } = view;
   const open = !view.settled ? view.purchases.find((p) => p.approved && !p.claimedBy) : undefined;
   const paying = view.receipts.some((r) => r.kind === 'pay' && r.member === me.id && r.state === 'sending');
-  const paidIn = view.members.some((m) => m.paid > 0);
   useEffect(() => { if (view.settled) setSheet(null); }, [view.settled]);
   useEffect(() => { if (open) setSheet(null); else setMine(false); }, [open?.id]);
 
@@ -80,7 +79,7 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
       <p class="cap">{compact ? 'Test purchases' : 'Test purchases. In real life you would hold your phone to the till.'}</p>
       <CardLine view={view} />
       <div class="end">
-        {SHOPS.map((s) => <button type="button" key={s.merchant} class="btn soft wide" disabled={busy !== null || checking} onClick={() => run(s.merchant, { do: 'shop', ...s })}><span>{s.merchant}</span><span>{money(s.cents)}</span></button>)}
+        {SHOPS.map((s) => <button type="button" key={s.merchant} class="btn soft wide" disabled={busy !== null || !can.shop} onClick={() => run(s.merchant, { do: 'shop', ...s })}><span>{s.merchant}</span><span>{money(s.cents)}</span></button>)}
         {back}
       </div>
     </>;
@@ -88,9 +87,9 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
     body = <>
       <h2>{ready ? 'Settle the trip' : 'Get the money back'}</h2>
       <ul class="people">{view.members.map((m) => <li key={m.id}><i style={seatStyle(m.seat)} /><span>{m.id === me.id ? 'You' : m.name}</span><b>{money(m.back)}</b></li>)}</ul>
-      <p class="note">{view.back ? 'Everyone gets back what they paid in, minus their share.' : 'The pot is empty, so nothing goes back.'}{card.balance > 0 && ` ${money(card.balance)} stays on the card. “Last day” helps you spend it first.`}</p>
+      <p class="note">{view.back ? 'Everyone gets back what they paid in, minus their share.' : 'The pot is empty, so nothing goes back.'}{view.onCardAtEnd > 0 && ` ${money(view.onCardAtEnd)} stays on the card.${ready ? ' “Last day” helps you spend it first.' : ''}`}</p>
       <div class="end">
-        {button('settle', view.back ? `Send ${money(view.back)} back` : 'Close the trip', { do: 'settle' })}
+        {button('settle', view.back ? `Send ${money(view.back)} back` : 'Close the trip', { do: 'settle' }, '', !can.settle)}
         {back}
       </div>
     </>;
@@ -105,10 +104,10 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
       <Pot view={view} me={me} />
       <div class="end">
         {ready && <>
-          <div class="two">
+          {can.freeze && <div class="two">
             {button('freeze', card.frozen ? 'Unfreeze' : 'Freeze', { do: 'freeze', on: !card.frozen }, card.frozen ? '' : 'soft')}
-            {!card.frozen && !open && <button type="button" class={`btn ${hint === 'shop' ? 'hint' : ''}`} disabled={checking} onClick={() => setSheet('shop')}>Pay</button>}
-          </div>
+            {!card.frozen && !open && <button type="button" class={`btn ${hint === 'shop' ? 'hint' : ''}`} disabled={!can.shop} onClick={() => setSheet('shop')}>Pay</button>}
+          </div>}
           {!(compact && open) && <div class="mini">
             <button type="button" onClick={() => setSheet('pay')}>Add</button>
             <button type="button" aria-pressed={view.lastDay} disabled={busy !== null} onClick={() => run('lastday', { do: 'lastday', on: !view.lastDay })}>Last day</button>
@@ -116,7 +115,7 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
           </div>}
         </>}
         {card.status === 'none' && !paying && <button type="button" class="btn soft" onClick={() => setSheet('pay')}>Add more</button>}
-        {card.status === 'none' && paidIn && !view.receipts.some((r) => r.kind === 'pay' && r.state === 'sending') && <button type="button" class="btn line" onClick={() => setSheet('settle')}>Get the money back</button>}
+        {!ready && can.settle && <button type="button" class="btn line" onClick={() => setSheet('settle')}>Get the money back</button>}
       </div>
     </>;
   }

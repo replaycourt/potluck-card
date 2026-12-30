@@ -33,7 +33,8 @@ export function Amount({ cents }: { cents: number }) {
 }
 
 export const freezerOf = (v: TripView) => v.members.find((m) => m.id === v.card.frozenBy);
-export const leftOf = (v: TripView) => v.pot + v.card.balance + v.card.loading;
+/** What the group still has: exactly what the layers add up to. */
+export const leftOf = (v: TripView) => v.members.reduce((s, m) => s + m.left, 0);
 
 interface PotProps {
   view: TripView;

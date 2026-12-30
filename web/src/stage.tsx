@@ -13,7 +13,7 @@ const moment = (paid: number[], left: number[], over: Partial<TripView>, back = 
   code: '', name: 'Lisbon trip', limit: 6000, suggested: 10000, pot: 0, fees: 0,
   members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: paid[seat], left: left[seat], back: back[seat] })),
   card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], receipts: [],
-  lastDay: false, settled: false, settling: false, notice: null, checking: false, needed: 8190, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet', ...over,
+  lastDay: false, settled: false, settling: false, notice: null, checking: false, can: { pay: true, shop: true, claim: true, freeze: true, lastday: true, settle: true }, needed: 8190, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet', ...over,
 });
 const card = (balance: number) => ({ status: 'active' as const, frozen: false, balance, loading: 0, last4: '4242' });
 const FULL = moment(PUTS, [11343, 11343, 9453, 5671], { pot: 31810, fees: 2190, needed: 0, card: card(6000) });
@@ -188,6 +188,7 @@ export function Stage() {
       <div>
         <h2>{guests.length ? `${guests.map((g) => g.name).join(', ')} joined` : 'Be the fifth phone'}</h2>
         <p>{url ? <>Scan the code or open <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>. Your phone joins this trip, live.</> : 'Once the trip runs, a code appears here and your own phone can join.'}</p>
+        {live?.potAddress && live.chain === 'devnet' && <p><a href={`https://explorer.solana.com/address/${live.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">See this trip’s pot on Solana devnet</a></p>}
         <p><a class="btn soft" href="/new">Start a trip of your own</a></p>
       </div>
     </section>

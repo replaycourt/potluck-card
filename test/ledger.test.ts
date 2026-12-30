@@ -85,7 +85,7 @@ test('reading the same report again changes nothing, and claims survive it', () 
   buy(l, { id: 'p', merchant: 'Bar', cents: 500, approved: true });
   L.claim(l, 'p', 'm1', 'self');
   const before = structuredClone(l);
-  L.observe(l, { balance: l.card.balance, frozen: false }, [{ id: 'p', merchant: 'BAR', cents: 500, approved: true }]);
+  L.observe(l, { balance: l.card.balance, frozen: false }, [{ id: 'p', merchant: 'Bar', cents: 500, approved: true }]);
   assert.deepEqual(l, before);
 });
 
@@ -102,7 +102,7 @@ test('a purchase that is reversed later costs nobody anything', () => {
 test('what each person still has adds up to pot and card, and only the buyer pays for "just for me"', () => {
   const l = trip();
   start(l);
-  const has = () => { const h = L.holdings(l); assert.equal(h.reduce((a, b) => a + b, 0), l.pot + l.card.balance + l.card.loading); return h; };
+  const has = () => { const h = L.holdings(l); assert.equal(h.reduce((a, b) => a + b, 0), l.pot + L.onCard(l)); return h; };
   const a = has();
   buy(l, { id: 'p', merchant: 'Dinner', cents: 4000, approved: true });
   const b = has();
@@ -125,6 +125,27 @@ test('the rest goes back in proportion and adds up to the cent', () => {
   balanced(l, pot);
   assert.throws(() => L.pay(l, 'm0', 100), /settled/);
   assert.throws(() => L.settle(l), /settled/);
+});
+
+test('a load that has landed but is still open here is not counted twice', () => {
+  const l = trip();
+  L.startCard(l);
+  const before = L.holdings(l);
+  L.observe(l, { balance: 6000, frozen: false }, []); // the issuer already shows it, our job has not closed
+  assert.equal(l.card.loading, 6000);
+  assert.deepEqual(L.holdings(l), before);
+  assert.equal(L.onCard(l), 6000);
+});
+
+test('a purchase missing in one report comes back with its claim', () => {
+  const l = trip();
+  start(l);
+  const p = { id: 'p', merchant: 'Bar', cents: 500, approved: true };
+  buy(l, p);
+  L.claim(l, 'p', 'm1', 'self');
+  L.observe(l, { balance: 5500, frozen: false }, []);
+  L.observe(l, { balance: 5500, frozen: false }, [p]);
+  assert.equal(L.personalOf(l, 'm1'), 500);
 });
 
 test('without a card everyone gets back exactly what they paid', () => {

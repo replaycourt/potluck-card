@@ -139,6 +139,9 @@ test('answer lost and looking fails too: nobody can pay until we know', async ()
   await e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 900 });
   assert.equal(e.view().checking, true);
   await assert.rejects(e.act(who[1], { do: 'shop', merchant: 'Bar', cents: 900 }), /still checking/);
+  await e.act(who[1], { do: 'freeze', on: true });
+  assert.equal(cards(vibed)[0].frozen, true, 'freezing works all the same');
+  await e.act(who[1], { do: 'freeze', on: false }).catch(() => {});
   await assert.rejects(e.act(who[1], { do: 'settle' }), /still checking/);
   assert.equal(vibed.calls.simulatePurchase, 1);
   down = false;
@@ -264,6 +267,7 @@ test('a live answer ends all card work of the trip, wherever it comes', async ()
   await assert.rejects(b.e.act(b.who[0], { do: 'shop', merchant: 'Bar', cents: 900 }), /not ready/);
   await assert.rejects(b.e.act(b.who[0], { do: 'freeze', on: true }), /not ready/);
   assert.equal(bought.calls.simulatePurchase, 1);
+  assert.equal(b.e.view().can.settle, true);
   await b.e.act(b.who[0], { do: 'settle' });
   assert.equal(b.e.view().settled, true, 'the pot still goes home');
 });
@@ -403,4 +407,66 @@ test('a failing store stops the work, not the process', async () => {
   store.fails = false;
   await e.run();
   assert.equal(e.view().pot, 1000, 'and goes on once it works again');
+});
+
+test('what the page is told matches what the server accepts, and paid-in money is never stuck', async () => {
+  const gone = () => new VibedError(404, 'PAYMENT_NOT_FOUND', 'no');
+  const cases: Record<string, () => Promise<{ e: Engine; who: string[]; idle(x?: Engine): Promise<void> }>> = {
+    'nobody paid': () => setup({ pays: [0, 0] }),
+    'too little for a card': () => setup({ pays: [3000, 2000] }),
+    'card running': () => setup(),
+    'card refused': () => setup({ vibed: broken({ payForCard: () => new VibedError(400, 'NO', 'no') }) }),
+    'card never comes': () => { let g = false; return setup({ vibed: broken({ simulatePaid: () => (g = true, 'after'), payment: () => (g ? gone() : undefined) }) }); },
+    'live answer after paying': () => { let g = false; return setup({ vibed: broken({ simulatePaid: () => (g = true, undefined), payment: () => (g ? new LiveModeError('x') : undefined), card: () => new LiveModeError('x') }) }); },
+    'service silent after a purchase': async () => { let down = false; const s = await setup({ vibed: broken({ simulatePurchase: () => (down = true, 'after'), card: () => (down ? 'before' : undefined) }) }); await s.e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 900 }); await s.idle(); return s; },
+    'settled': async () => { const s = await setup(); await s.e.act(s.who[0], { do: 'settle' }); await s.idle(); return s; },
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    const { e } = await make();
+    const { can, members, settled } = e.view();
+    if (members.some((m) => m.paid) && !settled) assert.equal(can.settle, true, `${name}: the money can go home`);
+    const tries = { pay: { do: 'pay', cents: 1000 }, lastday: { do: 'lastday', on: false }, freeze: { do: 'freeze', on: false }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, settle: { do: 'settle' } } as const;
+    for (const what of ['lastday', 'freeze', 'settle'] as const) {
+      const { e: fresh, who } = await make();
+      const refused = await fresh.act(who[0], tries[what]).then(() => null, (x) => x as Error);
+      assert.equal(refused === null, can[what], `${name}: ${what} ${refused?.message ?? 'worked'}`);
+    }
+  }
+});
+
+test('an answer without a balance counts as no answer', async () => {
+  const { e, vibed, who, idle } = await setup();
+  const real = vibed.card.bind(vibed); let blank = true;
+  vibed.card = async (id) => { const c = await real(id); if (blank) delete (c as any).balance_usd; return c; };
+  await e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 900 });
+  assert.equal(e.view().card.balance, 6000, 'not zero');
+  assert.equal(e.view().checking, true);
+  blank = false;
+  await idle();
+  agree(e, vibed);
+});
+
+test('a purchase went through but looking is refused for good: it is still looked up later', async () => {
+  let shut = false;
+  const vibed = broken({ simulatePurchase: () => (shut = true, undefined), transactions: () => (shut ? new VibedError(401, 'UNAUTHORIZED', 'no') : undefined) });
+  const { e, who, idle } = await setup({ vibed });
+  await e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 900 });
+  assert.equal(e.view().checking, true);
+  shut = false;
+  await idle();
+  assert.equal(e.view().purchases.length, 1);
+  agree(e, vibed);
+});
+
+test('once a trip has ended nothing is written any more', async () => {
+  const chain = new FakeChain();
+  const { e, who, store } = await setup({ chain, pays: [5000] });
+  let release = () => {};
+  chain.hold = new Promise((r) => { release = r; });
+  await e.act(who[0], { do: 'pay', cents: 1000 });
+  e.end();
+  store.json = 'deleted';
+  release();
+  await e.run();
+  assert.equal(store.json, 'deleted');
 });

@@ -23,7 +23,7 @@ const fail = (status: number, code: string, message: string) => json({ error: { 
 const answer = async (work: () => Promise<unknown>): Promise<Response> => {
   try { return json(await work()); } catch (e) {
     if (e instanceof RuleError) return fail(e.code === 'NO_MEMBER' ? 403 : e.code === 'NO_TRIP' ? 404 : 409, e.code, e.message);
-    if (e instanceof VibedError) { console.error('vibed', e.status, e.code); return fail(502, 'CARD_SERVICE', 'The card service refused that. Nothing was paid.'); }
+    if (e instanceof VibedError) { console.error('vibed', e.status, e.code); return fail(502, 'CARD_SERVICE', 'The card service refused that. Try again.'); }
     console.error(e);
     return fail(500, 'INTERNAL', 'Something went wrong. Try again.');
   }
@@ -77,6 +77,7 @@ export class Trip extends DurableObject<Env> {
     const e = this.engine;
     if (!e) return;
     if (Date.now() < e.endsAt) return this.work();
+    e.end();
     await this.sweep(e);
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'This trip has ended.');
     this.engine = null;
@@ -111,8 +112,9 @@ export class Trip extends DurableObject<Env> {
   async act(token: string | null, action: Action) {
     return answer(async () => {
       const e = this.need();
-      await e.act(await e.who(token), action);
-      this.work();
+      const member = await e.who(token);
+      // Whatever comes of it, the background work goes on: a failed action may have left a question.
+      try { await e.act(member, action); } finally { this.work(); }
       return { ok: true };
     });
   }

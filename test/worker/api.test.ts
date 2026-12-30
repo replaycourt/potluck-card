@@ -2,33 +2,30 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { unstable_startWorker } from 'wrangler';
 
-const PORT = 8795, base = `http://127.0.0.1:${PORT}`, SECRET = 'only-for-this-test';
+const SECRET = 'only-for-this-test';
+process.env.WRANGLER_SEND_METRICS = 'false';
 mkdirSync('.tmp', { recursive: true });
 const dir = mkdtempSync(resolve('.tmp/worker-test-'));
-let server: ChildProcess;
+let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
+let base = '';
 
 before(async () => {
-  // An own empty env file, so a developer's real keys never get into the test.
-  const env: NodeJS.ProcessEnv = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1', CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false' };
-  delete env.VIBED_TEST_KEY; delete env.POTLUCK_DEVNET_KEY;
-  server = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', join(dir, 'state'),
-    '--var', `VIBED_WEBHOOK_SECRET:${SECRET}`, '--var', 'VIBED_TEST_KEY:', '--var', 'POTLUCK_DEVNET_KEY:'], { env, stdio: 'ignore' });
-  for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(`${base}/api/status`, { signal: AbortSignal.timeout(500) })).ok) return; } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error('the worker did not start');
+  worker = await unstable_startWorker({
+    config: 'wrangler.jsonc',
+    envFiles: [], // a developer's real keys never get into the test
+    bindings: { VIBED_WEBHOOK_SECRET: { type: 'plain_text', value: SECRET } },
+    dev: { server: { hostname: '127.0.0.1', port: 0 }, persist: join(dir, 'state'), inspector: false, logLevel: 'error', watch: false, liveReload: false },
+  });
+  await worker.ready;
+  base = (await worker.url).origin;
 });
 after(async () => {
-  const ended = new Promise((r) => server.once('exit', r));
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(server.pid), '/t', '/f'], { stdio: 'ignore' }); else server.kill();
-  await ended;
-  await new Promise((r) => setTimeout(r, 300));
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await worker.dispose();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {

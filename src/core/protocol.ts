@@ -2,7 +2,7 @@
 import type { Card, Purchase, Scope } from './ledger.ts';
 export type { Card, Purchase, Scope };
 
-export interface PublicMember { id: string; name: string; seat: number; paid: number; /** From the pot, if the trip ended now. */ back: number; /** Their part of everything the group still has, pot and card. Adds up to pot + card. */ left: number }
+export interface PublicMember { id: string; name: string; seat: number; paid: number; /** From the pot, if the trip ended now. */ back: number; /** Their part of everything the group still has, pot and card. */ left: number }
 export type ReceiptState = 'sending' | 'confirmed' | 'offline';
 export interface Receipt { id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; member?: string; signature?: string }
 
@@ -24,6 +24,8 @@ export interface TripView {
   notice: string | null;
   /** An answer of the card service is missing. Until it is there, nobody can pay. */
   checking: boolean;
+  /** What the server would accept right now. The page offers exactly this. */
+  can: Record<Action['do'], boolean>;
   needed: number; // still missing before the card can be made
   onCardAtEnd: number;
   back: number;
