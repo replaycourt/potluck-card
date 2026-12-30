@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import qrcode from 'qrcode-generator';
 import { whereItWent } from '../../src/core/ledger.ts';
 import type { PublicMember, TripView } from '../../src/core/protocol.ts';
-import { money, short, t, whole } from './i18n.ts';
+import { money, short, t } from './i18n.ts';
 
 /** One colour per person, with the text colour that reads on it. */
 const LIGHT = '#fff', INK = '#10302B';
@@ -13,7 +13,7 @@ export const SEATS: [string, string][] = [
 export const seatStyle = (seat: number) => { const [bg, fg] = SEATS[seat % SEATS.length]; return { '--seat': bg, '--on-seat': fg }; };
 
 /** Counts from the old amount to the new one, so a change is seen as a change. */
-export function Amount({ cents, round }: { cents: number; /** Whole dollars, for the story. */ round?: boolean }) {
+export function Amount({ cents }: { cents: number }) {
   const [shown, setShown] = useState(cents);
   const from = useRef(cents);
   useEffect(() => {
@@ -30,7 +30,7 @@ export function Amount({ cents, round }: { cents: number; /** Whole dollars, for
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
   }, [cents]);
-  return <span class="amount">{round ? whole(shown) : money(shown)}</span>;
+  return <span class="amount">{money(shown)}</span>;
 }
 
 export const freezerOf = (v: TripView) => v.members.find((m) => m.id === v.card.frozenBy);
@@ -52,7 +52,6 @@ interface PotProps {
  * is left, the empty strips above them what is gone, and the whole glass what was paid in.
  */
 export function Pot({ view, me, draft = 0, names }: PotProps) {
-  const say = names ? whole : short;
   const layers = view.members;
   const paid = view.members.reduce((s, m) => s + m.paid, 0);
   const bought = view.purchases.filter((p) => p.approved);
@@ -68,14 +67,14 @@ export function Pot({ view, me, draft = 0, names }: PotProps) {
     <div class="pot" role="img" aria-label={text}><div class="pot-in" style={{ '--rows': layers.length + 4 }}>
       {layers.map((m) => (
         <div key={m.id} class={`layer ${m.id === me?.id ? 'own' : ''} ${size(m) > 0 ? '' : 'none'} ${view.settled ? 'went' : ''}`} style={{ ...seatStyle(m.seat), flexGrow: size(m) }}>
-          <span><b>{m.id === me?.id ? t('You') : m.name}</b>{!names && <em>{view.settled ? '−' : ''}{say(size(m))}</em>}</span>
+          <span><b>{m.id === me?.id ? t('You') : m.name}</b>{!names && <em>{view.settled ? '−' : ''}{short(size(m))}</em>}</span>
         </div>
       ))}
-      {draft > 0 && me && <div key="draft" class="layer own draft" style={{ ...seatStyle(me.seat), flexGrow: draft }}><span><b>{me.paid ? t('More') : t('You')}</b><em>{say(draft)}</em></span></div>}
-      {last && <div key={last.id} class={`gone ${last.claimedBy ? '' : 'new'}`} style={{ flexGrow: last.cents }}><span><b>{t(last.merchant)}</b><em>−{say(last.cents)}</em></span></div>}
-      {before > 0 && <div key="before" class="gone" style={{ flexGrow: before }}><span><b>{bought.length > 2 ? t('Earlier') : t(bought[0].merchant)}</b><em>−{say(before)}</em></span></div>}
-      {view.fees > 0 && <div key="fees" class="gone" style={{ flexGrow: view.fees }}><span><b>{t('Costs')}</b><em>−{say(view.fees)}</em></span></div>}
-      {view.settled && view.onCardAtEnd > 0 && <div key="stays" class="gone" style={{ flexGrow: view.onCardAtEnd }}><span><b>{t('Still on the card')}</b><em>−{say(view.onCardAtEnd)}</em></span></div>}
+      {draft > 0 && me && <div key="draft" class="layer own draft" style={{ ...seatStyle(me.seat), flexGrow: draft }}><span><b>{me.paid ? t('More') : t('You')}</b><em>{short(draft)}</em></span></div>}
+      {last && <div key={last.id} class={`gone ${last.claimedBy ? '' : 'new'}`} style={{ flexGrow: last.cents }}><span><b>{t(last.merchant)}</b><em>−{short(last.cents)}</em></span></div>}
+      {before > 0 && <div key="before" class="gone" style={{ flexGrow: before }}><span><b>{bought.length > 2 ? t('Earlier') : t(bought[0].merchant)}</b><em>−{short(before)}</em></span></div>}
+      {view.fees > 0 && <div key="fees" class="gone" style={{ flexGrow: view.fees }}><span><b>{t('Costs')}</b><em>−{short(view.fees)}</em></span></div>}
+      {view.settled && view.onCardAtEnd > 0 && <div key="stays" class="gone" style={{ flexGrow: view.onCardAtEnd }}><span><b>{t('Still on the card')}</b><em>−{short(view.onCardAtEnd)}</em></span></div>}
       {room > 0 && <div key="room" class="gone room" style={{ flexGrow: room }}><span><b>{absent.length ? t('{names}: not yet', { names: absent.map((m) => m.id === me?.id ? t('You') : m.name).join(', ') }) : ''}</b></span></div>}
     </div></div>
   );

@@ -3,7 +3,7 @@ import type { Action, Joined, TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, createTrip, joinTrip, useTrip } from './api.ts';
 import { BACK, CAST, COSTS, DINNER, LIMIT, PUT } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
-import { money, short, t, whole } from './i18n.ts';
+import { money, short, t } from './i18n.ts';
 import { CardFace, Pot, Qr, seatStyle } from './parts.tsx';
 import { Phone } from './phone.tsx';
 
@@ -129,7 +129,7 @@ export function Stage() {
   const seen: TripView | null = live && step === 1 ? { ...live, fees: 0, pot: live.members.reduce((s, m) => s + m.paid, 0), members: live.members.map((m) => ({ ...m, left: m.paid })), card: { status: 'none', frozen: false, balance: 0, loading: 0 }, notice: null } : live;
   const guests = live?.members.slice(4) ?? [];
   const url = code ? `${location.origin}/t/${code}` : null;
-  const caption = error ?? (telling ? t(STORY[step - 1], { put: short(PUT), cost: whole(COSTS), dinner: short(DINNER.cents) }) : ended ? t('That is all. Now try it yourself.') : live ? t('Your turn. Tap any phone.') : t('Four phones, one pot. Tap one to try it.'));
+  const caption = error ?? (telling ? t(STORY[step - 1], { put: short(PUT), cost: money(COSTS), dinner: short(DINNER.cents) }) : ended ? t('That is all. Now try it yourself.') : live ? t('Your turn. Tap any phone.') : t('Four phones, one pot. Tap one to try it.'));
   const link = url && <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>;
   const [before, after] = t('Scan the code or open {link}. Then you are part of this group.').split('{link}');
 

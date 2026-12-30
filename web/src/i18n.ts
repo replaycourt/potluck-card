@@ -27,7 +27,5 @@ const format = (dollars: number, digits: number) => {
 };
 export const money = (cents: number) => format(cents / 100, 2);
 export const short = (cents: number) => format(cents / 100, cents % 100 ? 2 : 0);
-/** For pictures, where the exact cent only gets in the way. */
-export const whole = (cents: number) => format(Math.round(cents / 100), 0);
 
 document.title = `Potluck Card: ${t('One card for the whole trip.')}`;
