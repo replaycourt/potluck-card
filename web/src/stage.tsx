@@ -5,7 +5,7 @@ import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, ownCard } from '../../src/core/l
 import type { Action, Entry, PublicMember, TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo } from './api.ts';
 import { list, of, said, t, usd } from './i18n.ts';
-import { Amount, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
+import { afterwards, Amount, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
 import { Companion, OtherCard, useSend } from './phone.tsx';
 
 const nobody = (name: string, seat: number): PublicMember => ({ id: `g${seat}`, name, seat, paid: 0, goes: true, left: 0, back: 0, keeps: 0, lost: 0 });
@@ -75,6 +75,9 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   const [slow, setSlow] = useState(false);
   const shots = useRef<TripView[]>([]), pot = useRef<HTMLDivElement>(null), cards = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const [flight, setFlight] = useState<{ text: string; from: DOMRect; to: DOMRect; held: TripView } | null>(null), [landing, setLanding] = useState(false);
+  // On most screens text and scene fit only without what stands above them: the story takes the place it needs.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { const box = top.current?.parentElement?.getBoundingClientRect(); if (n && box && (box.top < 0 || box.bottom > innerHeight)) top.current!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }, [n]);
   const live = n === furthest, step = STEPS[n], end = n === LAST;
   if (live && !flight) shots.current[n] = view;
   const shown = flight ? flight.held : live ? view : shots.current[n];
@@ -131,7 +134,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   };
   const asking = step.on === undefined ? '' : stop ? t('{of} card is frozen. To go on, unfreeze it on {other} phone.', { of: of(COMPANIONS[step.on]), other: of(COMPANIONS[1 - step.on]) }) : t('Tap the yellow button on {of} phone.', { of: of(COMPANIONS[step.on]) });
   return <>
-    <div class="tell">
+    <div class="tell" ref={top}>
       <div aria-live="polite"><small>{t('How it works: {n} of {all}', { n: n + 1, all: STEPS.length })}</small><h2>{step.h}</h2><p>{wrong ?? (slow && (busy || moving || paying) ? t('The test service is slow right now. It goes on by itself.') : step.p)}</p></div>
       <div class="go1">
         {gone ? <button type="button" class="btn hint" onClick={onAgain}>{t('Once more from the start')}</button>
@@ -169,7 +172,7 @@ function Scene({ view, before, glass, children }: { view: TripView; before?: Ent
       {has && !view.settled && <p class="live">{t('In the pot:')} <b>{usd(view.pot)}</b></p>}
       {view.settled && <p class="home"><span>{t('Back')}</span><strong>{usd(back)}</strong></p>}
       <List view={view} before={before} />
-      {!view.settled && view.cards.map((c) => { const text = cardNews(view, c); return text && <p key={c.id} class={`news ${c.frozen ? 'cold' : ''}`}>{text}</p>; })}
+      {view.cards.map((c) => { const text = view.settled ? afterwards(view, c) : cardNews(view, c); return text && <p key={c.id} class={`news ${c.frozen ? 'cold' : ''}`}>{text}</p>; })}
       {has && !view.settled && <p class="quiet">{t('You see every payment. Only {names} can pay from the pot.', { names: list(going) })}</p>}
     </section>
   </div>;

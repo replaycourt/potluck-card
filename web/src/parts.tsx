@@ -47,7 +47,7 @@ function payers(view: TripView, e: Entry): string {
 /** What is still there and what is not, on one scale, and how much that is for each family. */
 export function Pot({ view, glass }: { view: TripView; glass?: Ref<HTMLDivElement> }) {
   const paid = paidIn(view), away = paid - view.pot, n = view.members.filter((m) => m.paid > 0).length;
-  const part = view.pot / Math.max(1, n), step = part >= 1000 ? 100 : 1, each = Math.round(part / step) * step, about = each !== part;
+  const part = view.pot / Math.max(1, n), about = !Number.isInteger(part), step = part >= 1000 ? 100 : 1, each = about ? Math.round(part / step) * step : part;
   const onCards = view.cards.some((c) => !c.closed && c.left > 0);
   const per = view.everyonePays ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
   return <div class="glass" ref={glass}>
@@ -154,6 +154,9 @@ export function leftover(view: TripView, card: PublicCard, me?: string): string 
   return own ? t('{amount} is still on your card and cannot go back into the pot. It is part of what you get back.', values) : t('{amount} is still on {of} card and cannot go back into the pot. It is part of what {name} gets back.', values);
 }
 
+/** What stays to be said about a card when the trip is over: the money left on it, or that it was lost. */
+export const afterwards = (view: TripView, card: PublicCard, me?: string) => (card.closed ? cardNews(view, card, me) : leftover(view, card, me));
+
 // ---- small things ------------------------------------------------------------------
 
 export function Qr({ text, label }: { text: string; label: string }) {
@@ -173,7 +176,7 @@ export function Invite({ title, text, url, hidden }: { title: string; text: stri
     <div>
       <h3>{title}</h3>
       <p>{text}</p>
-      {!hidden && <p class="url">{url.replace(/^https?:\/\//, '')}</p>}
+      {!hidden && <p class="url">{url.replace(/^https?:\/\/|[^/]*$/g, '')}<wbr /><span>{url.replace(/.*\//, '')}</span></p>}
       <div class="two">
         <button type="button" class="btn soft" onClick={copy}>{copied ? t('Copied') : t('Copy the link')}</button>
         {'share' in navigator && <button type="button" class="btn soft" onClick={() => navigator.share({ title: 'Potluck Card', url }).catch(() => {})}>{t('Send')}</button>}

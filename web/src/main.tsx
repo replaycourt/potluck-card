@@ -101,14 +101,16 @@ function Join({ view, known, onJoin, onStay }: { view: TripView; /** Who this ph
 
 function TripPage({ code }: { code: string }) {
   const { view, online, gone } = useTrip(code);
-  const [who, setWho] = useState<Joined | null>(() => recall(code)), [stay, setStay] = useState(false), [inviting, setInviting] = useState<boolean | null>(null);
+  const [who, setWho] = useState<Joined | null>(() => recall(code)), [stay, setStay] = useState(false), [inviting, setInviting] = useState<boolean>();
   const me = who && view?.members.find((m) => m.id === who.member), asCompanion = !!keyInLink() && !!me && !me.goes && !view?.everyonePays && !view?.settled && !stay;
+  // Alone on the trip: the links come first, and stay until they are closed.
+  useEffect(() => { if (view && me) setInviting((now) => now ?? view.members.length === 1); }, [!!view, !!me]);
   // Once somebody is on the trip the key has done its work: it does not stay in the address.
   useEffect(() => { if (me && !asCompanion && location.hash) history.replaceState(null, '', location.pathname + location.search); }, [me?.id, asCompanion]);
   if (gone) return <Shell><div class="form"><h1>{t('This trip has ended.')}</h1><p class="lead">{t('Trips in this demo are deleted after a while.')}</p><a class="btn" href="/new">{t('Start a new trip')}</a></div></Shell>;
   if (!view) return <Shell><p class="form lead">{online ? t('Opening the trip.') : t('No connection. Trying again.')}</p></Shell>;
   if (!me || asCompanion) return <Join view={view} known={me ? said(me.name) : undefined} onStay={() => setStay(true)} onJoin={(j) => { remember(j); setWho(j); }} />;
-  const open = !view.settled && (inviting ?? view.members.length === 1), everyone = view.everyonePays;
+  const open = !view.settled && !!inviting, everyone = view.everyonePays;
   return <div class="solo">
     <p class="demo">{t('Demo with test money')}</p>
     <header class="strip"><div><h1>{said(view.name)}</h1><p>{said(me.name)}</p></div>{!view.settled && <button type="button" aria-expanded={open} onClick={() => setInviting(!open)}>{open ? t('Close') : t('Invite')}</button>}</header>

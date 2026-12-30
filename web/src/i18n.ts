@@ -25,8 +25,8 @@ export function t(text: string, values: Record<string, string | number> = {}): s
 export const said = (word: string) => (WORDS.includes(word) ? t(word) : word);
 /** The other way round: what goes to the server is the same in both languages. */
 export const unsaid = (word: string) => WORDS.find((w) => t(w) === word) ?? word;
-/** After "by" and "for" German says "Herrn Klein". */
-export const to = (name: string) => (lang === 'de' ? said(name).replace(/^Herr (?=\S)/, 'Herrn ') : said(name));
+/** After "by" and "for" German says "Herrn Klein". A name stays on one line. */
+export const to = (name: string) => (lang === 'de' ? said(name).replace(/^Herr (?=\S)/, 'Herrn ') : said(name)).replaceAll(' ', '\u00a0');
 /** Whose: "Ms Weber’s", "Frau Webers", "Herrn Kleins", "Jonas’". */
 export const of = (name: string) => to(name) + (lang === 'en' ? '’s' : /[sßxz]$/i.test(name) ? '’' : 's');
 export const list = (names: string[]) => new Intl.ListFormat(lang === 'de' ? 'de-DE' : 'en-US').format(names);

@@ -6,7 +6,7 @@ import { offered, type Action, type PublicCard, type PublicMember, type Receipt,
 import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
-import { Amount, cardNews, holderOf, leftover, List, paidIn, PCard, Pot, useBefore } from './parts.tsx';
+import { afterwards, Amount, cardNews, holderOf, leftover, List, paidIn, PCard, Pot, useBefore } from './parts.tsx';
 
 type Send = (action: Action) => Promise<unknown>;
 
@@ -36,7 +36,7 @@ export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMem
       : <>
         <div class="none">{t('No card yet')}</div>
         {can.take ? <><button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'take' })}>{t('I take a card')}</button><p class="price">{t('It costs {card} once, paid from the pot.', { card: usd(CARD_PRICE) })}</p></>
-          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A trip has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? t('For a card, {amount} more has to come into the pot first.', { amount: usd(view.needed) }) : !me.goes && !me.paid ? t('Pay in first, then you can take a card.') : null}</p>}
+          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A trip has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? t('For a card, {amount} more has to come into the pot first.', { amount: usd(view.needed) }) : null}</p>}
       </>}
   </div>;
 }
@@ -54,8 +54,8 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
   const pay = (look: string, text: string) => <button type="button" class={`btn ${look}`} disabled={on.busy || !card.can.shop} onClick={() => on.run({ do: 'shop', merchant: unsaid(what.trim()) || 'Bill', cents: cents! })}>{text}</button>;
   return <>
     {news && <p class={`news ${card.frozen ? 'cold' : ''}`} role="status">{news}</p>}
-    {told && last && !on.busy && <p class={`news ${last.approved ? 'fresh' : ''}`} role="status">{last.approved ? t('Paid: {amount} for {what}.', { amount: usd(last.cents), what: said(last.merchant) }) : last.reason === 'frozen' ? t('Not paid: the card is frozen. No money has gone.') : last.reason === 'limit' ? t('Not paid: there is not enough on the card. No money has gone.') : t('Not paid: the card service said no. No money has gone.')}</p>}
-    {moving ? <p class="news fresh" role="status">{t(card.status === 'issuing' ? 'Your card is being made, and {amount} is on its way to it.' : '{amount} is on its way to your card.', { amount: usd(card.loading) })}</p> : <form class="bill" onSubmit={(e) => e.preventDefault()}>
+    {told && last && !on.busy && <p class={`news ${last.approved ? 'fresh' : ''}`} role="status">{last.approved ? last.merchant === 'Bill' ? t('Paid: {amount}', { amount: usd(last.cents) }) : t('Paid: {amount} for {what}.', { amount: usd(last.cents), what: said(last.merchant) }) : last.reason === 'frozen' ? t('Not paid: the card is frozen. No money has gone.') : last.reason === 'limit' ? t('Not paid: there is not enough on the card. No money has gone.') : t('Not paid: the card service said no. No money has gone.')}</p>}
+    {moving ? <p class="news fresh" role="status">{t(card.status === 'issuing' ? 'Your card is being made, and {amount} is on its way to it.' : '{amount} is on its way to your card.', { amount: usd(card.loading) })}</p> : !card.checking && <form class="bill" onSubmit={(e) => e.preventDefault()}>
       <Money id={`sum-${card.id}`} label={t('How much is the bill?')} value={sum} onInput={(v) => { setSum(v); setTold(false); }} />
       <label class="field" for={`what-${card.id}`}><span>{t('What is it for?')}</span><input id={`what-${card.id}`} value={what} maxLength={24} autocomplete="off" onInput={(e) => setWhat(e.currentTarget.value)} /></label>
       <div class="chips">{SHOPS.map((s) => <button type="button" key={s.merchant} aria-pressed={said(s.merchant) === what} onClick={() => { setWhat(said(s.merchant)); setTold(false); if (view.demo) setSum(plain(s.cents)); }}>{said(s.merchant)}</button>)}</div>
@@ -66,10 +66,10 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
         : <>
           <button type="button" class="btn big" disabled={on.busy || !need || !card.can.load} onClick={() => on.run({ do: 'load', cents: cents! })}>{need ? t('Fetch {amount} onto the card', { amount: usd(need) }) : t('Fetch the money from the pot')}</button>
           <p class="price">{need ? t('The card service takes {percent}% for that: {fee}, also from the pot.', { percent: LOAD_FEE_PERCENT, fee: usd(loadFee(need)) }) : t('The card service takes {percent}% for that, also from the pot.', { percent: LOAD_FEE_PERCENT })}</p>
-          {need > cents! - card.balance && <p class="note">{t('Less than {amount} cannot be fetched. What is left over stays on the card for the next bill.', { amount: usd(need) })}</p>}
+          {need > 0 && need > cents! - card.balance && <p class="note">{t('Less than {amount} cannot be fetched. What is left over stays on the card for the next bill.', { amount: usd(need) })}</p>}
         </>}
     </form>}
-    {card.frozen && !mineToUndo && <p class="note">{t('Only the others can unfreeze it.')}</p>}
+    {card.frozen && !mineToUndo && <p class="note">{t('Only the others can unfreeze it, or report it as lost.')}</p>}
     {!waiting && card.can.freeze && mineToUndo && <button type="button" class="btn line" disabled={on.busy} onClick={() => on.run({ do: 'freeze', card: card.id, on: !card.frozen })}>{card.frozen ? t('Unfreeze my card') : t('Freeze my card')}</button>}
   </>;
 }
@@ -80,14 +80,14 @@ export function OtherCard({ view, me, card, on, brief }: { view: TripView; me: P
   const name = holderOf(view, card).name, news = cardNews(view, card, me.id), may = mayAct(view, me), freeze = may && card.can.freeze, lose = may && card.can.lose && !brief;
   const tap = (text: string, action: Action) => <button type="button" class="btn line" disabled={on.busy} onClick={() => on.run(action)}>{text}</button>;
   return <div class="lost">
-    {!brief && <p class="row"><b>{t('{of} card', { of: of(name) })}</b><b>{usd(card.closed ? card.left : card.balance)}</b></p>}
+    {!brief && <p class="row"><b>{t('{of} card', { of: of(name) })}</b>{!card.closed && <b>{usd(card.balance)}</b>}</p>}
     {!brief && card.loading > 0 && <p>{t('{amount} is on its way to it.', { amount: usd(card.loading) })}</p>}
     {news && !(brief && card.frozen) && <p>{news}</p>}
     {sure && lose ? <>
       <p>{card.balance ? t('Is the card really lost? Then it is closed for good, and the {amount} on it is lost for everyone.', { amount: usd(card.left) }) : t('Is the card really lost? Then it is closed for good.')}</p>
       <div class="two"><button type="button" class="btn soft" disabled={on.busy} onClick={async () => { await on.run({ do: 'lose', card: card.id }); setSure(false); }}>{t('Yes, it is lost')}</button><button type="button" class="btn soft" onClick={() => setSure(false)}>{t('No')}</button></div>
     </> : !freeze ? null : !card.frozen ? <><p>{t('If {name} loses the phone:', { name: said(name) })}</p>{tap(t('Freeze the card'), { do: 'freeze', card: card.id, on: true })}</>
-      : <><p>{t('Is the phone back?')}</p>{tap(t('Unfreeze the card'), { do: 'freeze', card: card.id, on: false })}{lose && <><p>{t('Is it gone for good?')}</p><button type="button" class="btn line" onClick={() => setSure(true)}>{t('Report the card as lost')}</button></>}</>}
+      : <><p>{t('Is the phone back?')}</p>{tap(t('Unfreeze the card'), { do: 'freeze', card: card.id, on: false })}{lose && <><p>{t('Is it still gone? Only this closes the card for good:')}</p><button type="button" class="btn line" onClick={() => setSure(true)}>{t('Report the card as lost')}</button></>}</>}
   </div>;
 }
 
@@ -135,7 +135,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
   const mine = view.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === me.id), last = mine.at(-1), sending = last?.state === 'sending';
   const first = !me.paid && !me.goes, typed = readAmount(text), cents = open ? typed : Math.min(view.suggested, room), ok = cents !== null && cents >= 100 && cents <= room;
   // Who has nothing left, or never paid in, first shares what was paid before.
-  const has = view.members.reduce((s, m) => s + m.left, 0), sofar = ok && !me.left && has < paidIn(view) ? partSoFar(view, has, me.id, cents) : 0;
+  const has = view.members.reduce((s, m) => s + m.left, 0), sofar = (first || open) && ok && !me.left && has < paidIn(view) ? partSoFar(view, has, me.id, cents) : 0;
   const pay = async () => { if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } };
   return <section class="payin">
     {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={last} />}</p>}
@@ -158,8 +158,10 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
 /** What became of what somebody paid in. The lines add up to what comes back. */
 function Back({ view, me }: { view: TripView; me: PublicMember }) {
   if (!me.paid) return <p class="news">{t('The trip is over, and everything is settled.')}</p>;
-  const { spent, costs, carried } = whereItWent(view, me.id), receipt = view.receipts.find((r) => r.kind === 'back' && r.members?.includes(me.id));
-  const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid on the trip'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
+  // What the others bear is either money left on somebody's card, or the part of those whose money ran out.
+  const owed = view.cards.reduce((s, c) => s + c.owes, 0) / view.members.filter((m) => m.paid).length;
+  const { spent, costs, carried } = whereItWent(view, me.id), onCard = owed > 0 && Math.abs(carried - owed) < 5, receipt = view.receipts.find((r) => r.kind === 'back' && r.members?.includes(me.id));
+  const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid on the trip'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [onCard ? t('Left on somebody’s card') : carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
   return <section class="payin">
     <p class="home"><span>{receipt?.state === 'sending' ? t('On its way back to you') : t('Back to you')}</span><strong><Amount cents={me.back} /></strong></p>
     <div class="tally sum-back">{rows.filter(([, c]) => c).map(([text, c]) => <div key={text}><span>{text}</span><span>{signed(c)}</span></div>)}<div class="now"><span>{t('Back to you')}</span><span>{usd(me.back)}</span></div></div>
@@ -181,7 +183,7 @@ export function Phone({ view, me, send }: { view: TripView; me: PublicMember; se
   const before = useBefore(view), may = mayAct(view, me), acts = may && !view.settled;
   const going = view.members.filter((m) => m.goes).map((m) => said(m.name));
   const pot = <section class="potpart"><h2>{t('In the pot: {amount}', { amount: usd(view.pot) })}</h2>{view.entries.length > 0 && <Pot view={view} />}</section>;
-  const left: ComponentChildren = view.settled && view.cards.map((c) => { const text = leftover(view, c, me.id); return text && <p key={c.id} class="news">{text}</p>; });
+  const left: ComponentChildren = view.settled && view.cards.map((c) => { const text = afterwards(view, c, me.id); return text && <p key={c.id} class="news">{text}</p>; });
   return <>
     {view.notice && <p class="news" role="status">{t(view.notice)}</p>}
     {acts ? <><h2>{t('In the pot: {amount}', { amount: usd(view.pot) })}</h2><Companion view={view} me={me} send={send} label={t('Your card')} /><PayIn view={view} me={me} send={send} /></>
