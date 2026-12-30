@@ -71,6 +71,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
   const stays = (onCard: string) => t(!ready ? '{amount} is on its way to a card that may never come. It cannot be paid back.' : view.cardGone ? '{amount} was on the card and is gone with it.' : onCard, { amount: say(view.onCardAtEnd) });
 
   const lacks = open ? payFirst(view, me.id, open.cents, STEP) : 0; // what this person lacks to take it for themselves
+  const first = sheet === 'first' && lacks > 0; // somebody else paying in can make it enough
 
   let body: ComponentChildren;
   if (view.settled) {
@@ -81,7 +82,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
       {view.onCardAtEnd > 0 && <p class="note">{stays('{amount} is still on the card and cannot be paid out. With a real card you could go on paying with it.')}</p>}
       <div class="end">{!(story && view.chain === 'off') && <ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} />}</div>
     </>;
-  } else if (open && can.claim && (asked || mine) && notMe !== open.id && sheet !== 'first') {
+  } else if (open && can.claim && (asked || mine) && notMe !== open.id && !first) {
     body = <>
       <div class="big">{say(open.cents)}</div>
       <p class="cap">{t('{what}, just now', { what: t(open.merchant) })}</p>
@@ -96,8 +97,8 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
         {!story && <button type="button" class="btn soft" onClick={() => setNotMe(open.id)}>{t('It was not me')}</button>}
       </div>
     </>;
-  } else if (canAdd && (sheet === 'pay' || sheet === 'first' || (!me.paid && !paying && !open && !later))) {
-    body = <PaySheet view={view} me={me} start={sheet === 'first' ? lacks : start} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
+  } else if (canAdd && (sheet === 'pay' || first || (!me.paid && !paying && !open && !later))) {
+    body = <PaySheet view={view} me={me} start={first ? lacks : start} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
   } else if (sheet === 'shop') {
     body = <>
       <h2>{t('What are you paying for?')}</h2>
