@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.tmp/
+.wrangler/
+.dev.vars*
+.env*
+.secrets/
+internal/
+target/
+*.log
+unterlagen/
