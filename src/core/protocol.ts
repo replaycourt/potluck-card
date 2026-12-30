@@ -1,0 +1,47 @@
+// What phones and server say to each other.
+import type { Card, Purchase, Scope } from './ledger.ts';
+
+export interface PublicMember { id: string; name: string; seat: number; paid: number; back: number }
+export type ReceiptState = 'sending' | 'confirmed' | 'offline';
+export interface Receipt { id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; member?: string; signature?: string }
+export interface FeedEntry { id: string; at: number; kind: 'joined' | 'paid' | 'card' | 'purchase' | 'claimed' | 'refill' | 'frozen' | 'unfrozen' | 'lastday' | 'settled' | 'trouble'; member?: string; cents?: number; purchase?: string; text?: string }
+
+export interface TripView {
+  code: string;
+  name: string;
+  limit: number;
+  suggested: number;
+  members: PublicMember[];
+  pot: number;
+  fees: number;
+  card: Card;
+  purchases: Purchase[];
+  feed: FeedEntry[];
+  receipts: Receipt[];
+  lastDay: boolean;
+  settled: boolean;
+  settling: boolean;
+  needed: number; // still missing before the card can be made
+  onCardAtEnd: number;
+  back: number;
+  potAddress: string | null;
+  engine: 'sandbox' | 'local'; // local: no Vibed key, a stand-in answers
+  chain: 'devnet' | 'off';
+}
+
+export type Action =
+  | { do: 'pay'; cents: number }
+  | { do: 'shop'; merchant: string; cents: number }
+  | { do: 'claim'; purchase: string; scope: Scope }
+  | { do: 'freeze'; on: boolean }
+  | { do: 'lastday'; on: boolean }
+  | { do: 'settle' };
+
+export interface Joined { code: string; member: string; token: string }
+export interface ApiError { error: { code: string; message: string } }
+
+export const NAME_MAX = 16;
+export const TRIP_MAX = 28;
+/** Letters, digits, spaces and light punctuation only; collapses white space. */
+export const cleanName = (raw: unknown, max: number): string =>
+  typeof raw === 'string' ? raw.normalize('NFC').replace(/[^\p{L}\p{N}\p{M} .,'’&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max).trim() : '';

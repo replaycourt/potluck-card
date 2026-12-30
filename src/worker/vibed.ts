@@ -1,0 +1,66 @@
+// Client for the Vibed Cards API. Sandbox only: it refuses any key that is not a test key.
+
+export interface VibedCard { id: string; status: string; last4?: string; balance_usd?: number; frozen?: boolean; activation_pending?: boolean; livemode?: boolean }
+export interface VibedPayment { id: string; status: string; card_id?: string | null; amount_usd: number; price_usd?: number; pay_amount?: number; pay_address?: string; error?: string }
+export interface VibedTx { id: string; description: string; amount_usd: number; status: string; decline_reason?: string | null; date?: string }
+
+export class VibedError extends Error {
+  status: number; code: string; retryAfter: number;
+  constructor(status: number, code: string, message: string, retryAfter = 0) { super(message); this.status = status; this.code = code; this.retryAfter = retryAfter; }
+  /** Worth another try with the same Idempotency-Key. */
+  get temporary() { return this.status === 429 || this.status >= 500 || this.status === 0 || this.code === 'CARD_NOT_ACTIVE'; }
+}
+
+const usd = (cents: number) => cents / 100;
+export const cents = (dollars: number) => Math.round(dollars * 100);
+
+export class Vibed {
+  private key: string; private base: string; private fetcher: typeof fetch;
+  constructor(key: string, base = 'https://vibed.cards/api/v1', fetcher: typeof fetch = (...a) => fetch(...a)) {
+    if (!key.startsWith('vbd_test_')) throw new Error('Only a vbd_test_ key may be used here.');
+    this.key = key; this.base = base; this.fetcher = fetcher;
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+    let res: Response;
+    try {
+      res = await this.fetcher(this.base + path, {
+        method,
+        headers: { Authorization: `Bearer ${this.key}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch (e) { throw new VibedError(0, 'NETWORK', String(e)); }
+    const json = await res.json().catch(() => null) as any;
+    if (!res.ok) throw new VibedError(res.status, json?.error?.code ?? 'HTTP_' + res.status, json?.error?.message ?? 'Request failed', Number(res.headers.get('Retry-After')) || 0);
+    if (json?.livemode === true) throw new Error('Got a live answer. This app is for the sandbox only.');
+    return json as T;
+  }
+
+  /** A payment link for a new card with its first load. It pays for itself, no prepaid balance needed. */
+  payForCard(amount: number, ref: string, label: string, phone: string, key: string) {
+    return this.call<VibedPayment>('POST', '/payments', { type: 'card', card_type: 'standard', amount_usd: usd(amount), client_ref: ref, name: label.slice(0, 50), phone }, key);
+  }
+  payForLoad(cardId: string, amount: number, ref: string, key: string) {
+    return this.call<VibedPayment>('POST', '/payments', { type: 'topup', card_id: cardId, amount_usd: usd(amount), client_ref: ref }, key);
+  }
+  payment(id: string) { return this.call<VibedPayment>('GET', `/payments/${encodeURIComponent(id)}`); }
+  card(id: string) { return this.call<VibedCard>('GET', `/cards/${encodeURIComponent(id)}`); }
+  async transactions(id: string) { return (await this.call<{ data: VibedTx[] }>('GET', `/cards/${encodeURIComponent(id)}/transactions`)).data; }
+  freeze(id: string, on: boolean, key: string) { return this.call<{ id: string; status: string }>('POST', `/cards/${encodeURIComponent(id)}/${on ? 'freeze' : 'unfreeze'}`, undefined, key); }
+
+  // Sandbox only: what the outside world would do.
+  simulatePaid(id: string, key: string) { return this.call<VibedPayment>('POST', `/sandbox/payments/${encodeURIComponent(id)}/pay`, undefined, key); }
+  simulateActivate(id: string, key: string) { return this.call<unknown>('POST', `/sandbox/cards/${encodeURIComponent(id)}/activate`, undefined, key); }
+  simulatePurchase(id: string, amount: number, merchant: string, approved: boolean, key: string) {
+    return this.call<any>('POST', `/sandbox/cards/${encodeURIComponent(id)}/transactions`, { amount_usd: usd(amount), merchant, outcome: approved ? 'approved' : 'declined' }, key);
+  }
+}
+
+/** Checks X-Vibed-Signature: hex HMAC-SHA256 of the raw body. */
+export async function validSignature(secret: string, raw: string, signature: string | null): Promise<boolean> {
+  if (!signature || !/^[0-9a-f]{64}$/i.test(signature)) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const bytes = Uint8Array.from(signature.match(/../g)!, (h) => parseInt(h, 16));
+  return crypto.subtle.verify('HMAC', key, bytes, new TextEncoder().encode(raw));
+}
