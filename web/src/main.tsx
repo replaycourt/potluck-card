@@ -3,7 +3,8 @@ import './style.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Joined, Status } from '../../src/core/protocol.ts';
-import { CARD_PRICE, loadFee, startCost } from '../../src/core/ledger.ts';
+import { EACH_OF_FOUR, LIMIT } from '../../src/core/example.ts';
+import { CARD_PRICE, loadFee, startCost, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { act, ApiFailure, createTrip, joinTrip, readStatus, recall, remember, useTrip } from './api.ts';
 import { lang, money, short, t } from './i18n.ts';
 import { Mark, Qr } from './parts.tsx';
@@ -21,9 +22,7 @@ function Shell({ children, small }: { children: ComponentChildren; small?: boole
 }
 
 /** Says only what this server is really connected to. */
-function RealPart() {
-  const [status, setStatus] = useState<Status | null>(null);
-  useEffect(() => { readStatus().then(setStatus, () => {}); }, []);
+function RealPart({ status }: { status: Status | null }) {
   if (!status) return null;
   return <>
     <h2>{t('What is real in this demo')}</h2>
@@ -32,19 +31,23 @@ function RealPart() {
   </>;
 }
 
-const Home = () => <Shell>
-  <Stage />
+function Home() {
+  const [status, setStatus] = useState<Status | null>(null);
+  useEffect(() => { readStatus().then(setStatus, () => {}); }, []);
+  return <Shell>
+  <Stage status={status?.engine} />
   <section class="facts" aria-label={t('Good questions')}>
     <h2>{t('Good questions')}</h2>
     <div class="qa">
       <article><h3>{t('We all have the same card. Who paid?')}</h3><p>{t('After each payment the phones ask. One tap is enough.')}</p></article>
-      <article><h3>{t('What if someone spends everything?')}</h3><p>{t('That cannot happen. Only a small amount is on the card, for example $60. The rest stays in the pot. The card is topped up only after someone has said who paid.')}</p></article>
+      <article><h3>{t('What if someone spends everything?')}</h3><p>{t('That cannot happen. Only a small amount is on the card, for example {limit}. The rest stays in the pot. The card is topped up only after someone has said who paid.', { limit: short(LIMIT) })}</p></article>
       <article><h3>{t('Why not just pay and split later?')}</h3><p>{t('Because then one of you pays for everyone and has to ask for the money. Here nobody owes anybody anything.')}</p></article>
-      <article><h3>{t('What does it cost?')}</h3><p>{t('The card costs $20.10, once. Loading it costs 3%. Four people who load $240 pay about $6.83 each in total. The card’s bank may add small fees on some payments, such as abroad.')}</p></article>
+      <article><h3>{t('What does it cost?')}</h3><p>{t('The card costs {card}, once. Loading it costs {percent}%. Four people who load {load} pay about {each} each in total. The card’s bank may add small fees on some payments, such as abroad.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT, load: short(24_000), each: money(EACH_OF_FOUR) })}</p></article>
     </div>
-    <RealPart />
+    <RealPart status={status} />
   </section>
 </Shell>;
+}
 
 function NewTrip() {
   const [name, setName] = useState('');

@@ -1,29 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Action, Joined, TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, createTrip, joinTrip, useTrip } from './api.ts';
-import { money, short, t } from './i18n.ts';
+import { BACK, CAST, COSTS, DINNER, LIMIT, PUT } from '../../src/core/example.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
+import { money, short, t, whole } from './i18n.ts';
 import { CardFace, Pot, Qr, seatStyle } from './parts.tsx';
-import { Phone, SHOPS } from './phone.tsx';
+import { Phone } from './phone.tsx';
 
-const CAST = ['Mia', 'Jonas', 'Ravi', 'Lou'];
-// The simplest numbers there are: everyone pays in the same, and dinner uses up what is on the card.
-const PUTS = [10000, 10000, 10000, 10000];
-const DINNER = { merchant: 'Dinner', cents: 6000 };
 
-/** A trip as a picture: what the page shows before anybody has pressed anything. */
-const picture = (over: Partial<TripView>, left = PUTS, back = [0, 0, 0, 0]): TripView => ({
-  code: '', name: 'Lisbon trip', limit: 6000, suggested: 10000, pot: 0, fees: 0,
-  members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: PUTS[seat], left: left[seat], back: back[seat] })),
-  card: { status: 'active', frozen: false, balance: 6000, loading: 0 }, purchases: [], receipts: [],
+/** What the page shows before anybody has pressed anything: everyone has paid in. */
+const PAID_IN: TripView = {
+  code: '', name: 'Lisbon trip', limit: LIMIT, suggested: PUT, pot: 0, fees: 0,
+  members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: PUT, left: PUT, back: 0 })),
+  card: { status: 'active', frozen: false, balance: LIMIT, loading: 0 }, purchases: [], receipts: [],
   lastDay: false, settled: false, settling: false, notice: null, checking: false, can: { pay: true, shop: true, claim: true, freeze: true, lastday: true, settle: true },
-  needed: 0, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet', ...over,
-});
-const PAID_IN = picture({});
-const BACK = [7953, 7953, 7952, 7952]; // what the story really ends with
+  needed: 0, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
+};
 
 class Stopped extends Error {}
 
-export function Stage() {
+export function Stage({ status }: { status?: TripView['engine'] }) {
   const [code, setCode] = useState<string | null>(null);
   const trip = useTrip(code);
   const live = trip.view && trip.view.members.length >= 4 ? trip.view : null;
@@ -43,11 +39,12 @@ export function Stage() {
   const telling = step > 0;
 
   const ensure = useCallback(() => {
+    const mine = round.current;
     cast.current ??= (async () => {
-      const made = await createTrip({ name: 'Lisbon trip', limit: 6000, suggested: 10000 });
+      const made = await createTrip({ name: 'Lisbon trip', limit: LIMIT, suggested: PUT });
       const joined: Joined[] = [];
       for (const name of CAST) joined.push(await joinTrip(made.code, name));
-      setCode(made.code);
+      if (mine === round.current) setCode(made.code); // else somebody has started over meanwhile
       return joined;
     })().catch((e) => { cast.current = null; throw e; });
     return cast.current;
@@ -76,9 +73,9 @@ export function Stage() {
 
   /** Six steps. Each says one thing, does one thing, and waits until you have read it. */
   const STORY = [
-    'Four friends go to Lisbon. First, everyone pays $100 into one pot.',
-    'The pot becomes one card. That costs $22. All four have it on their phone.',
-    'Ravi pays for dinner with it: $60. All four see it at once.',
+    'Four friends go to Lisbon. First, everyone pays {put} into one pot.',
+    'The pot becomes one card. That costs {cost}. All four have it on their phone.',
+    'Ravi pays for dinner with it: {dinner}. All four see it at once.',
     'Ravi taps “I did, for all of us”. So all four share the dinner.',
     'A payment nobody knows? Anyone can freeze the card.',
     'Back home. Everyone gets back what is left of their money.',
@@ -94,7 +91,7 @@ export function Stage() {
     const scenes: (() => Promise<void>)[] = [
       async () => {
         await ensure(); check(); await until(() => true); await pause(900);
-        for (let i = 0; i < 4; i++) { show(i); setHint({ seat: i, key: 'pay' }); await pause(800); void send(i, { do: 'pay', cents: PUTS[i] }).catch(() => {}); }
+        for (let i = 0; i < 4; i++) { show(i); setHint({ seat: i, key: 'pay' }); await pause(800); void send(i, { do: 'pay', cents: PUT }).catch(() => {}); }
         setHint(null);
         await until((v) => v.members.slice(0, 4).every((m) => m.paid > 0));
       },
@@ -132,7 +129,7 @@ export function Stage() {
   const seen: TripView | null = live && step === 1 ? { ...live, fees: 0, pot: live.members.reduce((s, m) => s + m.paid, 0), members: live.members.map((m) => ({ ...m, left: m.paid })), card: { status: 'none', frozen: false, balance: 0, loading: 0 }, notice: null } : live;
   const guests = live?.members.slice(4) ?? [];
   const url = code ? `${location.origin}/t/${code}` : null;
-  const caption = error ?? (telling ? t(STORY[step - 1]) : ended ? t('That is all. Now try it yourself.') : live ? t('Your turn. Tap any phone.') : t('Four phones, one pot. Tap one to try it.'));
+  const caption = error ?? (telling ? t(STORY[step - 1], { put: short(PUT), cost: whole(COSTS), dinner: short(DINNER.cents) }) : ended ? t('That is all. Now try it yourself.') : live ? t('Your turn. Tap any phone.') : t('Four phones, one pot. Tap one to try it.'));
   const link = url && <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>;
   const [before, after] = t('Scan the code or open {link}. Then you are the fifth in this group.').split('{link}');
 
@@ -151,9 +148,9 @@ export function Stage() {
         <li><h2>{t('On the trip')}</h2><p>{t('You all pay with one card. Everyone sees each payment.')}</p><div class="pic"><CardFace view={PAID_IN} plain /><p class="slip"><b>{t(DINNER.merchant)}</b><b>{short(DINNER.cents)}</b><span>{t('Paid by {name}, for everyone', { name: CAST[2] })}</span></p></div></li>
         <li><h2>{t('Afterwards')}</h2><p>{t('What is left goes back to everyone.')}</p><div class="pic"><ul class="homeward">{CAST.map((name, seat) => <li key={seat} style={seatStyle(seat)}><b>{name}</b><span>{t('gets back')}</span><strong>{money(BACK[seat])}</strong></li>)}</ul></div></li>
       </ol>
-      <p class="price">{t('In this example it costs $22: $20.10 for the card and 3% for loading it.')}</p>
+      <p class="price">{t('In this example it costs {cost}: {card} for the card and {percent}% for loading it.', { cost: whole(COSTS), card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>
     </section>
-    <section class={`trip ${telling ? 'telling' : ''}`} aria-label={t('Four phones')}>
+    <section class="trip" aria-label={t('Four phones')}>
       <div class="aside">
         <div class="words" aria-live="polite">
           {telling && <p class="count">{t('Step {n} of {all}', { n: step, all: STORY.length })}</p>}
@@ -173,7 +170,7 @@ export function Stage() {
           <figure key={seat} class={`${live ? '' : 'example'} ${focus && !focus.includes(seat) ? 'dim' : ''}`} onClick={live || starting || telling ? undefined : byYourself}>
             <figcaption>{t('{name}’s phone', { name })}</figcaption>
             <div {...(live && !telling && !ended ? {} : { inert: true })}>
-              {live ? <Phone key={telling || ended ? 'story' : 'yours'} compact story={telling || ended} view={seen!} me={seen!.members[seat]} start={PUTS[seat]} asked={shopper === seat} send={(a) => send(seat, a)} hint={hint?.seat === seat ? hint.key : null} />
+              {live ? <Phone key={telling || ended ? 'story' : 'yours'} compact story={telling || ended} view={seen!} me={seen!.members[seat]} start={PUT} asked={shopper === seat} send={(a) => send(seat, a)} hint={hint?.seat === seat ? hint.key : null} />
                 : <Phone key="picture" compact story view={PAID_IN} me={PAID_IN.members[seat]} send={async () => {}} />}
             </div>
           </figure>
@@ -184,6 +181,7 @@ export function Stage() {
       {url && <Qr text={url} />}
       <div>
         <h2>{guests.length ? t('{names} joined', { names: guests.map((g) => g.name).join(', ') }) : t('Join with your own phone')}</h2>
+        {live?.engine === 'local' && status === 'sandbox' && <p>{t('The test card service is full right now. This trip runs with our own copy of it.')}</p>}
         <p>{url ? <>{before}{link}{after}</> : t('Tap “Try it yourself”. Then a code appears here for your phone.')}</p>
         {live?.potAddress && live.chain === 'devnet' && <p><a href={`https://explorer.solana.com/address/${live.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See this pot on Solana devnet')}</a></p>}
         <p><a class="btn soft" href="/new">{t('Start a trip of your own')}</a></p>

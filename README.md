@@ -8,14 +8,14 @@ One virtual card for the whole trip. Everyone chips in from their own phone, eve
 
 1. Someone starts a trip and shares a link. The others open it, pick a nickname and chip in. No app, no sign-up.
 2. When the pot covers the card ($20.10) and its first load (plus 3%), the pot becomes a virtual card.
-3. Every purchase shows up on all phones at once, and all of them ask: *Who was it?*
+3. Every purchase shows up on all phones at once, and all of them ask: *Who paid?*
 4. Only after someone answers does the card refill from the pot.
 5. Anyone can freeze the card.
 6. At the end, one tap sends everyone what they paid in minus their share, in a single Solana transaction.
 
 ## Why the money stays in the pot
 
-The Cards API has no limit per purchase and no way to take money back off a card. So the card never carries more than the amount the group chose, and the balance is the limit. Until someone says "Me", nobody can spend more than that.
+The Cards API has no limit per purchase and no way to take money back off a card. So the card never carries more than the amount the group chose, and the balance is the limit. Until someone says who paid, nobody can spend more than that.
 
 What this costs: a live refill usually takes a few minutes, and whatever is still on the card at the end stays there. The "Last day" switch stops refills, so the group can spend it down first.
 
@@ -40,8 +40,13 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 
 **On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one hundredth of the amount shown ($1 on the page moves 0.01 test USDC). If devnet is down, the trip goes on and the page says that a step is not on chain.
 
+## Two languages
+
+English is written in the code, German comes from `web/src/de.ts` through `t()` in `web/src/i18n.ts`. The page starts in English, and in German where the browser is German. `test/texts.test.ts` checks that no text is missing. The numbers of the example come from the real rules (`src/core/example.ts`).
+
 ## Known limits
 
+- The sandbox holds 50 cards per key, and only a reset makes room. After 30 quiet minutes the server resets it when 20 or more cards are left over; the card of a trip that is still open is gone then, its pot can still be paid back. Is the sandbox full, a new trip runs with the stand-in, and the page says so.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
 - Twelve people, $500 each and 100 purchases per trip. Trips are deleted after 48 hours, or 6 hours after settling.
 - A payment waits for a call to the card that is already running. With very many visitors at once it stays on "sending" a little longer; nothing gets lost.

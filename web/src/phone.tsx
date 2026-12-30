@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { MAX_PAY, type Purchase } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY, type Purchase } from '../../src/core/ledger.ts';
 import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
 import { ApiFailure } from './api.ts';
 import { money, short, t, whole } from './i18n.ts';
@@ -12,7 +12,6 @@ const link = (r?: Receipt) => r?.signature ? `https://explorer.solana.com/tx/${r
 
 function ReceiptLine({ receipt }: { receipt?: Receipt }) {
   if (!receipt) return <span class="receipt">{t('The pot was empty at the end')}</span>;
-  if (receipt.signature === 'preview') return <span class="receipt">{t('With a receipt for everyone')}</span>;
   const url = link(receipt);
   if (url) return <a class="receipt" href={url} target="_blank" rel="noreferrer">{t('Receipt on Solana devnet')}</a>;
   return <span class="receipt">{receipt.state === 'sending' ? t('Sending on Solana devnet') : t('Not on Solana: test network unavailable')}</span>;
@@ -50,11 +49,9 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
 
   const latest = view.purchases.at(-1);
   // Declined, or given up after checking because it never arrived: there is nothing to ask.
+  useEffect(() => { if (latest && !latest.approved) setMine(false); }, [latest?.id]);
   const wasChecking = useRef(false);
-  useEffect(() => {
-    if ((latest && !latest.approved) || (wasChecking.current && !checking && !open)) setMine(false);
-    wasChecking.current = checking;
-  }, [checking, latest?.id]);
+  useEffect(() => { if (wasChecking.current && !checking && !open) setMine(false); wasChecking.current = checking; }, [checking]);
 
   const run = async (key: string, action: Action) => {
     setBusy(key); setError(null);
@@ -180,7 +177,7 @@ function PaySheet({ view, me, start = view.suggested, compact, story, busy, hint
     </div>}
     {!compact && <div class="picks">{picks.map((c) => <button type="button" key={c} aria-pressed={c === cents} onClick={() => setCents(c)}>{short(c)}</button>)}</div>}
     <Pot view={view} me={me} draft={cents} />
-    {!compact && <p class="note">{t('The card costs $20.10 once and 3% on what is loaded. You share that. What is left at the end comes back to you.')}</p>}
+    {!compact && <p class="note">{t('The card costs {card} once and {percent}% on what is loaded. You share that. What is left at the end comes back to you.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>}
     <div class="end">
       <button type="button" class={`btn ${hint === 'pay' ? 'hint' : ''}`} disabled={busy !== null} onClick={() => onPay(cents)}>{busy === 'pay' ? t('One moment') : t(compact ? 'Pay in {amount}' : 'Pay in {amount} of test money', { amount: short(cents) })}</button>
       {onBack && <button type="button" class="btn line" onClick={onBack}>{me.paid ? t('Back') : t('Not now')}</button>}

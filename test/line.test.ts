@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Line, passOn } from '../src/worker/line.ts';
+import { hasRoom, Line, passOn, tidyUp } from '../src/worker/line.ts';
 
 const tick = () => new Promise<void>((r) => setImmediate(r));
 
@@ -46,4 +46,10 @@ test('a call without an answer is given up, a full line says so without sending'
   assert.equal((await second.json() as any).error.code, 'LINE_FULL');
   await assert.rejects(first);
   clearTimeout(alive);
+});
+
+test('a full sandbox is noticed, and cleared only when it is worth it', async () => {
+  const service = (open: number) => ({ resets: 0, openCards: async () => { if (open < 0) throw new Error('down'); return open; }, async reset() { this.resets++; } });
+  assert.deepEqual(await Promise.all([0, 47, 48, 50, -1].map((n) => hasRoom(service(n)))), [true, true, false, false, true]);
+  for (const [open, resets] of [[5, 0], [20, 1], [50, 1]]) { const s = service(open); assert.equal(await tidyUp(s), resets === 1); assert.equal(s.resets, resets); }
 });
