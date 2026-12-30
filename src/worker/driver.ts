@@ -22,7 +22,12 @@ export class Driver {
 
   /** There may be something to do. Returns when the next thing to do is far away. */
   async wake(): Promise<void> {
-    if (this.running) return this.hurry();
+    if (this.running) {
+      this.hurry();
+      // An alarm that rings during a long step is used up: set the next one, in case we do not survive it.
+      await this.clock.alarm(this.clock.now() + AFTER_FAILURE);
+      return;
+    }
     this.running = true;
     const { trip, clock } = this;
     try {

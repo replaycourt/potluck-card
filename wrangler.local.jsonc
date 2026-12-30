@@ -19,6 +19,10 @@
       {
         "name": "DOOR",
         "class_name": "Door"
+      },
+      {
+        "name": "QUEUE",
+        "class_name": "Queue"
       }
     ]
   },
@@ -27,7 +31,8 @@
       "tag": "v1",
       "new_sqlite_classes": [
         "Trip",
-        "Door"
+        "Door",
+        "Queue"
       ]
     }
   ]

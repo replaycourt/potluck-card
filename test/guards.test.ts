@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { LiveModeError, validSignature, Vibed, VibedError } from '../src/worker/vibed.ts';
 import { Devnet } from '../src/worker/solana.ts';
 
@@ -41,4 +43,16 @@ test('webhook signatures', async () => {
   assert.equal(await validSignature('s3cret', '{"a":2}', good), false);
   assert.equal(await validSignature('other', '{"a":1}', good), false);
   for (const bad of [null, '', 'zz', good.slice(2)]) assert.equal(await validSignature('s3cret', '{"a":1}', bad), false);
+});
+
+test('no call to Solana waits without end', async () => {
+  const silent = createServer(() => { /* never answers */ });
+  await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r));
+  const key = JSON.stringify([...Array(64)].map((_, i) => i + 1));
+  const chain = new Devnet(key, `http://127.0.0.1:${(silent.address() as AddressInfo).port}`, 150);
+  const t0 = Date.now();
+  const calls = [chain.prepare('T', [{ from: 'bank', to: 'pot', cents: 1 }], 'x', true), chain.send('AA=='), chain.status('5'.repeat(88), '1'), chain.prepareCleanup('T', ['pot'])];
+  for (const r of await Promise.allSettled(calls)) assert.equal(r.status, 'rejected');
+  assert.ok(Date.now() - t0 < 3000);
+  silent.closeAllConnections(); silent.close();
 });

@@ -55,13 +55,27 @@ function broken(rules: Partial<Record<keyof CardApi, (n: number) => 'before' | '
   return Object.assign(vibed, { calls });
 }
 
+/**
+ * After every single action in every test, whether it worked or was refused: what is saved and
+ * what the phones were told is exactly what the server knows.
+ */
+function watched(e: Engine, store: { json: string; fails: boolean }, told: { json: string }): Engine {
+  const act = e.act.bind(e);
+  e.act = async (...args) => {
+    try { return await act(...args); } finally {
+      if (!store.fails && store.json) { assert.equal(store.json, JSON.stringify(e.s), `saved after ${args[1]?.do}`); assert.equal(told.json, JSON.stringify(e.view()), `told after ${args[1]?.do}`); }
+    }
+  };
+  return e;
+}
+
 async function setup(over: { vibed?: FakeVibed; chain?: FakeChain | null; pays?: number[] } = {}) {
   const clock = { t: 0, alarm: 0 }, over_ = { removed: 0 };
   const vibed = over.vibed ?? new FakeVibed(emptyFake());
   const chain = over.chain === undefined ? new FakeChain() : over.chain;
-  const store = { json: '', fails: false }, logs: string[] = [];
-  const deps: Deps = { vibed, engine: 'local', chain, save: (s) => { if (store.fails) throw new Error('disk'); store.json = JSON.stringify(s); }, changed: () => {}, now: () => clock.t, log: (t) => logs.push(t) };
-  const e = await Engine.create('TESTTRIP', { name: 'Lisbon', limit: 6000 }, deps);
+  const store = { json: '', fails: false }, told = { json: '' }, logs: string[] = [];
+  const deps: Deps = { vibed, engine: 'local', chain, save: (s) => { if (store.fails) throw new Error('disk'); store.json = JSON.stringify(s); }, changed: (v) => { told.json = JSON.stringify(v); }, now: () => clock.t, log: (t) => logs.push(t) };
+  const e = watched(await Engine.create('TESTTRIP', { name: 'Lisbon', limit: 6000 }, deps), store, told);
   const who: string[] = [];
   const drivers = new Map<Engine, Driver>();
   /** Lets the background work until the next thing to do is far away. */
@@ -72,7 +86,7 @@ async function setup(over: { vibed?: FakeVibed; chain?: FakeChain | null; pays?:
   /** Lets the time pass until the alarm rings, and answers it. */
   const ring = async (x = e) => { clock.t = Math.max(clock.t, clock.alarm); await idle(x); };
   /** The same trip after a restart: only what was saved is left. */
-  const restart = () => new Engine(JSON.parse(store.json) as TripState, deps);
+  const restart = () => watched(new Engine(JSON.parse(store.json) as TripState, deps), store, told);
   for (const [i, cents] of (over.pays ?? [12000, 12000, 10000, 6000]).entries()) {
     const j = await e.join(`P${i}`);
     assert.equal(await e.who(j.token), j.member);
@@ -478,7 +492,7 @@ test('what the page is told matches what the server accepts, in every state and 
 });
 
 test('an answer without a balance counts as no answer', async () => {
-  const { e, vibed, who, idle } = await setup();
+  const { e, vibed, who, idle } = await setup({ vibed: broken({ simulatePurchase: () => 'after' }) });
   const real = vibed.card.bind(vibed); let blank = true;
   vibed.card = async (id) => { const c = await real(id); if (blank) delete (c as any).balance_usd; return c; };
   await e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 900 });
@@ -489,9 +503,9 @@ test('an answer without a balance counts as no answer', async () => {
   agree(e, vibed);
 });
 
-test('a purchase went through but looking is refused for good: it is still looked up later', async () => {
+test('the answer is lost and looking is refused for good: it is still looked up later', async () => {
   let shut = false;
-  const vibed = broken({ simulatePurchase: () => (shut = true, undefined), transactions: () => (shut ? new VibedError(401, 'UNAUTHORIZED', 'no') : undefined) });
+  const vibed = broken({ simulatePurchase: () => (shut = true, 'after'), transactions: () => (shut ? new VibedError(401, 'UNAUTHORIZED', 'no') : undefined) });
   const { e, who, idle } = await setup({ vibed });
   await e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 900 });
   assert.equal(e.view().checking, true);
@@ -513,4 +527,92 @@ test('once a trip has ended nothing is written any more', async () => {
   release();
   await step;
   assert.equal(store.json, 'deleted');
+});
+
+test('an answered command needs one call, and news about it needs none', async () => {
+  const count = { n: 0 };
+  const vibed = new FakeVibed(emptyFake());
+  for (const name of ['payForCard', 'payForLoad', 'payment', 'card', 'transactions', 'freeze', 'simulatePaid', 'simulateActivate', 'simulatePurchase'] as const) {
+    const real = (vibed[name] as any).bind(vibed);
+    (vibed as any)[name] = (...a: unknown[]) => { count.n++; return real(...a); };
+  }
+  const { e, who, idle } = await setup({ vibed });
+  const calls = async (fn: () => Promise<unknown>) => { const before = count.n; await fn(); return count.n - before; };
+  assert.equal(count.n, 4, 'a new card');
+  assert.equal(await calls(() => e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 4000 })), 1);
+  assert.equal(await calls(() => e.sync(JSON.stringify({ data: { transaction: { id: e.view().purchases[0].id } } }))), 0);
+  assert.equal(await calls(async () => { await e.act(who[0], { do: 'claim', purchase: e.view().purchases[0].id, scope: 'everyone' }); await idle(); }), 3, 'a refill');
+  assert.equal(await calls(() => e.act(who[0], { do: 'freeze', on: true })), 1);
+  agree(e, vibed);
+});
+
+test('a freeze that changes nothing leaves nobody waiting', async () => {
+  const vibed = new FakeVibed(emptyFake());
+  vibed.freeze = async (id) => ({ id, status: 'active' });
+  const { e, who } = await setup({ vibed });
+  await assert.rejects(e.act(who[0], { do: 'freeze', on: true }), /did not change/);
+  assert.equal(e.view().checking, false);
+  const lostToo = broken({ freeze: () => 'before' });
+  const s = await setup({ vibed: lostToo });
+  await s.e.act(s.who[0], { do: 'freeze', on: true }).catch(() => {});
+  await s.idle();
+  assert.equal(s.e.view().checking, false);
+  assert.equal(s.e.view().can.shop, true);
+});
+
+test('money that never went out comes back when the trip is settled', async () => {
+  for (const kind of ['issue', 'load'] as const) {
+    const s = await setup({ vibed: broken({ [kind === 'issue' ? 'payForCard' : 'payForLoad']: () => 'before' }), pays: [0] });
+    const { who, clock, store, restart, idle, vibed } = s;
+    await s.e.act(who[0], { do: 'pay', cents: 20000 });
+    while (!s.e.s.cardJob && s.e.view().card.status === 'none') { await s.e.step(); clock.t += 100; }
+    if (kind === 'load') {
+      await idle();
+      await s.e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 3000 });
+      await s.e.act(who[0], { do: 'claim', purchase: s.e.view().purchases[0].id, scope: 'everyone' });
+    }
+    assert.ok(s.e.s.cardJob && !s.e.s.cardJob.asked, kind);
+    // The server was away for a while; the first thing that happens is that someone settles.
+    clock.t += 100_000;
+    const again = restart();
+    await again.act(who[0], { do: 'settle' });
+    await idle(again);
+    const v = again.view(), spent = kind === 'load' ? 3000 : 0;
+    assert.equal(v.fees, kind === 'issue' ? 0 : 2190);
+    assert.equal(v.onCardAtEnd, kind === 'issue' ? 0 : 3000);
+    assert.equal(v.back + v.fees + spent + v.onCardAtEnd, 20000);
+    assert.equal(cards(vibed).length, kind === 'issue' ? 0 : 1);
+    assert.ok(store.json);
+  }
+});
+
+test('settled while a payment link is on its way: nothing is paid any more', async () => {
+  const vibed = new FakeVibed(emptyFake());
+  let release = () => {}; const real = vibed.payForCard.bind(vibed);
+  vibed.payForCard = async (...a) => { await new Promise<void>((r) => { release = r; }); return real(...a); };
+  const s = await setup({ vibed, pays: [0] });
+  await s.e.act(s.who[0], { do: 'pay', cents: 20000 });
+  while (!s.e.s.cardJob) { await s.e.step(); s.clock.t += 500; }
+  const step = s.e.step();
+  await new Promise((r) => setImmediate(r));
+  s.clock.t += 100_000;
+  await s.e.act(s.who[0], { do: 'settle' });
+  release();
+  await step;
+  assert.equal(s.e.view().back, 20000);
+  assert.equal(cards(vibed).length, 0);
+});
+
+test('an alarm that rings during a long step is set again', async () => {
+  const alarms: number[] = [];
+  let now = 0, finish = (_: number) => {};
+  const d = new Driver({ endsAt: 1e9, step: () => new Promise((r) => { finish = r; }), end() {} }, { now: () => now, sleep: async () => {}, alarm: (at) => { alarms.push(at); } }, async () => {});
+  const run = d.wake();
+  await new Promise((r) => setImmediate(r));
+  now = 20_000; alarms.length = 0; // it rang
+  await d.wake();
+  assert.ok(alarms.at(-1)! > now);
+  finish(1e8); await new Promise((r) => setImmediate(r)); finish(1e8);
+  await run;
+  assert.equal(alarms.at(-1), 1e8);
 });

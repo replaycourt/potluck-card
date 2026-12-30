@@ -31,7 +31,6 @@ export class Vibed {
         method,
         headers: { Authorization: `Bearer ${this.key}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
         body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(12_000),
       });
     } catch (e) { throw new VibedError(0, 'NETWORK', String(e)); }
     const text = await res.text().catch(() => '');
@@ -66,14 +65,14 @@ export class Vibed {
 
   // Sandbox only: what the outside world would do.
   simulatePaid(id: string, key: string) { return this.call<VibedPayment>('POST', `/sandbox/payments/${encodeURIComponent(id)}/pay`, undefined, key); }
-  simulateActivate(id: string, key: string) { return this.call<unknown>('POST', `/sandbox/cards/${encodeURIComponent(id)}/activate`, undefined, key); }
+  simulateActivate(id: string, key: string) { return this.call<VibedCard>('POST', `/sandbox/cards/${encodeURIComponent(id)}/activate`, undefined, key); }
   /**
    * Someone pays with the card. Whether it goes through is up to the sandbox: it declines a
    * frozen card and a purchase above the balance. It does not honour an Idempotency-Key here,
    * so after a lost answer look at transactions() instead of asking again.
    */
-  async simulatePurchase(id: string, amount: number, merchant: string) {
-    return (await this.call<{ transaction: VibedTx }>('POST', `/sandbox/cards/${encodeURIComponent(id)}/transactions`, { amount_usd: usd(amount), merchant, outcome: 'approved' })).transaction;
+  simulatePurchase(id: string, amount: number, merchant: string) {
+    return this.call<{ transaction: VibedTx; balance_usd: number }>('POST', `/sandbox/cards/${encodeURIComponent(id)}/transactions`, { amount_usd: usd(amount), merchant, outcome: 'approved' });
   }
 }
 

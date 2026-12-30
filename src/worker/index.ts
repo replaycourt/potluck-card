@@ -6,11 +6,13 @@ import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { Devnet, type Party } from './solana.ts';
+import { Line, MAX_CALL } from './line.ts';
 import { validSignature, Vibed, VibedError } from './vibed.ts';
 
 export interface Env {
   TRIP: DurableObjectNamespace<Trip>;
   DOOR: DurableObjectNamespace<Door>;
+  QUEUE: DurableObjectNamespace<Queue>;
   VIBED_TEST_KEY?: string;
   VIBED_WEBHOOK_SECRET?: string;
   POTLUCK_DEVNET_KEY?: string;
@@ -47,7 +49,7 @@ export class Trip extends DurableObject<Env> {
     const { env, ctx } = this;
     const fake = env.VIBED_TEST_KEY ? null : new FakeVibed((await ctx.storage.get<FakeState>('fake')) ?? emptyFake());
     return {
-      vibed: fake ?? new Vibed(env.VIBED_TEST_KEY!),
+      vibed: fake ?? new Vibed(env.VIBED_TEST_KEY!, undefined, (url, init) => env.QUEUE.get(env.QUEUE.idFromName('vibed')).fetch(new Request(url as string, init))),
       engine: fake ? ('local' as const) : ('sandbox' as const),
       chain: env.POTLUCK_DEVNET_KEY ? new Devnet(env.POTLUCK_DEVNET_KEY) : null,
       save: async (s: TripState) => { await ctx.storage.put(fake ? { trip: s, fake: fake.state } : { trip: s }); },
@@ -118,7 +120,7 @@ export class Trip extends DurableObject<Env> {
   }
 
   /** The card service says something happened on this trip's card. */
-  async sync(): Promise<void> { try { await this.engine?.sync(); } finally { this.work(); } }
+  async sync(event: string): Promise<void> { try { await this.engine?.sync(event); } finally { this.work(); } }
 
   override async fetch(_request: Request): Promise<Response> {
     if (!this.engine) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');
@@ -130,6 +132,19 @@ export class Trip extends DurableObject<Env> {
   }
   override async webSocketMessage() { /* phones only listen; 'ping' is answered without waking us */ }
   override async webSocketClose(ws: WebSocket, code: number) { try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* already closed */ } }
+}
+
+/** All calls to the card service, one after the other for the whole server. See line.ts. */
+export class Queue extends DurableObject<Env> {
+  private line = new Line(() => Date.now());
+  override async fetch(request: Request): Promise<Response> {
+    const body = request.body ? await request.text() : undefined;
+    const answer = await this.line.run(async () => {
+      const r = await fetch(request.url, { method: request.method, headers: request.headers, body, signal: AbortSignal.timeout(MAX_CALL) });
+      return new Response(await r.text(), { status: r.status, headers: r.headers.has('Retry-After') ? { 'Retry-After': r.headers.get('Retry-After')! } : {} });
+    });
+    return answer ?? fail(503, 'LINE_FULL', 'Too many calls are waiting.');
+  }
 }
 
 /** Counts new trips, so nobody uses up the sandbox for everybody else. Keeps counters only. */
@@ -167,7 +182,7 @@ export default {
       if (!env.VIBED_WEBHOOK_SECRET || !(await validSignature(env.VIBED_WEBHOOK_SECRET, raw, request.headers.get('x-vibed-signature')))) return fail(401, 'BAD_SIGNATURE', 'Bad signature.');
       let event: any; try { event = JSON.parse(raw); } catch { return fail(400, 'BAD_JSON', 'Bad body.'); }
       const code = String(event?.data?.client_ref ?? '');
-      if (event?.livemode === false && event?.type === 'card.transaction' && CODE.test(code)) await env.TRIP.get(env.TRIP.idFromName(code)).sync();
+      if (event?.livemode === false && event?.type === 'card.transaction' && CODE.test(code)) await env.TRIP.get(env.TRIP.idFromName(code)).sync(raw);
       return json({ ok: true });
     }
 

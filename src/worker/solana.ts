@@ -22,16 +22,21 @@ export interface Move { from: Party; to: Party; cents: number }
 export class Devnet {
   private seed: Uint8Array;
   private rpc: ReturnType<typeof createSolanaRpc>;
+  private patience: number;
   private signers = new Map<string, Promise<KeyPairSigner>>();
 
   /** `secret` is the JSON array of a 64-byte keypair file. */
-  constructor(secret: string, url = 'https://api.devnet.solana.com') {
+  constructor(secret: string, url = 'https://api.devnet.solana.com', patience = 12_000) {
+    this.patience = patience;
     if (!DEVNET_HOSTS.has(new URL(url).hostname)) throw new Error('Devnet only.');
     const bytes = JSON.parse(secret) as number[];
     if (!Array.isArray(bytes) || bytes.length !== 64) throw new Error('Bad devnet key.');
     this.seed = Uint8Array.from(bytes.slice(0, 32));
     this.rpc = createSolanaRpc(devnet(url));
   }
+
+  /** Every call ends, with an answer or without. */
+  private limit() { return { abortSignal: AbortSignal.timeout(this.patience) }; }
 
   private signer(trip: string, party: Party): Promise<KeyPairSigner> {
     const id = party === 'bank' ? 'bank' : `${trip}/${party}`;
@@ -81,7 +86,7 @@ export class Devnet {
     for (const party of parties) {
       const owner = await this.signer(trip, party);
       const account = await this.ata(owner.address);
-      const { value } = await this.rpc.getAccountInfo(account, { encoding: 'jsonParsed', commitment: 'confirmed' }).send();
+      const { value } = await this.rpc.getAccountInfo(account, { encoding: 'jsonParsed', commitment: 'confirmed' }).send(this.limit());
       if (!value) continue;
       const amount = BigInt((value.data as any).parsed.info.tokenAmount.amount);
       if (amount > 0n) ix.push(getTransferCheckedInstruction({ source: account, mint: USDC, destination: home, authority: owner, amount, decimals: DECIMALS }));
@@ -91,7 +96,7 @@ export class Devnet {
   }
 
   private async sign(payer: KeyPairSigner, ix: Instruction[]) {
-    const { value: blockhash } = await this.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send();
+    const { value: blockhash } = await this.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(this.limit());
     const tx = await signTransactionMessageWithSigners(pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayerSigner(payer, m),
@@ -102,16 +107,16 @@ export class Devnet {
   }
 
   async send(wire: string): Promise<void> {
-    await this.rpc.sendTransaction(wire as any, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3n }).send();
+    await this.rpc.sendTransaction(wire as any, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3n }).send(this.limit());
   }
 
   /** 'expired' means it can never land any more, so a new one may be signed. */
   async status(signature: string, lastValidBlockHeight: string): Promise<'confirmed' | 'failed' | 'expired' | 'waiting'> {
-    const { value: [s] } = await this.rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send();
+    const { value: [s] } = await this.rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send(this.limit());
     if (s?.err) return 'failed';
     if (s?.confirmationStatus === 'confirmed' || s?.confirmationStatus === 'finalized') return 'confirmed';
     if (s) return 'waiting';
-    const height = await this.rpc.getBlockHeight({ commitment: 'finalized' }).send();
+    const height = await this.rpc.getBlockHeight({ commitment: 'finalized' }).send(this.limit());
     return height > BigInt(lastValidBlockHeight) ? 'expired' : 'waiting';
   }
 }

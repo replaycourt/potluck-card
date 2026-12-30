@@ -2,15 +2,17 @@
 // Solana. Knows nothing about Cloudflare, so the tests can drive it directly.
 //
 // Three rules keep the money right when an answer gets lost or the server restarts:
-// 1. What the card service knows, we read there and never work out ourselves: balance,
-//    purchases, frozen. After every command we look; until we could look, nobody can pay.
+// 1. What the card service knows, we take from it and never work out ourselves: balance,
+//    purchases, frozen. Its answer to a command says so. Is the answer lost, we look, and
+//    until we could look, nobody can pay.
 // 2. Money that may have reached the card service only comes back when the service says that
 //    it failed. Time passing or an error on our side is no proof.
 // 3. There are no loops and no flags in memory. step() does what is due once and says when the
 //    next thing is due. Everything it needs is in TripState, so a restart changes nothing.
 import * as L from '../core/ledger.ts';
 import { cleanName, NAME_MAX, TRIP_MAX, type Action, type Joined, type Receipt, type TripView } from '../core/protocol.ts';
-import { cents as toCents, VibedError, type Vibed, type VibedTx } from './vibed.ts';
+import { cents as toCents, VibedError, type Vibed, type VibedCard, type VibedTx } from './vibed.ts';
+import { MAX_CALL, MAX_WAIT } from './line.ts';
 import type { Move, Party } from './solana.ts';
 
 export type CardApi = Pick<Vibed, 'payForCard' | 'payForLoad' | 'payment' | 'card' | 'transactions' | 'freeze' | 'simulatePaid' | 'simulateActivate' | 'simulatePurchase'>;
@@ -72,8 +74,10 @@ const KEEP_SETTLED = 6 * HOUR;
 const CHAIN_PATIENCE = 25_000;
 const CARD_PATIENCE = 90_000; // after that the pot may go home without waiting for the card
 const NOW_AND_THEN = 15_000;
-/** Longer than any request of ours lives: what has not shown up by then never arrived. */
+/** Longer than a request lives after it was given up: what has not shown up by then never arrived. */
 const ARRIVES_WITHIN = 15_000;
+/** The same, counted from when it was asked: it may have waited in line first. */
+const DONE_WITHIN = MAX_WAIT + MAX_CALL + ARRIVES_WITHIN;
 const MAX_PURCHASES = 100;
 const MAX_ACTIONS = 40; // per trip in ten seconds
 
@@ -153,6 +157,11 @@ export class Engine {
     this.recent = this.recent.filter((t) => t > now - 10_000);
     if (this.recent.length >= MAX_ACTIONS) throw new L.RuleError('BUSY', 'That was a lot at once. Wait a few seconds.');
     this.recent.push(now);
+    // Saved and told in every case: an action that fails may have changed or learned something too.
+    try { await this.perform(member, a); } finally { this.cardWork(); await this.commit(); }
+  }
+
+  private async perform(member: string, a: Action): Promise<void> {
     const l = this.s.ledger;
     const no = this.blocked(a?.do);
     if (no) throw no;
@@ -172,8 +181,6 @@ export class Engine {
       case 'lastday': l.lastDay = a.on === true; break;
       case 'settle': this.settle(); break;
     }
-    this.cardWork();
-    await this.commit();
   }
 
   private payments() { return this.s.chain.filter((j) => j.kind === 'pay'); }
@@ -206,6 +213,7 @@ export class Engine {
 
   private settle() {
     const l = this.s.ledger;
+    if (this.s.cardJob && !this.s.cardJob.asked) this.undo(this.s.cardJob); // that money never left
     this.s.stays = L.onCard(l);
     const back = this.s.back = L.settle(l);
     this.s.settledAt = this.d.now();
@@ -283,13 +291,20 @@ export class Engine {
     const merchant = cleanName(rawMerchant, 24) || 'Shop';
     if (!Number.isInteger(cents) || cents < 50 || cents > 100_000) throw new L.RuleError('BAD_AMOUNT', 'Pick an amount between $0.50 and $1,000.');
     if (this.s.ledger.purchases.length >= MAX_PURCHASES) throw new L.RuleError('FULL', `This demo stops at ${MAX_PURCHASES} purchases.`);
-    this.doubt(this.d.now(), { merchant, cents, until: this.d.now() + ARRIVES_WITHIN });
+    this.doubt(this.d.now(), { merchant, cents, until: this.d.now() + DONE_WITHIN });
     await this.commit(); // on record before it is sent
-    try { await this.ask((v) => v.simulatePurchase(this.s.cardId!, cents, merchant)); } catch (e) {
-      // Refused for good: nothing was bought. A lost answer proves nothing, the look below decides.
-      if (!lost(e)) { delete this.s.question?.purchase; await this.tryLook(); await this.commit(); throw e; }
+    try {
+      const { transaction: t, balance_usd } = await this.ask((v) => v.simulatePurchase(this.s.cardId!, cents, merchant));
+      this.s.names[t.id] = merchant;
+      const l = this.s.ledger;
+      L.observe(l, { balance: toCents(balance_usd), frozen: l.card.frozen }, [...l.purchases.filter((p) => p.id !== t.id), this.purchase(t)]);
+      this.s.question = undefined;
+    } catch (e) {
+      // Refused for good: nothing was bought. A lost answer proves nothing, only looking does.
+      if (!lost(e)) { this.s.question = undefined; throw e; }
+      this.doubt(this.d.now(), { merchant, cents, until: this.d.now() + ARRIVES_WITHIN });
+      await this.tryLook();
     }
-    await this.tryLook();
   }
 
   /** Works also while a purchase is unclear: that is when someone may want it most. */
@@ -298,21 +313,27 @@ export class Engine {
     if (no) throw no;
     const c = this.s.ledger.card;
     if (c.frozen !== on) {
+      const open = this.s.question;
       this.doubt(this.d.now());
       await this.commit();
-      try { await this.ask((v) => v.freeze(this.s.cardId!, on, `${this.s.code}-${this.id('z')}`)); } catch (e) {
-        if (!lost(e)) { await this.tryLook(); await this.commit(); throw e; }
+      try {
+        c.frozen = (await this.ask((v) => v.freeze(this.s.cardId!, on, `${this.s.code}-${this.id('z')}`))).status === 'frozen';
+        if (!open) this.s.question = undefined;
+      } catch (e) {
+        if (!lost(e)) { if (!open) this.s.question = undefined; throw e; }
         this.doubt(this.d.now() + ARRIVES_WITHIN); // it may still arrive: look once more when it cannot any longer
+        await this.tryLook();
       }
-      await this.tryLook();
       if (!this.s.question && c.frozen !== on) throw new L.RuleError('CARD_SERVICE', 'The card did not change. Try again.');
     }
-    if (c.frozen && on) c.frozenBy ??= member;
+    if (!c.frozen) delete c.frozenBy; else if (on) c.frozenBy ??= member;
   }
 
   /** Called when the card service tells us that something happened on the card. */
-  async sync(): Promise<void> {
+  async sync(event = ''): Promise<void> {
     if (!this.s.cardId || this.s.ledger.settled || this.s.halted) return;
+    // News about a purchase we already have is no news.
+    if (this.s.ledger.purchases.some((p) => event.includes(p.id))) return;
     this.doubt(this.d.now());
     await this.serial(() => this.tryLook());
     this.cardWork();
@@ -332,7 +353,8 @@ export class Engine {
 
   /** Does once what is due now, and says when the next thing is due. Infinity: nothing is open. */
   async step(): Promise<number> {
-    await Promise.all([this.chainStep(), this.cardStep()]);
+    // Both halves come to their end before anything else happens, also when one of them fails.
+    for (const r of await Promise.allSettled([this.chainStep(), this.cardStep()])) if (r.status === 'rejected') throw r.reason;
     return Math.min(...this.chainBatch().map((j) => j.next), ...(this.s.halted ? [] : [this.s.question?.next ?? Infinity, this.s.cardJob?.next ?? Infinity]), Infinity);
   }
 
@@ -372,6 +394,7 @@ export class Engine {
         await this.save();
       }
       let p = job.asked ? await this.ask((v) => v.payment(job.payment!)) : null;
+      if (gone()) return; // settled meanwhile: then nothing may go out any more
       if (!p || p.status === 'waiting') {
         job.asked = true;
         await this.save();
@@ -379,14 +402,14 @@ export class Engine {
       }
       if (gone()) return;
       if (['failed', 'expired', 'underpaid'].includes(p.status)) return await this.giveBack(job);
-      if (p.status === 'completed' && job.kind === 'load') return await this.landed(job);
-      if (p.status === 'completed' && p.card_id) {
-        const id = p.card_id;
+      const id = job.kind === 'load' ? this.s.cardId : p.card_id;
+      if (p.status === 'completed' && id) {
         let card = await this.ask((v) => v.card(id));
-        if (card.activation_pending) { await this.ask((v) => v.simulateActivate(id, `${key}-on`)); card = await this.ask((v) => v.card(id)); }
+        if (job.kind === 'issue' && card.status === 'failed') return await this.giveBack(job);
+        if (card.activation_pending) card = await this.ask((v) => v.simulateActivate(id, `${key}-on`));
         if (gone()) return;
-        if (card.status === 'failed') return await this.giveBack(job);
-        if (!card.activation_pending) { this.s.cardId = id; this.s.ledger.card.last4 = card.last4; return await this.landed(job); }
+        // Only with the new balance in hand: it is taken from the card, never added up.
+        if (!card.activation_pending && typeof card.balance_usd === 'number') { this.s.cardId = id; return await this.landed(job, card); }
       }
     } catch (e) {
       this.d.log?.(`card ${job.kind} ${job.id}: ${e instanceof VibedError ? e.code : e}`);
@@ -399,27 +422,30 @@ export class Engine {
     await this.postpone(job, soon, 'The card service is slow. We keep asking, the money is on its way to the card.');
   }
 
-  private async landed(job: CardJob): Promise<void> {
+  private async landed(job: CardJob, card: VibedCard): Promise<void> {
     const l = this.s.ledger;
     L.landLoad(l, job.cents);
-    if (job.kind === 'issue') l.card.status = 'active';
+    if (job.kind === 'issue') { l.card.status = 'active'; l.card.last4 = card.last4; }
+    L.observe(l, { balance: toCents(card.balance_usd!), frozen: card.frozen === true }, l.purchases);
     const cost = L.loadCost(job.cents) + (job.kind === 'issue' ? L.CARD_PRICE : 0);
     this.queueChain({ kind: 'load', cents: cost, moves: [{ from: 'pot', to: 'bank', cents: cost }], memo: `${dollars(job.cents)} onto the card` });
     this.s.cardJob = undefined;
     this.s.notice = null;
-    // The new balance is read, not added up. Until then nobody pays and nothing is refilled.
-    this.doubt(this.d.now());
-    await this.serial(() => this.tryLook());
     this.cardWork();
     await this.commit();
   }
 
-  private async giveBack(job: CardJob): Promise<void> {
+  /** Puts the money of a card or refill back into the pot, as if it had never been asked for. */
+  private undo(job: CardJob) {
     const l = this.s.ledger;
     L.failLoad(l, job.cents);
     if (job.kind === 'issue') { l.card.status = 'none'; l.pot += L.CARD_PRICE; l.fees -= L.CARD_PRICE; }
-    this.s.notice = job.kind === 'issue' ? 'The card could not be made. The money is back in the pot.' : 'The refill did not go through. The money is back in the pot.';
     this.s.cardJob = undefined;
+  }
+
+  private async giveBack(job: CardJob): Promise<void> {
+    this.undo(job);
+    this.s.notice = job.kind === 'issue' ? 'The card could not be made. The money is back in the pot.' : 'The refill did not go through. The money is back in the pot.';
     await this.commit();
   }
 
@@ -436,7 +462,7 @@ export class Engine {
   private chainBatch() { const pays = this.payments(); return pays.length ? pays : this.s.chain.slice(0, 1); }
 
   private async chainStep(): Promise<void> {
-    await Promise.all(this.chainBatch().filter((j) => j.next <= this.d.now()).map((j) => this.chainJobStep(j)));
+    for (const r of await Promise.allSettled(this.chainBatch().filter((j) => j.next <= this.d.now()).map((j) => this.chainJobStep(j)))) if (r.status === 'rejected') throw r.reason;
   }
 
   /** Signs and sends, or looks whether it landed. */
@@ -447,7 +473,10 @@ export class Engine {
       if (job.signed) {
         const state = await chain.status(job.signed.signature, job.signed.lastValidBlockHeight);
         if (state === 'confirmed' || state === 'failed') return await this.chainDone(job, state === 'confirmed');
-        if (state === 'expired') job.signed = job.sentAt = undefined;
+        if (state === 'expired') {
+          if (this.d.now() - job.since >= CHAIN_PATIENCE) return await this.chainDone(job, false); // it can never land now
+          job.signed = job.sentAt = undefined;
+        }
       }
       if (!job.signed) {
         job.signed = await chain.prepare(this.s.code, job.moves, job.memo, job.kind === 'pay');
@@ -462,6 +491,7 @@ export class Engine {
   }
 
   private async chainDone(job: ChainJob, landed: boolean): Promise<void> {
+    if (!this.s.chain.includes(job)) return;
     const receipt = this.s.receipts.find((r) => r.id === job.id)!;
     if (landed) { receipt.state = 'confirmed'; receipt.signature = job.signed!.signature; }
     else { receipt.state = 'offline'; this.s.chainOff = true; }

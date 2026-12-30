@@ -36,7 +36,7 @@ export class FakeVibed implements Surface {
     }
     return { ...p };
   }
-  async simulateActivate(id: string, _key: string) { this.need(id).activation_pending = false; return {}; }
+  async simulateActivate(id: string, _key: string) { const c = this.need(id); c.activation_pending = false; return { ...c }; }
   async card(id: string) { return { ...this.need(id) }; }
   async freeze(id: string, on: boolean, _key: string) { this.need(id).frozen = on; return { id, status: on ? 'frozen' : 'active' }; }
   async simulatePurchase(id: string, cents: number, merchant: string) {
@@ -45,7 +45,7 @@ export class FakeVibed implements Surface {
     if (!reason) c.balance_usd = Math.round(c.balance_usd * 100 - cents) / 100;
     const tx: VibedTx = { id: `local_tx_${++this.state.n}`, description: merchant.toUpperCase(), amount_usd: -cents / 100, type: 'purchase', status: reason ? 'declined' : 'success', decline_reason: reason };
     (this.state.txs[id] ??= []).unshift(tx);
-    return { ...tx };
+    return { transaction: { ...tx }, balance_usd: c.balance_usd };
   }
   async transactions(id: string) { this.need(id); return structuredClone(this.state.txs[id] ?? []); }
 }
