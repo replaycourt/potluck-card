@@ -69,9 +69,8 @@ export class Trip extends DurableObject<Env> {
     if (!e) return;
     this.ctx.waitUntil((async () => {
       await this.ctx.storage.setAlarm(e.busy ? Date.now() + 30_000 : this.endsAt(e));
-      await e.run();
-      while (e.busy) await e.run();
-      await this.ctx.storage.setAlarm(this.endsAt(e));
+      do await e.run(); while (e.busy && !e.stalled);
+      await this.ctx.storage.setAlarm(e.busy ? Date.now() + 15_000 : this.endsAt(e));
     })());
   }
   private endsAt(e: Engine) { return e.s.settledAt ? e.s.settledAt + KEEP_SETTLED : e.s.createdAt + KEEP_OPEN; }
@@ -120,6 +119,9 @@ export class Trip extends DurableObject<Env> {
     });
   }
 
+  /** The card service says something happened on this trip's card. */
+  async sync(): Promise<void> { await this.engine?.sync(); }
+
   override async fetch(_request: Request): Promise<Response> {
     if (!this.engine) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');
     if (this.ctx.getWebSockets().length >= 60) return fail(429, 'FULL', 'Too many open screens on this trip.');
@@ -166,7 +168,8 @@ export default {
       const raw = await request.text();
       if (!env.VIBED_WEBHOOK_SECRET || !(await validSignature(env.VIBED_WEBHOOK_SECRET, raw, request.headers.get('x-vibed-signature')))) return fail(401, 'BAD_SIGNATURE', 'Bad signature.');
       let event: any; try { event = JSON.parse(raw); } catch { return fail(400, 'BAD_JSON', 'Bad body.'); }
-      console.log('webhook', event?.type, event?.livemode);
+      const code = String(event?.data?.client_ref ?? '');
+      if (event?.livemode === false && event?.type === 'card.transaction' && CODE.test(code)) await env.TRIP.get(env.TRIP.idFromName(code)).sync();
       return json({ ok: true });
     }
 

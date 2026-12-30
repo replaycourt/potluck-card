@@ -32,7 +32,8 @@ async function shoot(context, job) {
     const overflow = await page.evaluate((width) => document.documentElement.scrollWidth - width, job.width);
     mkdirSync(dirname(resolve(job.out)), { recursive: true });
     await page.screenshot({ path: resolve(job.out), fullPage: !!job.full });
-    console.log(`${job.out} overflow-x ${overflow}`);
+    if (overflow > 0) fail(job, `wider than the screen by ${overflow}px`);
+    else console.log(job.out);
   } catch (e) {
     fail(job, e.message);
   } finally {

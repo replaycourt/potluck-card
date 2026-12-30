@@ -2,7 +2,7 @@
 
 export interface VibedCard { id: string; status: string; last4?: string; balance_usd?: number; frozen?: boolean; activation_pending?: boolean; livemode?: boolean }
 export interface VibedPayment { id: string; status: string; card_id?: string | null; amount_usd: number; price_usd?: number; pay_amount?: number; pay_address?: string; error?: string }
-export interface VibedTx { id: string; description: string; amount_usd: number; status: string; decline_reason?: string | null; date?: string }
+export interface VibedTx { id: string; description: string; amount_usd: number; type: string; status: string; decline_reason?: string | null; date?: string }
 
 export class VibedError extends Error {
   status: number; code: string; retryAfter: number;
@@ -11,13 +11,16 @@ export class VibedError extends Error {
   get temporary() { return this.status === 429 || this.status >= 500 || this.status === 0 || this.code === 'CARD_NOT_ACTIVE'; }
 }
 
+/** Something answered as if this were real money. Never retried. */
+export class LiveModeError extends Error {}
+
 const usd = (cents: number) => cents / 100;
 export const cents = (dollars: number) => Math.round(dollars * 100);
 
 export class Vibed {
   private key: string; private base: string; private fetcher: typeof fetch;
   constructor(key: string, base = 'https://vibed.cards/api/v1', fetcher: typeof fetch = (...a) => fetch(...a)) {
-    if (!key.startsWith('vbd_test_')) throw new Error('Only a vbd_test_ key may be used here.');
+    if (!key.startsWith('vbd_test_')) throw new LiveModeError('Only a vbd_test_ key may be used here.');
     this.key = key; this.base = base; this.fetcher = fetcher;
   }
 
@@ -32,8 +35,8 @@ export class Vibed {
       });
     } catch (e) { throw new VibedError(0, 'NETWORK', String(e)); }
     const json = await res.json().catch(() => null) as any;
+    if (json?.livemode === true) throw new LiveModeError('Got a live answer. This app is for the sandbox only.');
     if (!res.ok) throw new VibedError(res.status, json?.error?.code ?? 'HTTP_' + res.status, json?.error?.message ?? 'Request failed', Number(res.headers.get('Retry-After')) || 0);
-    if (json?.livemode === true) throw new Error('Got a live answer. This app is for the sandbox only.');
     return json as T;
   }
 
@@ -52,8 +55,13 @@ export class Vibed {
   // Sandbox only: what the outside world would do.
   simulatePaid(id: string, key: string) { return this.call<VibedPayment>('POST', `/sandbox/payments/${encodeURIComponent(id)}/pay`, undefined, key); }
   simulateActivate(id: string, key: string) { return this.call<unknown>('POST', `/sandbox/cards/${encodeURIComponent(id)}/activate`, undefined, key); }
-  simulatePurchase(id: string, amount: number, merchant: string, approved: boolean, key: string) {
-    return this.call<any>('POST', `/sandbox/cards/${encodeURIComponent(id)}/transactions`, { amount_usd: usd(amount), merchant, outcome: approved ? 'approved' : 'declined' }, key);
+  /**
+   * Someone pays with the card. Whether it goes through is up to the sandbox: it declines a
+   * frozen card and a purchase above the balance. It does not honour an Idempotency-Key here,
+   * so after a lost answer look at transactions() instead of asking again.
+   */
+  async simulatePurchase(id: string, amount: number, merchant: string) {
+    return (await this.call<{ transaction: VibedTx }>('POST', `/sandbox/cards/${encodeURIComponent(id)}/transactions`, { amount_usd: usd(amount), merchant, outcome: 'approved' })).transaction;
   }
 }
 

@@ -68,13 +68,9 @@ test('small gaps wait, a frozen card is not refilled, a poor pot gives what it h
   balanced(poor);
 });
 
-test('declines: frozen, more than the card carries', () => {
+test('a declined purchase costs nothing and cannot be claimed', () => {
   const l = trip();
   start(l);
-  assert.equal(L.declineReason(l, 6001), 'limit');
-  assert.equal(L.declineReason(l, 6000), undefined);
-  l.card.frozen = true;
-  assert.equal(L.declineReason(l, 100), 'frozen');
   L.recordPurchase(l, { id: 'x', merchant: 'Shop', cents: 100, approved: false, reason: 'frozen' });
   assert.equal(l.card.balance, 6000);
   assert.throws(() => L.claim(l, 'x', 'm0', 'everyone'));
@@ -84,7 +80,8 @@ test('the same purchase never counts twice', () => {
   const l = trip();
   start(l);
   const p = { id: 'p', merchant: 'Bar', cents: 500, approved: true };
-  L.recordPurchase(l, p); L.recordPurchase(l, p);
+  assert.equal(L.recordPurchase(l, p), true);
+  assert.equal(L.recordPurchase(l, p), false);
   assert.equal(l.card.balance, 5500);
   assert.equal(l.purchases.length, 1);
 });
@@ -151,7 +148,7 @@ test('random trips always balance and never pay out more than the pot', () => {
     if (l.card.status !== 'active' || !l.card.balance) continue;
     for (let i = 0; i < 12; i++) {
       const cents = 1 + rnd(7000);
-      const reason = L.declineReason(l, cents);
+      const reason = cents > l.card.balance ? ('limit' as const) : undefined;
       L.recordPurchase(l, { id: `p${i}`, merchant: 'X', cents, approved: !reason, reason });
       if (!reason) { try { L.claim(l, `p${i}`, `m${rnd(l.members.length)}`, rnd(2) ? 'self' : 'everyone'); } catch (e) { assert.ok(e instanceof L.RuleError); } }
       const r = L.takeRefill(l);

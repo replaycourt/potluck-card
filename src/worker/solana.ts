@@ -14,6 +14,8 @@ const DECIMALS = 6;
 /** $1 in the demo moves 0.01 test USDC: one demo cent is 100 base units. */
 export const UNITS_PER_CENT = 100n;
 
+const DEVNET_HOSTS = new Set(['api.devnet.solana.com', 'localhost', '127.0.0.1']);
+
 export type Party = 'bank' | 'pot' | `member:${string}`;
 export interface Move { from: Party; to: Party; cents: number }
 
@@ -24,7 +26,7 @@ export class Devnet {
 
   /** `secret` is the JSON array of a 64-byte keypair file. */
   constructor(secret: string, url = 'https://api.devnet.solana.com') {
-    if (!/devnet|localhost|127\.0\.0\.1/.test(new URL(url).hostname)) throw new Error('Devnet only.');
+    if (!DEVNET_HOSTS.has(new URL(url).hostname)) throw new Error('Devnet only.');
     const bytes = JSON.parse(secret) as number[];
     if (!Array.isArray(bytes) || bytes.length !== 64) throw new Error('Bad devnet key.');
     this.seed = Uint8Array.from(bytes.slice(0, 32));
@@ -112,16 +114,4 @@ export class Devnet {
     const height = await this.rpc.getBlockHeight({ commitment: 'finalized' }).send();
     return height > BigInt(lastValidBlockHeight) ? 'expired' : 'waiting';
   }
-
-  async bankBalance(): Promise<{ sol: number; usdc: number }> {
-    const bank = await this.signer('', 'bank');
-    const ata = await this.ata(bank.address);
-    const [sol, tok] = await Promise.all([
-      this.rpc.getBalance(bank.address).send(),
-      this.rpc.getAccountInfo(ata, { encoding: 'jsonParsed' }).send(),
-    ]);
-    return { sol: Number(sol.value) / 1e9, usdc: tok.value ? Number((tok.value.data as any).parsed.info.tokenAmount.amount) / 1e6 : 0 };
-  }
 }
-
-export const explorer = (signature: string) => `https://explorer.solana.com/tx/${signature}?cluster=devnet`;

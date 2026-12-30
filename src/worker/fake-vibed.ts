@@ -1,11 +1,11 @@
 // A stand-in for the sandbox: same shapes, in memory of the trip. Used by the tests and
 // when no test key is set; the page then says so.
-import { VibedError, type Vibed, type VibedCard, type VibedPayment } from './vibed.ts';
+import { VibedError, type Vibed, type VibedCard, type VibedPayment, type VibedTx } from './vibed.ts';
 
-export interface FakeState { n: number; payments: Record<string, VibedPayment & { kind: 'card' | 'topup' }>; cards: Record<string, VibedCard & { balance_usd: number; frozen: boolean }>; seen: Record<string, unknown> }
-export const emptyFake = (): FakeState => ({ n: 0, payments: {}, cards: {}, seen: {} });
+export interface FakeState { n: number; payments: Record<string, VibedPayment & { kind: 'card' | 'topup' }>; cards: Record<string, VibedCard & { balance_usd: number; frozen: boolean }>; seen: Record<string, unknown>; txs: Record<string, VibedTx[]> }
+export const emptyFake = (): FakeState => ({ n: 0, payments: {}, cards: {}, seen: {}, txs: {} });
 
-type Surface = Pick<Vibed, 'payForCard' | 'payForLoad' | 'payment' | 'card' | 'freeze' | 'simulatePaid' | 'simulateActivate' | 'simulatePurchase'>;
+type Surface = Pick<Vibed, 'payForCard' | 'payForLoad' | 'payment' | 'card' | 'freeze' | 'simulatePaid' | 'simulateActivate' | 'simulatePurchase' | 'transactions'>;
 
 export class FakeVibed implements Surface {
   state: FakeState;
@@ -39,11 +39,13 @@ export class FakeVibed implements Surface {
   async simulateActivate(id: string, _key: string) { this.need(id).activation_pending = false; return {}; }
   async card(id: string) { return { ...this.need(id) }; }
   async freeze(id: string, on: boolean, _key: string) { this.need(id).frozen = on; return { id, status: on ? 'frozen' : 'active' }; }
-  async simulatePurchase(id: string, cents: number, merchant: string, approved: boolean, key: string) {
+  async simulatePurchase(id: string, cents: number, merchant: string) {
     const c = this.need(id);
-    return this.once(key, () => {
-      if (approved) c.balance_usd = Math.round(c.balance_usd * 100 - cents) / 100;
-      return { transaction: { id: `local_tx_${++this.state.n}`, description: merchant, amount_usd: -cents / 100, status: approved ? 'success' : 'failed' } };
-    });
+    const reason = c.frozen ? 'Card frozen' : cents > Math.round(c.balance_usd * 100) ? 'Insufficient funds' : null;
+    if (!reason) c.balance_usd = Math.round(c.balance_usd * 100 - cents) / 100;
+    const tx: VibedTx = { id: `local_tx_${++this.state.n}`, description: merchant.toUpperCase(), amount_usd: -cents / 100, type: 'purchase', status: reason ? 'declined' : 'success', decline_reason: reason };
+    (this.state.txs[id] ??= []).unshift(tx);
+    return { ...tx };
   }
+  async transactions(id: string) { this.need(id); return structuredClone(this.state.txs[id] ?? []); }
 }

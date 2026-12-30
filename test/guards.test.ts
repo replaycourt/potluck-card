@@ -1,0 +1,40 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { LiveModeError, validSignature, Vibed, VibedError } from '../src/worker/vibed.ts';
+import { Devnet } from '../src/worker/solana.ts';
+
+const answer = (body: unknown, status = 200) => (async () => Response.json(body, { status })) as unknown as typeof fetch;
+
+test('only a test key is accepted', () => {
+  for (const key of ['vbd_live_abc', 'pk_term_abc', '', ' vbd_test_abc']) assert.throws(() => new Vibed(key), LiveModeError);
+  assert.doesNotThrow(() => new Vibed('vbd_test_abc'));
+});
+
+test('an answer from the live system is refused, also when it is an error', async () => {
+  await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ id: 'pp_1', livemode: true })).card('pp_1'), LiveModeError);
+  await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ livemode: true, error: { code: 'NO' } }, 503)).card('pp_1'), LiveModeError);
+  assert.equal((await new Vibed('vbd_test_x', undefined, answer({ id: 'pp_test_1', livemode: false })).card('pp_test_1')).id, 'pp_test_1');
+});
+
+test('errors say whether another try makes sense', async () => {
+  const code = async (status: number, c: string) => { try { await new Vibed('vbd_test_x', undefined, answer({ error: { code: c, message: 'm' } }, status)).card('x'); } catch (e) { assert.ok(e instanceof VibedError); return e.temporary; } };
+  assert.equal(await code(503, 'PROVIDER_BUSY'), true);
+  assert.equal(await code(409, 'CARD_NOT_ACTIVE'), true);
+  assert.equal(await code(400, 'BAD_AMOUNT'), false);
+});
+
+test('the chain client only talks to devnet', () => {
+  const key = JSON.stringify(Array.from({ length: 64 }, (_, i) => i));
+  for (const url of ['https://api.mainnet-beta.solana.com', 'https://mainnet.notdevnet.example', 'https://api.devnet.solana.com.evil.example']) assert.throws(() => new Devnet(key, url), /Devnet only/);
+  assert.doesNotThrow(() => new Devnet(key));
+  assert.throws(() => new Devnet('[1,2,3]'), /Bad devnet key/);
+});
+
+test('webhook signatures', async () => {
+  const good = createHmac('sha256', 's3cret').update('{"a":1}').digest('hex');
+  assert.equal(await validSignature('s3cret', '{"a":1}', good), true);
+  assert.equal(await validSignature('s3cret', '{"a":2}', good), false);
+  assert.equal(await validSignature('other', '{"a":1}', good), false);
+  for (const bad of [null, '', 'zz', good.slice(2)]) assert.equal(await validSignature('s3cret', '{"a":1}', bad), false);
+});

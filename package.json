@@ -10,6 +10,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261227.1",
     "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+    "@types/node": "^24.19.5",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
@@ -29,7 +30,7 @@
   },
   "scripts": {
     "build": "vite build web --config web/vite.config.ts",
-    "check": "tsc -p . && tsc -p tsconfig.worker.json",
+    "check": "tsc -p . && tsc -p tsconfig.worker.json && tsc -p tsconfig.test.json",
     "test": "node --test test/*.test.ts",
     "api": "wrangler dev --port 8787 --ip 127.0.0.1 --persist-to .tmp/wrangler-state",
     "web": "vite web --config web/vite.config.ts",

@@ -134,16 +134,12 @@ export function takeRefill(l: Ledger): number {
   return cents ? takeLoad(l, cents) : 0;
 }
 
-export function declineReason(l: Ledger, cents: number): Purchase['reason'] | undefined {
-  if (l.card.frozen) return 'frozen';
-  if (cents > l.card.balance) return 'limit';
-  return undefined;
-}
-
-export function recordPurchase(l: Ledger, p: Pick<Purchase, 'id' | 'merchant' | 'cents' | 'approved' | 'reason'>): void {
-  if (l.purchases.some((x) => x.id === p.id)) return;
+/** Writes down what the card issuer decided. False when this purchase is already known. */
+export function recordPurchase(l: Ledger, p: Pick<Purchase, 'id' | 'merchant' | 'cents' | 'approved' | 'reason'>): boolean {
+  if (l.purchases.some((x) => x.id === p.id)) return false;
   if (p.approved) l.card.balance -= p.cents;
   l.purchases.push({ ...p });
+  return true;
 }
 
 export function claim(l: Ledger, purchaseId: string, memberId: string, scope: Scope): void {

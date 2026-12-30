@@ -2,10 +2,10 @@
 // on Solana. Knows nothing about Cloudflare, so the tests can drive it directly.
 import * as L from '../core/ledger.ts';
 import { cleanName, NAME_MAX, TRIP_MAX, type Action, type FeedEntry, type Joined, type Receipt, type TripView } from '../core/protocol.ts';
-import { VibedError, type Vibed } from './vibed.ts';
+import { cents as toCents, VibedError, type Vibed, type VibedTx } from './vibed.ts';
 import type { Move, Party } from './solana.ts';
 
-export type CardApi = Pick<Vibed, 'payForCard' | 'payForLoad' | 'payment' | 'card' | 'freeze' | 'simulatePaid' | 'simulateActivate' | 'simulatePurchase'>;
+export type CardApi = Pick<Vibed, 'payForCard' | 'payForLoad' | 'payment' | 'card' | 'freeze' | 'simulatePaid' | 'simulateActivate' | 'simulatePurchase' | 'transactions'>;
 export interface Chain {
   addressOf(trip: string, party: Party): Promise<string>;
   prepare(trip: string, moves: Move[], memo: string, create: boolean): Promise<{ signature: string; wire: string; lastValidBlockHeight: string }>;
@@ -13,8 +13,14 @@ export interface Chain {
   status(signature: string, lastValidBlockHeight: string): Promise<'confirmed' | 'failed' | 'expired' | 'waiting'>;
 }
 
-interface ChainJob { lane: 'chain'; id: string; kind: Receipt['kind']; cents: number; member?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string; lastValidBlockHeight: string }; since?: number }
-interface CardJob { lane: 'card'; id: string; kind: 'issue' | 'load'; cents: number; payment?: string; paid?: boolean; since?: number }
+interface ChainJob { lane: 'chain'; id: string; kind: Receipt['kind']; cents: number; member?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string; lastValidBlockHeight: string }; since?: number; sentAt?: number }
+interface CardJob {
+  lane: 'card'; id: string; kind: 'issue' | 'load'; cents: number; since?: number;
+  payment?: string;
+  asked?: boolean; // the payment may have gone out
+  paid?: boolean; // the card service has the money: from here on only its own "failed" gives it back
+  late?: boolean;
+}
 type Job = ChainJob | CardJob;
 
 export interface TripState {
@@ -24,6 +30,7 @@ export interface TripState {
   feed: FeedEntry[]; receipts: Receipt[]; jobs: Job[];
   cardId?: string; potAddress: string | null;
   chainOff: boolean; // no key, or the test network failed once: the rest of the trip stays off chain
+  halted?: boolean; // the card service answered as if this were real money: no more card work here
   n: number;
 }
 
@@ -51,6 +58,8 @@ export class Engine {
   private d: Deps;
   private lanes: Partial<Record<Job['lane'], Promise<void>>> = {};
   private tail: Promise<unknown> = Promise.resolve();
+  /** The card service keeps us waiting: call run() again in a while. */
+  stalled = false;
 
   constructor(state: TripState, deps: Deps) { this.s = state; this.d = deps; }
 
@@ -85,8 +94,10 @@ export class Engine {
   async join(raw: unknown): Promise<Joined> {
     const name = cleanName(raw, NAME_MAX);
     if (!name) throw new L.RuleError('BAD_NAME', 'Pick a nickname first.');
+    const token = randomHex(24), hash = await sha256(token);
+    // From here to addMember nothing waits, so two people cannot take the same name.
     if (this.s.ledger.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) throw new L.RuleError('NAME_TAKEN', 'That nickname is taken on this trip.');
-    const member = this.id('m'), token = randomHex(24), hash = await sha256(token);
+    const member = this.id('m');
     L.addMember(this.s.ledger, member, name);
     this.s.tokens[hash] = member;
     this.note({ kind: 'joined', member });
@@ -104,32 +115,46 @@ export class Engine {
     const l = this.s.ledger;
     switch (a?.do) {
       case 'pay': {
-        const waiting = this.s.jobs.reduce((s, j) => s + (j.lane === 'chain' && j.kind === 'pay' && j.member === member ? j.cents : 0), 0);
+        const waiting = this.payments().reduce((s, j) => s + (j.member === member ? j.cents : 0), 0);
         L.checkPay(l, member, a.cents);
         if (waiting) L.checkPay(l, member, a.cents + waiting);
         const from: Party = `member:${member}`;
         // The demo hands out the test money and passes it on in the same transaction.
-        this.queueChain({ kind: 'pay', cents: a.cents, member, moves: [{ from: 'bank', to: from, cents: a.cents }, { from, to: 'pot', cents: a.cents }], memo: `Potluck Card ${this.s.code}: chip in ${dollars(a.cents)}` });
+        this.queueChain({ kind: 'pay', cents: a.cents, member, moves: [{ from: 'bank', to: from, cents: a.cents }, { from, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}` });
         break;
       }
       case 'shop': await this.serial(() => this.shop(a.merchant, a.cents)); break;
-      case 'claim': L.claim(l, String(a.purchase), member, a.scope === 'self' ? 'self' : 'everyone'); this.note({ kind: 'claimed', member, purchase: a.purchase, text: a.scope }); this.refill(); break;
+      case 'claim': {
+        const purchase = String(a.purchase), scope = a.scope === 'self' ? 'self' : 'everyone';
+        L.claim(l, purchase, member, scope);
+        this.note({ kind: 'claimed', member, purchase, text: scope });
+        this.refill();
+        break;
+      }
       case 'freeze': await this.serial(() => this.freeze(member, a.on === true)); break;
-      case 'lastday': l.lastDay = a.on === true; this.note({ kind: 'lastday', member, text: l.lastDay ? 'on' : 'off' }); this.refill(); break;
+      case 'lastday':
+        if (l.settled) throw new L.RuleError('SETTLED', 'This trip is settled.');
+        l.lastDay = a.on === true;
+        this.note({ kind: 'lastday', member, text: l.lastDay ? 'on' : 'off' });
+        this.refill();
+        break;
       case 'settle': {
+        if (this.payments().length) throw new L.RuleError('PAYING', 'A payment is still on its way into the pot. Try again in a moment.');
         const result = L.settle(l);
         (this.s as TripState & { result?: L.Settlement }).result = result;
         this.s.settledAt = this.d.now();
         this.note({ kind: 'settled', member, cents: result.back });
         const moves = l.members.map((m, i): Move => ({ from: 'pot', to: `member:${m.id}`, cents: result.parts[i] })).filter((m) => m.cents > 0);
-        if (moves.length) this.queueChain({ kind: 'back', cents: result.back, moves, memo: `Potluck Card ${this.s.code}: ${dollars(result.back)} back to ${moves.length}` });
+        if (moves.length) this.queueChain({ kind: 'back', cents: result.back, moves, memo: `${dollars(result.back)} back to ${moves.length}` });
         break;
       }
       default: throw new L.RuleError('BAD_ACTION', 'Unknown action.');
     }
     await this.commit();
-    this.run();
+    void this.run();
   }
+
+  private payments() { return this.s.jobs.filter((j): j is ChainJob => j.lane === 'chain' && j.kind === 'pay'); }
 
   /** Card actions one after the other, so a freeze and a purchase never cross. */
   private serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -140,7 +165,7 @@ export class Engine {
 
   private activeCard(): string {
     if (this.s.ledger.settled) throw new L.RuleError('SETTLED', 'This trip is settled.');
-    if (this.s.ledger.card.status !== 'active' || !this.s.cardId) throw new L.RuleError('NO_CARD', 'The card is not ready yet.');
+    if (this.s.halted || this.s.ledger.card.status !== 'active' || !this.s.cardId) throw new L.RuleError('NO_CARD', 'The card is not ready yet.');
     return this.s.cardId;
   }
 
@@ -148,11 +173,35 @@ export class Engine {
     const card = this.activeCard();
     const merchant = cleanName(rawMerchant, 24) || 'Shop';
     if (!Number.isInteger(cents) || cents < 50 || cents > 100_000) throw new L.RuleError('BAD_AMOUNT', 'Pick an amount between $0.50 and $1,000.');
-    const id = this.id('p');
-    const reason = L.declineReason(this.s.ledger, cents);
-    await this.d.vibed.simulatePurchase(card, cents, merchant, !reason, `${this.s.code}-${id}`);
-    L.recordPurchase(this.s.ledger, { id, merchant, cents, approved: !reason, reason });
-    this.note({ kind: 'purchase', purchase: id });
+    try {
+      this.book(await this.d.vibed.simulatePurchase(card, cents, merchant), merchant);
+    } catch (e) {
+      // The answer got lost, the purchase maybe not. Asking again could buy twice, so look first.
+      if (!(e instanceof VibedError) || !e.temporary || !(await this.readPurchases(card, merchant))) throw e;
+    }
+  }
+
+  /** The card service decides, we write it down. False when we already have it. */
+  private book(tx: VibedTx, merchant?: string): boolean {
+    const approved = tx.status === 'success';
+    const why = (tx.decline_reason ?? '').toLowerCase();
+    const reason = approved ? undefined : why.includes('frozen') ? 'frozen' as const : why.includes('insufficient') ? 'limit' as const : 'declined' as const;
+    const name = merchant ?? (cleanName(tx.description, 24).toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Shop');
+    const fresh = L.recordPurchase(this.s.ledger, { id: tx.id, merchant: name, cents: Math.abs(toCents(tx.amount_usd)), approved, reason });
+    if (fresh) this.note({ kind: 'purchase', purchase: tx.id });
+    return fresh;
+  }
+
+  private async readPurchases(card: string, merchant?: string): Promise<number> {
+    const list = (await this.d.vibed.transactions(card)).filter((t) => t.type === 'purchase').reverse();
+    return list.filter((t) => this.book(t, merchant)).length;
+  }
+
+  /** Called when the card service tells us that something happened on the card. */
+  async sync(): Promise<void> {
+    if (!this.s.cardId || this.s.ledger.settled) return;
+    const card = this.s.cardId;
+    if (await this.serial(() => this.readPurchases(card))) await this.commit();
   }
 
   private async freeze(member: string, on: boolean) {
@@ -165,12 +214,15 @@ export class Engine {
   }
 
   private refill() {
+    if (this.s.halted) return;
     const cents = L.takeRefill(this.s.ledger);
     if (cents) this.s.jobs.push({ lane: 'card', id: this.id('j'), kind: 'load', cents });
   }
 
   private queueChain(job: Omit<ChainJob, 'lane' | 'id'>) {
     const id = this.id('r');
+    // The id keeps two equal payments apart: the same text would be the same transaction.
+    job.memo = `Potluck Card ${this.s.code}/${id}: ${job.memo}`;
     this.s.receipts.push({ id, kind: job.kind, state: 'sending', cents: job.cents, member: job.member });
     this.s.jobs.push({ lane: 'chain', id, ...job });
   }
@@ -180,7 +232,7 @@ export class Engine {
   /** Starts both lanes unless they already run. Safe to call at any time, also after a restart. */
   run(): Promise<void> {
     for (const lane of ['chain', 'card'] as const) {
-      this.lanes[lane] ??= this.drain(lane).finally(() => { this.lanes[lane] = undefined; });
+      this.lanes[lane] ??= this.drain(lane).catch((e) => { this.stalled = true; this.d.log?.(`${lane} lane stopped: ${e}`); }).finally(() => { this.lanes[lane] = undefined; });
     }
     return Promise.all([this.lanes.chain, this.lanes.card]).then(() => {});
   }
@@ -194,7 +246,8 @@ export class Engine {
         // Everyone pays from an own address, so payments may go out side by side.
         const pays = mine.filter((j) => j.kind === 'pay') as ChainJob[];
         await Promise.all((pays.length ? pays : [mine[0] as ChainJob]).map((j) => this.chainJob(j)));
-      } else await this.cardJob(mine[0] as CardJob);
+      } else if (!(await this.cardJob(mine[0] as CardJob))) { this.stalled = true; return; }
+      else this.stalled = false;
     }
   }
   private done(job: Job) { this.s.jobs = this.s.jobs.filter((j) => j !== job); }
@@ -202,22 +255,26 @@ export class Engine {
   private async chainJob(job: ChainJob) {
     const receipt = this.s.receipts.find((r) => r.id === job.id)!;
     job.since ??= this.d.now();
-    let ok = false;
-    while (!this.s.chainOff && this.d.chain && this.d.now() - job.since < CHAIN_PATIENCE) {
+    let state = 'waiting';
+    // At least one look, also long after a restart: it may have landed in the meantime.
+    do {
+      const { chain } = this.d;
+      if (!chain || (this.s.chainOff && !job.signed)) break;
       try {
+        const fresh = !job.signed;
         if (!job.signed) {
-          job.signed = await this.d.chain.prepare(this.s.code, job.moves, job.memo, job.kind === 'pay');
+          job.signed = await chain.prepare(this.s.code, job.moves, job.memo, job.kind === 'pay');
           await this.d.save(this.s); // the signature is on record before anything is sent
-          await this.d.chain.send(job.signed.wire);
         }
-        const state = await this.d.chain.status(job.signed.signature, job.signed.lastValidBlockHeight);
-        if (state === 'confirmed') { ok = true; break; }
-        if (state === 'failed') break;
-        if (state === 'expired') job.signed = undefined;
+        if (!fresh) state = await chain.status(job.signed.signature, job.signed.lastValidBlockHeight);
+        if (state === 'confirmed' || state === 'failed') break;
+        if (state === 'expired') { job.signed = undefined; job.sentAt = undefined; state = 'waiting'; continue; }
+        // The same signed transaction can only land once, so sending it again is safe.
+        if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) { await chain.send(job.signed.wire); job.sentAt = this.d.now(); }
       } catch (e) { this.d.log?.(`chain ${job.kind} ${job.id}: ${e instanceof Error ? e.message : e}`); }
       await this.d.sleep(500);
-    }
-    if (ok) { receipt.state = 'confirmed'; receipt.signature = job.signed!.signature; }
+    } while (this.d.now() - job.since < CHAIN_PATIENCE);
+    if (state === 'confirmed') { receipt.state = 'confirmed'; receipt.signature = job.signed!.signature; }
     else { receipt.state = 'offline'; this.s.chainOff = true; }
     this.done(job);
     if (job.kind === 'pay') {
@@ -234,61 +291,78 @@ export class Engine {
   }
 
   private start() {
+    if (this.s.halted) return;
     const cents = L.startCard(this.s.ledger);
     if (cents) this.s.jobs.push({ lane: 'card', id: this.id('j'), kind: 'issue', cents });
   }
 
-  private async cardJob(job: CardJob) {
+  /** One card or one refill, from payment to balance. False: not there yet, look again later. */
+  private async cardJob(job: CardJob): Promise<boolean> {
     const { vibed } = this.d;
     const l = this.s.ledger;
     const key = `${this.s.code}-${job.id}`;
     job.since ??= this.d.now();
     for (;;) {
+      let pause = 700;
       try {
         if (!job.payment) {
-          const p = job.kind === 'issue'
+          const made = job.kind === 'issue'
             ? await vibed.payForCard(job.cents, this.s.code, this.s.name, SAMPLE_PHONE, key)
             : await vibed.payForLoad(this.s.cardId!, job.cents, this.s.code, key);
-          job.payment = p.id;
+          job.payment = made.id;
           await this.d.save(this.s);
         }
-        if (!job.paid) { await vibed.simulatePaid(job.payment, `${key}-paid`); job.paid = true; await this.d.save(this.s); }
-        const p = await vibed.payment(job.payment);
-        if (['failed', 'expired', 'underpaid'].includes(p.status)) throw new VibedError(400, 'PAYMENT_' + p.status.toUpperCase(), p.error ?? 'The payment did not go through.');
+        let p = job.asked ? await vibed.payment(job.payment) : null;
+        if (!p || p.status === 'waiting') {
+          job.asked = true;
+          await this.d.save(this.s);
+          p = await vibed.simulatePaid(job.payment, `${key}-paid`);
+        }
+        if (['failed', 'expired', 'underpaid'].includes(p.status)) return this.cardJobFailed(job);
+        if (!job.paid) { job.paid = p.status !== 'waiting'; await this.d.save(this.s); }
         if (p.status === 'completed') {
           if (job.kind === 'load') break;
-          if (!p.card_id) throw new VibedError(502, 'NO_CARD', 'No card in the answer');
-          if (this.s.cardId !== p.card_id) { this.s.cardId = p.card_id; await vibed.simulateActivate(p.card_id, `${key}-on`); }
-          const card = await vibed.card(p.card_id);
-          if (card.status === 'failed') throw new VibedError(400, 'CARD_FAILED', 'The card could not be made.');
-          if (!card.activation_pending) { l.card.last4 = card.last4; break; }
+          if (p.card_id) {
+            const card = await vibed.card(p.card_id);
+            if (card.status === 'failed') return this.cardJobFailed(job);
+            if (!card.activation_pending) { this.s.cardId = p.card_id; l.card.last4 = card.last4; break; }
+            await vibed.simulateActivate(p.card_id, `${key}-on`); // again on every round until it is on
+            pause = 50;
+          }
         }
       } catch (e) {
-        const temporary = !(e instanceof VibedError) || e.temporary;
         this.d.log?.(`card ${job.kind} ${job.id}: ${e instanceof VibedError ? e.code : e}`);
-        if (!temporary) return this.cardJobFailed(job);
-        if (e instanceof VibedError && e.retryAfter) await this.d.sleep(Math.min(e.retryAfter, 20) * 1000);
+        // Not from the card service (a live answer, a bug of ours): stop here.
+        if (!(e instanceof VibedError)) { this.s.halted = true; return this.cardJobFailed(job); }
+        if (!e.temporary && !job.paid) return this.cardJobFailed(job);
+        if (e.retryAfter) await this.d.sleep(Math.min(e.retryAfter, 20) * 1000);
       }
-      if (this.d.now() - job.since > CARD_PATIENCE) return this.cardJobFailed(job);
-      await this.d.sleep(700);
+      if (this.d.now() - job.since > CARD_PATIENCE) {
+        if (!job.paid) return this.cardJobFailed(job);
+        if (!job.late) { job.late = true; this.note({ kind: 'trouble', text: 'The card service is slow right now. This goes on by itself.' }); await this.commit(); }
+        return false;
+      }
+      await this.d.sleep(pause);
     }
     L.landLoad(l, job.cents);
     if (job.kind === 'issue') { l.card.status = 'active'; this.note({ kind: 'card', cents: job.cents }); }
     else this.note({ kind: 'refill', cents: job.cents });
     const cost = L.loadCost(job.cents) + (job.kind === 'issue' ? L.CARD_PRICE : 0);
-    this.queueChain({ kind: 'load', cents: cost, moves: [{ from: 'pot', to: 'bank', cents: cost }], memo: `Potluck Card ${this.s.code}: ${dollars(job.cents)} onto the card` });
+    this.queueChain({ kind: 'load', cents: cost, moves: [{ from: 'pot', to: 'bank', cents: cost }], memo: `${dollars(job.cents)} onto the card` });
     this.done(job);
     this.refill();
     await this.commit();
     void this.run();
+    return true;
   }
 
-  private async cardJobFailed(job: CardJob) {
+  private async cardJobFailed(job: CardJob): Promise<true> {
     const l = this.s.ledger;
     L.failLoad(l, job.cents);
     if (job.kind === 'issue') { l.card.status = 'none'; l.pot += L.CARD_PRICE; l.fees -= L.CARD_PRICE; this.s.cardId = undefined; }
     this.note({ kind: 'trouble', text: job.kind === 'issue' ? 'The card could not be made. The money is back in the pot.' : 'The refill did not go through. The money is back in the pot.' });
     this.done(job);
     await this.commit();
+    return true;
   }
 }
