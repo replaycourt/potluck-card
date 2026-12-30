@@ -4,7 +4,7 @@ import { RuleError } from '../core/ledger.ts';
 import type { Action, Status, TripView } from '../core/protocol.ts';
 import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
-import { Devnet, type Party } from './solana.ts';
+import { Devnet, masked, type Party } from './solana.ts';
 import { Line, passOn } from './line.ts';
 import { validSignature, Vibed, VibedError } from './vibed.ts';
 
@@ -54,7 +54,7 @@ export class Trip extends DurableObject<Env> {
       save: async (s: TripState) => { await ctx.storage.put('trip', s); },
       changed: (view: TripView) => this.tell(view),
       now: () => Date.now(),
-      log: (text: string) => console.log(text),
+      log: (text: string) => console.log(masked(text)),
     };
   }
 
@@ -69,7 +69,7 @@ export class Trip extends DurableObject<Env> {
       now: () => Date.now(),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       alarm: (at) => this.ctx.storage.setAlarm(at),
-      log: (text) => console.error(text),
+      log: (text) => console.error(masked(text)),
     }, () => this.remove(engine));
     this.work();
   }
@@ -94,7 +94,7 @@ export class Trip extends DurableObject<Env> {
       try {
         const tx = await chain.prepareCleanup(e.s.code, parties.slice(i, i + 4));
         if (tx) await chain.send(tx.wire);
-      } catch (err) { console.error('sweep', err instanceof Error ? err.message : err); }
+      } catch (err) { console.error('sweep', masked(String(err))); }
     }
   }
 

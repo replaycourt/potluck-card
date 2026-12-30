@@ -114,15 +114,15 @@ export class Engine {
 
   view(): TripView {
     const { ledger: l, receipts } = this.s;
-    const parts = this.s.back ?? L.refunds(l), left = l.settled ? [] : this.s.halted ? L.refunds(l) : L.holdings(l);
+    const parts = this.s.back ?? L.refunds(l), left = l.settled ? L.stayed(l, parts) : this.s.halted ? L.refunds(l) : L.holdings(l);
     return {
       code: this.s.code, name: this.s.name, limit: l.limit, suggested: this.s.suggested,
       members: l.members.map((m, i) => ({ id: m.id, name: m.name, seat: i, paid: m.paid, back: parts[i] ?? 0, left: left[i] ?? 0 })),
       pot: l.pot, fees: l.fees, card: l.card, purchases: l.purchases, receipts,
       lastDay: l.lastDay, settled: l.settled, settling: receipts.some((r) => r.kind === 'back' && r.state === 'sending'),
       notice: this.s.notice, checking: !!this.s.question, cardGone: !!this.s.halted,
-      can: { pay: !this.blocked('pay'), shop: !this.blocked('shop'), claim: !this.blocked('claim'), freeze: !this.blocked('freeze'), lastday: !this.blocked('lastday'), settle: !this.blocked('settle') },
-      needed: l.card.status === 'none' ? Math.max(0, L.startCost(l.limit) - l.pot) : 0,
+      can: { pay: !this.blocked('pay'), shop: !this.blocked('shop'), claim: !this.blocked('claim'), freeze: !this.blocked('freeze'), load: !this.blocked('load'), lastday: !this.blocked('lastday'), settle: !this.blocked('settle') },
+      needed: l.card.status === 'none' ? Math.max(0, L.startCost(l.limit) - l.pot) : 0, missing: this.s.halted ? 0 : L.missing(l),
       onCardAtEnd: this.s.stays ?? L.onCard(l), back: parts.reduce((a, b) => a + b, 0),
       potAddress: this.s.potAddress, engine: this.s.standIn ? 'local' : 'sandbox', chain: this.s.chainOff ? 'off' : 'devnet',
     };
@@ -186,6 +186,7 @@ export class Engine {
       case 'shop': await this.serial(() => this.shop(a.merchant, a.cents)); break;
       case 'freeze': await this.serial(() => this.freeze(member, a.on === true)); break;
       case 'claim': L.claim(l, String(a.purchase), member, a.scope === 'self' ? 'self' : 'everyone'); break;
+      case 'load': this.load('load', L.takeMissing(l, String(a.purchase))); break;
       case 'lastday': l.lastDay = a.on === true; break;
       case 'settle': this.settle(); break;
     }
@@ -207,6 +208,7 @@ export class Engine {
       case 'pay': return null;
       case 'claim': return null;
       case 'lastday': return null;
+      case 'load': return !card ? no('NO_CARD', 'The card is not ready yet.') : question ? no('CHECKING', 'We are still checking the last purchase. Try again in a moment.') : cardJob ? no('LOADING', 'Money is still on its way to the card. Try again in a moment.') : L.mayLoad(l) && L.missing(l) ? null : no('NO_LOAD', 'Nothing can be loaded right now.');
       case 'freeze': return card ? null : no('NO_CARD', 'The card is not ready yet.');
       case 'shop': return !card ? no('NO_CARD', 'The card is not ready yet.') : question ? no('CHECKING', 'We are still checking the last purchase. Try again in a moment.') : null;
       case 'settle':
@@ -373,8 +375,12 @@ export class Engine {
     const l = this.s.ledger;
     if (l.settled || this.s.halted || this.s.cardJob || this.s.question) return;
     const issue = L.startCard(l);
-    const cents = issue || L.takeRefill(l);
-    if (cents) { this.s.cardJob = { id: this.id('j'), kind: issue ? 'issue' : 'load', cents, since: this.d.now(), next: this.d.now() }; this.s.notice = null; }
+    this.load(issue ? 'issue' : 'load', issue || L.takeRefill(l));
+  }
+
+  /** The money has left the pot: from here on step() brings it to the card, or back. */
+  private load(kind: CardJob['kind'], cents: number) {
+    if (cents) { this.s.cardJob = { id: this.id('j'), kind, cents, since: this.d.now(), next: this.d.now() }; this.s.notice = null; }
   }
 
   // ---- step by step ----------------------------------------------------------------

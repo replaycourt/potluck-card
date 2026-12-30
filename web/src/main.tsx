@@ -39,7 +39,7 @@ const Home = () => <Shell>
     <h2>{t('Good questions')}</h2>
     <div class="qa">
       <article><h3>{t('We all have the same card. Who paid?')}</h3><p>{t('After each payment the phones ask. One tap is enough.')}</p></article>
-      <article><h3>{t('What if someone spends everything?')}</h3><p>{t('Not at once: only a small amount is on the card, for example {limit}. The rest stays in the pot. Everyone sees each payment, and anyone can freeze the card.', { limit: short(LIMIT) })}</p></article>
+      <article><h3>{t('What if someone spends everything?')}</h3><p>{t('Not at once: only a small amount is on the card, for example {limit}. The rest stays in the pot. If something costs more, one tap loads what is missing. Everyone sees each payment, and anyone can freeze the card.', { limit: short(LIMIT) })}</p></article>
       <article><h3>{t('Why not just pay and split later?')}</h3><p>{t('Because then one of you pays for everyone and has to ask for the money. Here nobody owes anybody anything.')}</p></article>
       <article><h3>{t('What does it cost?')}</h3><p>{t('The card costs {card}, once. Loading it costs {percent}%. Four people who load {load} pay about {each} each in total. The card’s bank may add small fees on some payments, such as abroad.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT, load: short(24_000), each: money(EACH_OF_FOUR) })}</p></article>
     </div>
@@ -61,8 +61,8 @@ function NewTrip() {
     <h1>{t('Start a trip')}</h1>
     <label>{t('Where are you going?')}<input value={name} maxLength={28} placeholder={t('Lisbon')} onInput={(e) => setName(e.currentTarget.value)} /></label>
     <label>{t('Each of you pays in about')} <b>{short(suggested)}</b><input type="range" min={2000} max={30000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
-    <label>{t('At most on the card at once')} <b>{short(limit)}</b><input type="range" min={2000} max={30000} step={1000} value={limit} onInput={(e) => setLimit(Number(e.currentTarget.value))} /></label>
-    <p class="note">{t('Nobody can spend more than that at once. You get the card when {total} is in the pot: {card} for the card, {limit} on it, {load} for loading.', { total: money(startCost(limit)), card: money(CARD_PRICE), limit: money(limit), load: money(loadFee(limit)) })}</p>
+    <label>{t('Kept on the card')} <b>{short(limit)}</b><input type="range" min={2000} max={30000} step={1000} value={limit} onInput={(e) => setLimit(Number(e.currentTarget.value))} /></label>
+    <p class="note">{t('The rest stays in the pot, so nobody can spend everything at once. If something costs more, one tap loads what is missing. You get the card when {total} is in the pot: {card} for the card, {limit} on it, {load} for loading.', { total: money(startCost(limit)), card: money(CARD_PRICE), limit: money(limit), load: money(loadFee(limit)) })}</p>
     {error && <p class="error" role="alert">{error}</p>}
     <button class="btn" disabled={busy}>{busy ? t('One moment') : t('Create the trip')}</button>
   </form></Shell>;

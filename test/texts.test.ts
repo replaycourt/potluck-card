@@ -7,10 +7,10 @@ import { de } from '../web/src/de.ts';
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const pages = ['main', 'stage', 'phone', 'parts', 'api'].map((n) => read(`web/src/${n}.${n === 'api' ? 'ts' : 'tsx'}`)).join('\n');
 
-/** Every text in a t(...) call, also both sides of a choice, and the labels of the phone's buttons. */
+/** Every text in a t(...) or stays(...) call, also both sides of a choice, and the labels of the phone's buttons. */
 const used = () => {
   const found = new Set<string>();
-  for (const call of pages.matchAll(/\bt\(((?:[^()']|'[^']*')*)/g)) for (const s of call[1].split(', {')[0].matchAll(/'([^']+)'/g)) found.add(s[1]);
+  for (const call of pages.matchAll(/\b(?:t|stays)\(((?:[^()']|'[^']*')*)/g)) for (const s of call[1].split(', {')[0].matchAll(/'([^']+)'/g)) found.add(s[1]);
   for (const b of pages.matchAll(/button\('\w+', ([^{]*)\{ do:/g)) for (const s of b[1].matchAll(/'([A-Z][^']+)'/g)) found.add(s[1]);
   for (const m of pages.matchAll(/merchant: '([^']+)'/g)) found.add(m[1]);
   const story = pages.match(/const STORY = \[([\s\S]*?)\];/)![1];

@@ -35,7 +35,7 @@ export interface Card {
 }
 
 export interface Ledger {
-  limit: number; // the most that is ever on the card
+  limit: number; // what the card is filled up to by itself; more only when someone asks for it, see `missing`
   members: Member[];
   pot: number;
   fees: number;
@@ -121,10 +121,13 @@ export function failLoad(l: Ledger, cents: number): void {
   l.pot += loadCost(cents);
 }
 
-/** What the next refill would be. 0 while a purchase is unclaimed, or when it is too small. */
+/** Nothing goes onto the card while it is frozen, while money is on its way, or before everyone knows who paid. */
+export const mayLoad = (l: Ledger): boolean =>
+  !l.settled && l.card.status === 'active' && !l.card.frozen && !l.card.loading && !l.purchases.some((p) => p.approved && !p.claimedBy);
+
+/** What the next refill would be. 0 when nothing may be loaded, or when it is too small. */
 export function refillDue(l: Ledger): number {
-  if (l.settled || l.lastDay || l.card.status !== 'active' || l.card.frozen || l.card.loading > 0) return 0;
-  if (l.purchases.some((p) => p.approved && !p.claimedBy)) return 0;
+  if (l.lastDay || !mayLoad(l)) return 0;
   let want = l.limit - l.card.balance;
   if (loadCost(want) > l.pot) {
     want = Math.floor((l.pot * 100) / (100 + LOAD_FEE_PERCENT));
@@ -136,6 +139,19 @@ export function refillDue(l: Ledger): number {
 
 export function takeRefill(l: Ledger): number {
   const cents = refillDue(l);
+  return cents ? takeLoad(l, cents) : 0;
+}
+
+/** What the last purchase needs on top of what is on the card. 0: nothing, or more than the pot can give. */
+export function missing(l: Ledger): number {
+  const p = l.purchases.at(-1), gap = p && !p.approved && p.reason === 'limit' ? p.cents - l.card.balance - l.card.loading : 0;
+  const cents = gap > 0 ? Math.max(gap, MIN_LOAD) : 0;
+  return loadCost(cents) <= l.pot ? cents : 0;
+}
+
+/** Loads it, because someone asked. Also on the last day: it is exactly what is about to be spent. */
+export function takeMissing(l: Ledger, purchase: string): number {
+  const cents = mayLoad(l) && l.purchases.at(-1)?.id === purchase ? missing(l) : 0;
   return cents ? takeLoad(l, cents) : 0;
 }
 
@@ -196,6 +212,10 @@ export const onCard = (l: Ledger) => Math.max(0, l.sent - spent(l));
 
 /** The same split of everything the group still has, pot and card. */
 export const holdings = (l: Ledger): number[] => shares(l, l.pot + onCard(l));
+
+/** Once everyone got `back`: whose money it is that stayed on the card. */
+export const stayed = (l: Ledger, back: number[]): number[] =>
+  shares(l, back.reduce((a, b) => a + b, 0) + onCard(l)).map((all, i) => Math.max(0, all - back[i]));
 
 function shares(l: Ledger, money: number): number[] {
   const n = l.members.length;

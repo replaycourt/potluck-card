@@ -141,6 +141,7 @@ figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; 
 .tiny-card .card-fill { height: 100%; margin: 0; }
 .line { border-radius: 10px; background: var(--soft); line-height: 1.3; }
 .line.dark { background: var(--ink); color: #fff; }
+.phone .line.dark .btn:not(.soft):not(.line) { background: #fff; color: var(--ink); margin-top: 8px; }
 .line.error { background: #fff; box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
 .line.ask { background: var(--ink); color: #fff; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px 8px; }
 .line.ask p { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; padding-right: 4px; }

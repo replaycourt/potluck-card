@@ -2,7 +2,7 @@
 import type { Card, Purchase, Scope } from './ledger.ts';
 export type { Card, Purchase, Scope };
 
-export interface PublicMember { id: string; name: string; seat: number; paid: number; /** From the pot, if the trip ended now. */ back: number; /** Their part of everything the group still has, pot and card. */ left: number }
+export interface PublicMember { id: string; name: string; seat: number; paid: number; /** From the pot, if the trip ended now. */ back: number; /** Their part of everything the group still has, pot and card. After the trip: of what stayed on the card. */ left: number }
 export type ReceiptState = 'sending' | 'confirmed' | 'offline';
 export interface Receipt { id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; member?: string; signature?: string }
 
@@ -29,6 +29,7 @@ export interface TripView {
   /** What the server would accept right now. The page offers exactly this. */
   can: Record<Action['do'], boolean>;
   needed: number; // still missing before the card can be made
+  missing: number; // what the last purchase needs on top of what is on the card, if the pot has it
   onCardAtEnd: number;
   back: number;
   potAddress: string | null;
@@ -40,6 +41,7 @@ export type Action =
   | { do: 'pay'; cents: number }
   | { do: 'shop'; merchant: string; cents: number }
   | { do: 'claim'; purchase: string; scope: Scope }
+  | { do: 'load'; purchase: string } // what was missing on the card for this one
   | { do: 'freeze'; on: boolean }
   | { do: 'lastday'; on: boolean }
   | { do: 'settle' };

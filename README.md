@@ -9,15 +9,15 @@ One virtual card for the whole trip. Everyone chips in from their own phone, eve
 1. Someone starts a trip and shares a link. The others open it, pick a nickname and chip in. No app, no sign-up.
 2. When the pot covers the card ($20.10) and its first load (plus 3%), the pot becomes a virtual card.
 3. Every purchase shows up on all phones at once, and all of them ask: *Who paid?*
-4. Only after someone answers does the card refill from the pot.
+4. Only after someone answers does the card refill from the pot. If something costs more than is on the card, one tap loads exactly what is missing.
 5. Anyone can freeze the card.
 6. At the end, one tap sends everyone what they paid in minus their share, in a single Solana transaction.
 
 ## Why the money stays in the pot
 
-The Cards API has no limit per purchase and no way to take money back off a card. So the card never carries more than the amount the group chose, and the balance is the limit. Until someone says who paid, nobody can spend more than that.
+The Cards API has no limit per purchase and no way to take money back off a card. So the card is only filled up to the amount the group chose, and the balance is the limit. It carries more only when someone loads what a declined purchase was missing. Until someone says who paid, nothing goes onto the card at all.
 
-What this costs: a live refill usually takes a few minutes, and whatever is still on the card at the end stays there. The "Last day" switch stops refills, so the group can spend it down first.
+What this costs: a live refill usually takes a few minutes, and whatever is still on the card at the end stays there. The "Last day" switch stops the automatic refills, so the group can spend it down first.
 
 ## How it is built
 

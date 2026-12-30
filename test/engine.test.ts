@@ -155,6 +155,43 @@ test('a whole trip: chip in, card, purchase, claim, refill, freeze, settle', asy
   await assert.rejects(e.act(who[0], { do: 'lastday', on: true }), /settled/);
 });
 
+test('too little on the card: one tap loads what is missing, then it can be paid', async () => {
+  const { e, who, vibed, chain, idle } = await setup();
+  const surf = { do: 'shop', merchant: 'Surf lesson', cents: 8500 } as const;
+  assert.equal(e.view().can.load, false);
+  await e.act(who[0], surf);
+  await idle();
+  assert.deepEqual([e.view().purchases[0].reason, e.view().missing, e.view().can.load, e.view().card.balance], ['limit', 2500, true, 6000]);
+  const pot = e.view().pot, purchase = e.view().purchases[0].id;
+  // Two phones tap at the same moment: it is loaded once.
+  const taps = await Promise.allSettled([e.act(who[1], { do: 'load', purchase }), e.act(who[2], { do: 'load', purchase })]);
+  assert.deepEqual(taps.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal(e.view().card.loading, 2500);
+  await idle();
+  assert.deepEqual([e.view().card.balance, e.view().pot, e.view().missing, e.view().can.load], [8500, pot - 2575, 0, false]);
+  await assert.rejects(e.act(who[1], { do: 'load', purchase }), /Nothing can be loaded/);
+  agree(e, vibed, chain);
+  await e.act(who[0], surf);
+  assert.equal(e.view().purchases[1].approved, true);
+  await e.act(who[0], { do: 'claim', purchase: e.view().purchases[1].id, scope: 'everyone' });
+  await idle();
+  assert.equal(e.view().card.balance, 6000, 'back to the usual amount');
+  agree(e, vibed, chain);
+});
+
+test('what is missing cannot be loaded: the money is back in the pot', async () => {
+  let fail = false;
+  const vibed = broken({ payForLoad: () => (fail ? new VibedError(400, 'BAD_AMOUNT', 'no') : undefined) });
+  const { e, who, chain, idle } = await setup({ vibed });
+  await e.act(who[0], { do: 'shop', merchant: 'Surf lesson', cents: 8500 });
+  const pot = e.view().pot; fail = true;
+  await e.act(who[1], { do: 'load', purchase: e.view().purchases[0].id });
+  await idle();
+  assert.deepEqual([e.view().pot, e.view().card.balance, e.view().can.load], [pot, 6000, true]);
+  assert.match(e.view().notice!, /did not go through/);
+  agree(e, vibed, chain);
+});
+
 // ---- the card service does not answer
 
 test('the answer to a purchase is lost: it is found, not bought again', async () => {

@@ -13,8 +13,8 @@ const PAID_IN: TripView = {
   code: '', name: 'Lisbon trip', limit: LIMIT, suggested: PUT, pot: CAST.length * PUT, fees: 0,
   members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: PUT, left: PUT, back: 0 })),
   card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], receipts: [],
-  lastDay: false, settled: false, settling: false, notice: null, cardGone: false, checking: false, can: { pay: true, shop: true, claim: true, freeze: true, lastday: true, settle: true },
-  needed: 0, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
+  lastDay: false, settled: false, settling: false, notice: null, cardGone: false, checking: false, can: { pay: true, shop: true, claim: true, load: false, freeze: true, lastday: true, settle: true },
+  needed: 0, missing: 0, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
 };
 
 class Stopped extends Error {}

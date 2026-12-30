@@ -183,6 +183,58 @@ test('on the last day the card is not refilled', () => {
   assert.equal(L.takeRefill(l), 0);
 });
 
+test('something costs more than is on the card: exactly what is missing is loaded, and only when asked', () => {
+  const l = trip();
+  start(l);
+  const surf = { id: 's', merchant: 'Surf lesson', cents: 8500, approved: false, reason: 'limit' as const };
+  buy(l, surf);
+  assert.equal(L.refillDue(l), 0, 'never by itself');
+  assert.equal(L.missing(l), 2500);
+  assert.equal(L.takeMissing(l, 'another'), 0, 'only for the purchase everyone sees');
+  const pot = l.pot;
+  l.lastDay = true;
+  assert.equal(L.takeMissing(l, 's'), 2500, 'also on the last day');
+  assert.equal(l.pot, pot - 2575);
+  assert.equal(L.missing(l), 0, 'on its way already');
+  assert.equal(L.takeMissing(l, 's'), 0);
+  land(l, 2500);
+  assert.equal(l.card.balance, 8500);
+  assert.equal(L.missing(l), 0);
+  l.lastDay = false;
+  assert.equal(L.refillDue(l), 0, 'more than usual on the card is no reason to refill');
+  buy(l, { id: 't', merchant: 'Surf lesson', cents: 8500, approved: true });
+  L.claim(l, 't', 'm0', 'everyone');
+  assert.equal(L.refillDue(l), 6000, 'then back to the usual amount');
+  balanced(l);
+});
+
+test('after the trip everyone sees what was spent, what came back and what stayed on the card', () => {
+  const l = trip(6000, [10000, 10000, 10000, 0]);
+  start(l);
+  buy(l, { id: 'p', merchant: 'Dinner', cents: 3000, approved: true });
+  L.claim(l, 'p', 'm0', 'self');
+  const had = L.holdings(l), back = L.settle(l), stay = L.stayed(l, back);
+  assert.equal(stay.reduce((a, b) => a + b, 0), L.onCard(l));
+  assert.deepEqual(stay.map((s, i) => s + back[i]), had, 'as shown before settling');
+  assert.equal(stay[3], 0);
+});
+
+test('what is missing is not loaded when it must not or cannot be', () => {
+  const l = trip();
+  start(l);
+  const no = (cents: number, reason: 'limit' | 'frozen' = 'limit') => buy(l, { id: `n${l.purchases.length}`, merchant: 'X', cents, approved: false, reason });
+  no(3000, 'frozen'); assert.equal(L.missing(l), 0, 'money was not the problem');
+  no(6100); assert.equal(L.missing(l), L.MIN_LOAD, 'the card service takes no smaller load');
+  no(6000 + l.pot); assert.equal(L.missing(l), 0, 'the pot has the amount, but not the fee');
+  no(7000); assert.equal(L.missing(l), 1000);
+  l.card.frozen = true; assert.equal(L.takeMissing(l, l.purchases.at(-1)!.id), 0, 'frozen');
+  l.card.frozen = false;
+  buy(l, { id: 'open', merchant: 'Bar', cents: 500, approved: true }); no(7000);
+  assert.equal(L.takeMissing(l, l.purchases.at(-1)!.id), 0, 'first somebody says who paid');
+  L.claim(l, 'open', 'm0', 'everyone');
+  assert.equal(L.takeMissing(l, l.purchases.at(-1)!.id), 1500);
+});
+
 test('a failed load puts every cent back', () => {
   const l = trip();
   const before = l.pot - L.CARD_PRICE;
@@ -205,7 +257,7 @@ test('random trips always balance and never pay out more than the pot', () => {
       const reason = cents > l.card.balance ? ('limit' as const) : undefined;
       buy(l, { id: `p${i}`, merchant: 'X', cents, approved: !reason, reason });
       if (!reason) { try { L.claim(l, `p${i}`, `m${rnd(l.members.length)}`, rnd(2) ? 'self' : 'everyone'); } catch (e) { assert.ok(e instanceof L.RuleError); } }
-      const r = L.takeRefill(l);
+      const r = (rnd(2) && L.takeMissing(l, `p${i}`)) || L.takeRefill(l);
       if (r) { if (rnd(5)) land(l, r); else L.failLoad(l, r); }
       assert.ok(l.pot >= 0 && l.card.balance >= 0);
       balanced(l);

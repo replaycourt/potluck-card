@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { LiveModeError, validSignature, Vibed, VibedError } from '../src/worker/vibed.ts';
-import { Devnet } from '../src/worker/solana.ts';
+import { Devnet, masked } from '../src/worker/solana.ts';
 
 const answer = (body: unknown, status = 200) => (async () => Response.json(body, { status })) as unknown as typeof fetch;
 
@@ -103,6 +103,15 @@ test('a network that did not say which one it is gets asked again', async () => 
   assert.ok((await move(chain)).signature);
   assert.deepEqual(asked, ['getGenesisHash', 'getGenesisHash', 'getLatestBlockhash']);
   close();
+});
+
+test('a wrong address does not bring its key into the log', async () => {
+  const secret = '1f2e3d4c-aaaa-bbbb-cccc-1234567890ab';
+  for (const url of [`no-scheme.example/?api-key=${secret}`, `https://nothing.invalid/v2/${secret}`]) {
+    const e = await move(new Devnet(KEY, url, 1000)).then(() => assert.fail(), (x) => x as Error);
+    assert.ok(!masked(`${e} ${e.message} ${e.cause}`).includes(secret), url);
+  }
+  assert.equal(masked('chain pay r3: HTTP error (429): Too Many Requests'), 'chain pay r3: HTTP error (429): Too Many Requests');
 });
 
 test('a wrong key is refused, a wrong address is a network that does not answer', async () => {

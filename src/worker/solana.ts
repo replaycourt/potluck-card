@@ -17,6 +17,9 @@ export const UNITS_PER_CENT = 100n;
 /** The first block names the network: no other one has it, whatever the address of the entry says. */
 const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
 
+/** The address of an entry carries its key, and an error may carry the address: nothing that looks like a key gets into a log. */
+export const masked = (text: string) => text.replace(/[\w-]{20,}/g, '…');
+
 export type Party = 'bank' | 'pot' | `member:${string}`;
 export interface Move { from: Party; to: Party; cents: number }
 
