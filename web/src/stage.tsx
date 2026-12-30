@@ -77,7 +77,7 @@ export function Stage() {
     'The pot becomes one card. That costs {cost}. All four have it on their phone.',
     'Ravi pays for dinner with it: {dinner}. All four see it at once.',
     'Ravi taps “I did, for all of us”. So all four share the dinner evenly.',
-    'A payment nobody knows? Anyone can freeze the card.',
+    'A phone is lost? Anyone can freeze the card. Then no payment goes through.',
     'Back home. Everyone gets back what is left of their money.',
   ];
   const tell = async () => {
@@ -148,7 +148,7 @@ export function Stage() {
         <li><h2>{t('On the trip')}</h2><p>{t('You all pay with one card. Everyone sees each payment.')}</p><div class="pic"><CardFace view={PAID_IN} plain /><p class="slip"><b>{t(DINNER.merchant)}</b><b>{short(DINNER.cents)}</b><span>{t('Paid by {name}, for everyone', { name: CAST[2] })}</span></p></div></li>
         <li><h2>{t('Afterwards')}</h2><p>{t('What is left in the pot goes back to everyone.')}</p><div class="pic"><ul class="homeward">{CAST.map((name, seat) => <li key={seat} style={seatStyle(seat)}><b>{name}</b><span>{t('gets back')}</span><strong>{money(BACK[seat])}</strong></li>)}</ul></div></li>
       </ol>
-      <p class="price">{t('In this example it costs {cost}: {card} for the card and {percent}% for loading it.', { cost: whole(COSTS), card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>
+      <p class="price">{t('In this example it costs {cost}: {card} for the card and {percent}% for loading {limit} onto it.', { cost: money(COSTS), card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT, limit: short(LIMIT) })}</p>
     </section>
     <section class="trip" aria-label={t('Four phones')}>
       <div class="aside">

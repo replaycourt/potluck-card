@@ -18,7 +18,7 @@ export const de: Record<string, string> = {
   'You all pay with one card. Everyone sees each payment.': 'Ihr bezahlt alle mit einer Karte. Jeder sieht jede Zahlung.',
   'What is left in the pot goes back to everyone.': 'Was im Topf übrig ist, geht an alle zurück.',
   'gets back': 'bekommt zurück',
-  'In this example it costs {cost}: {card} for the card and {percent}% for loading it.': 'In diesem Beispiel kostet es {cost}: {card} für die Karte und {percent}\u00a0% fürs Aufladen.',
+  'In this example it costs {cost}: {card} for the card and {percent}% for loading {limit} onto it.': 'In diesem Beispiel kostet es {cost}: {card} für die Karte und {percent}\u00a0% fürs Aufladen mit {limit}.',
   'Lisbon trip': 'Lissabon-Reise',
   'Our trip': 'Unsere Reise',
   // the story
@@ -26,7 +26,7 @@ export const de: Record<string, string> = {
   'The pot becomes one card. That costs {cost}. All four have it on their phone.': 'Aus dem Topf wird eine Karte. Das kostet {cost}. Alle vier haben sie auf ihrem Handy.',
   'Ravi pays for dinner with it: {dinner}. All four see it at once.': 'Ravi bezahlt damit das Abendessen: {dinner}. Alle vier sehen es sofort.',
   'Ravi taps “I did, for all of us”. So all four share the dinner evenly.': 'Ravi tippt auf „Ich, für uns alle“. So teilen sich alle vier das Abendessen zu gleichen Teilen.',
-  'A payment nobody knows? Anyone can freeze the card.': 'Eine Zahlung, die keiner kennt? Jeder kann die Karte sperren.',
+  'A phone is lost? Anyone can freeze the card. Then no payment goes through.': 'Ein Handy ist weg? Jeder kann die Karte sperren. Dann geht keine Zahlung mehr durch.',
   'Back home. Everyone gets back what is left of their money.': 'Wieder zu Hause. Jeder bekommt zurück, was von seinem Geld übrig ist.',
   'That is all. Now try it yourself.': 'Das ist alles. Jetzt kannst du es selbst ausprobieren.',
   'Step {n} of {all}': 'Schritt {n} von {all}',
