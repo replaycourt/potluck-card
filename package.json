@@ -1,0 +1,30 @@
+{
+  "name": "potluck-card",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "One shared virtual card for a group trip. Demo with test money.",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261227.1",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "@solana-program/memo": "^0.16.0",
+    "@solana-program/system": "^0.16.0",
+    "@solana-program/token": "^0.19.0",
+    "@solana/kit": "^8.7.0",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261217.1": true
+  }
+}
