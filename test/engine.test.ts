@@ -289,6 +289,7 @@ test('three cards at most, and with no key every one of them is a stand-in of it
   for (const x of who.slice(0, 3)) await e.act(x, { do: 'shop', merchant: 'Bar', cents: 500 });
   await e.sync({});
   assert.deepEqual(e.view().purchases.map((p) => p.card), e.view().cards.map((c) => c.id), 'none takes the place of another');
+  assert.equal(new Set(e.view().purchases.map((p) => p.id)).size, 3, 'also not by its number');
   assert.deepEqual(e.view().cards.map((c) => [c.standIn, c.balance]), [[true, 5500], [true, 1500], [true, 1500]]);
   assert.equal(e.view().engine, 'local');
 });
@@ -1109,6 +1110,32 @@ test('the cards do not wait for each other', async () => {
   agree(s.e, s.vibed, s.chain);
 });
 
+test('settling waits for what is open on any card, not only on the first', async () => {
+  const s = await two({ vibed: broken({ transactions: (n) => (n < 3 ? 'before' : undefined), simulatePurchase: () => 'after' }) });
+  await s.e.act(s.who[1], { do: 'load', cents: 5000 });
+  await assert.rejects(s.e.act(s.who[2], { do: 'settle' }), /still on its way to a card/);
+  await s.idle();
+  await s.e.act(s.who[1], { do: 'shop', merchant: 'Bar', cents: 5000 });
+  await assert.rejects(s.e.act(s.who[2], { do: 'settle' }), /still checking/);
+  await s.idle();
+  await s.e.act(s.who[2], { do: 'settle' });
+  assert.equal(kept(s.e.view()), 6000);
+});
+
+test('whatever goes out is on record first: a server that dies during the call still knows of it', async () => {
+  const vibed = new FakeVibed(emptyFake()), chain = new FakeChain();
+  const s = await setup({ vibed, chain, card: 'taken' }), saved = () => JSON.parse(s.store.json) as TripState, seen: string[] = [];
+  const before = (o: any, name: string, check: (...a: any[]) => unknown) => { const real = o[name].bind(o); o[name] = (...a: any[]) => { assert.ok(check(...a), name); seen.push(name); return real(...a); }; };
+  before(vibed, 'simulatePaid', () => saved().cards[0].job?.asked);
+  before(vibed, 'simulatePurchase', (_id, cents) => saved().cards[0].question?.purchase?.cents === cents);
+  before(vibed, 'freeze', () => saved().cards[0].question);
+  before(chain, 'send', (wire) => saved().chain.some((j) => j.signed?.wire === wire));
+  await s.e.act(s.who[0], { do: 'load', cents: 6000 }); await s.idle();
+  await s.e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 900 });
+  await s.e.act(s.who[0], freeze(s.e, true));
+  assert.deepEqual([...new Set(seen)].sort(), ['freeze', 'send', 'simulatePaid', 'simulatePurchase']);
+});
+
 test('one card never comes, the other one works on', async () => {
   let first = '';
   const vibed = new FakeVibed(emptyFake());
@@ -1147,18 +1174,18 @@ test('a card that is gone, or a strange answer about it, closes that card only',
   }
 });
 
-test('no room for the second card: only that one is a stand-in', async () => {
+test('no room for the second and third card: only those are stand-ins', async () => {
   let full = false;
   const s = await setup({ vibed: broken({ simulatePaid: () => (full ? FULL() : undefined) }) });
   full = true;
-  await s.e.act(s.who[1], { do: 'take' });
-  await s.e.act(s.who[1], { do: 'load', cents: 3000 });
+  for (const i of [1, 2]) { await s.e.act(s.who[i], { do: 'take' }); await s.e.act(s.who[i], { do: 'load', cents: 3000 }); }
   await s.idle();
   full = false;
-  assert.deepEqual(s.e.view().cards.map((c) => [c.standIn, c.balance]), [[false, 6000], [true, 3000]]);
+  assert.deepEqual(s.e.view().cards.map((c) => [c.standIn, c.balance]), [[false, 6000], [true, 3000], [true, 3000]]);
   assert.equal(s.e.view().engine, 'local');
   await s.e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 6000 });
-  await s.e.act(s.who[1], { do: 'shop', merchant: 'Boat', cents: 3000 });
+  for (const i of [1, 2]) await s.e.act(s.who[i], { do: 'shop', merchant: 'Boat', cents: 3000 });
+  assert.equal(new Set(s.e.view().purchases.map((p) => p.id)).size, 3);
   assert.equal(cards(s.vibed).length, 1);
   agree(s.e, s.vibed, s.chain);
 });
@@ -1252,6 +1279,14 @@ test('later money that never comes: after a while the trip is settled without it
   assert.deepEqual(s.e.view(), { ...v, receipts: s.e.view().receipts, settling: false }, 'also when it is there one day');
 });
 
+test('closed while a freeze is on its way: its answer changes nothing any more', async () => {
+  const s = await setup(), real = s.vibed.freeze.bind(s.vibed);
+  await s.e.act(s.who[0], { do: 'load', cents: 9000 });
+  s.vibed.freeze = async (...a) => { const answer = await real(...a); s.vibed.state.cards = {}; await s.e.step(); assert.equal(card(s.e).closed, 'gone'); return answer; };
+  await s.e.act(s.who[1], freeze(s.e, true));
+  assert.deepEqual([card(s.e).closed, card(s.e).frozen, card(s.e).frozenBy], ['gone', false, undefined]);
+});
+
 // ---- the two links
 
 test('the key makes a companion; without it one only pays in, and a wrong one is said to be wrong', async () => {
@@ -1343,6 +1378,7 @@ test('the time of a refund begins with its first try, not when it was queued', a
   const s = await setup({ chain, pays: [5000, ...Array(14).fill(1000)] });
   await s.e.act(s.who[0], { do: 'settle' });
   s.clock.t += 60_000; // the server was away
+  chain.mode = 'send-fails-once';
   await s.idle(s.restart());
   assert.equal(chain.balance.pot, 0);
 });

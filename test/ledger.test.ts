@@ -207,6 +207,7 @@ test('a purchase that is missing in one report and back in the next keeps its pl
   balanced(l);
   L.observe(l, 'c0', { balance: 0, frozen: false }, [lunch]);
   assert.deepEqual(L.entries(l), before);
+  assert.deepEqual(l.purchases.map((p) => p.merchant), ['Lunch', 'Boat trip']);
 });
 
 // ---- who has what

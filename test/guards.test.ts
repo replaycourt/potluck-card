@@ -95,6 +95,14 @@ test('devnet gets its transfers and is asked only once', async () => {
   close();
 });
 
+test('a refund for ten people fits into one transfer, with room to spare', async () => {
+  const { chain, close } = await network(() => DEVNET);
+  const size = async (people: number) => Buffer.from((await chain.prepare('TRIPCODE', Array.from({ length: people }, (_, i) => ({ from: 'pot' as const, to: `member:m${i + 10}` as const, cents: 50_000 })), `Potluck Card 0123abcd/r199: $5000.00 back to ${people}`, false)).wire, 'base64').length;
+  const [ten, most] = [await size(10), await size(16)];
+  close();
+  assert.ok(ten <= 1000 && most <= 1232, `${ten} and ${most} of 1232 bytes`);
+});
+
 test('a network that did not say which one it is gets asked again', async () => {
   let up = false;
   const { asked, chain, close } = await network(() => (up ? DEVNET : null));

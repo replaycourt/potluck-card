@@ -92,7 +92,7 @@ const CARD_GONE = 'This card is gone, and what was on it too. The pot is still t
 const ARRIVES_WITHIN = 15_000;
 /** The same, counted from when it was asked: it may have waited in line first. */
 const DONE_WITHIN = MAX_WAIT + MAX_CALL + ARRIVES_WITHIN;
-const PACKET = 10; // people in one refund: twelve is the most that fits into a transaction
+const PACKET = 10; // people in one refund: 900 of the 1232 bytes of a transaction, sixteen would be 1194
 const PAYMENTS_AT_ONCE = 8;
 const MAX_PURCHASES = 100;
 const MAX_ACTIONS = 20; // per person in ten seconds
@@ -416,7 +416,9 @@ export class Engine {
       this.doubt(w, this.d.now());
       await this.commit();
       try {
-        c.frozen = (await this.ask(w, (v) => v.freeze(w.cardId!, on, `${this.s.code}-${this.id('z')}`))).status === 'frozen';
+        const { status } = await this.ask(w, (v) => v.freeze(w.cardId!, on, `${this.s.code}-${this.id('z')}`));
+        if (this.over(w)) return;
+        c.frozen = status === 'frozen';
         if (!open) w.question = undefined;
       } catch (e) {
         if (!lost(e)) { if (!open) w.question = undefined; throw e; }

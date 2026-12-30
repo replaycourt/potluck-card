@@ -87,7 +87,7 @@ export type Action =
  */
 export function offered(v: TripView, id: string): Record<Action['do'], boolean> {
   const me = memberOf(v, id), may = mayAct(v, me), own = ownCard(v, id), mine = v.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === id);
-  const card = (what: keyof PublicCard['can']) => may && !!own?.can[what];
+  const card = (what: keyof PublicCard['can']) => !!own?.can[what]; // whoever has one may
   return {
     pay: v.can.pay && mine.length < MAX_PAYMENTS && !mine.some((r) => r.state === 'sending'),
     take: may && v.can.take && !own && (me.goes || me.paid > 0),
