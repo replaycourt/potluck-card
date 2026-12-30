@@ -64,6 +64,7 @@ figure { margin: 0; }
 .gone.new::before { content: ''; position: absolute; inset: calc(var(--ry) * -1) 0 0; border-radius: 50% 50% 0 0 / var(--ry) var(--ry) 0 0; background: rgba(16, 48, 43, .11); }
 .gone.new b, .gone.new em { font-weight: 800; }
 @starting-style { .gone { flex-grow: 0 !important; } }
+.gone.plus { min-height: 24px; }
 /* never smaller than readable: a layer too thin for its label goes without */
 @container (height < 21px) { .layer > span, .gone > span { font-size: 14px !important; } }
 @container (height < 14px) { .layer > span, .gone > span { visibility: hidden; } }
@@ -115,7 +116,7 @@ figure { margin: 0; }
 .caption { font-size: clamp(25px, 2.7vw, 46px); line-height: 1.14; font-weight: 800; letter-spacing: -.025em; max-width: 24em; }
 .aside .btn { width: auto; padding: 8px 22px; }
 .aside .beside { width: 200px; flex: none; }
-.phones { --w: min(calc((100vw - 2 * var(--side) - 3 * clamp(14px, 1.8vw, 34px)) / 4), calc((max(100svh, 720px) - 236px) * 9 / 17.5), 350px); display: grid; grid-template-columns: repeat(4, var(--w)); justify-content: space-between; }
+.phones { --shape: 9 / 17.5; --w: min(calc((100vw - 2 * var(--side) - 3 * clamp(14px, 1.8vw, 34px)) / 4), calc((max(100svh, 720px) - 236px) * var(--shape)), 350px); display: grid; grid-template-columns: repeat(4, var(--w)); justify-content: space-between; }
 figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; padding-left: 4px; }
 
 /* one person's screen */
@@ -163,7 +164,7 @@ figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; 
 .note { font-size: 15px; line-height: 1.4; }
 
 /* on the stage: a phone with a frame, 9:19 */
-.phone.compact { position: relative; aspect-ratio: 9 / 17.5; background: var(--ink); border-radius: 32px; padding: 7px; }
+.phone.compact { position: relative; aspect-ratio: var(--shape); background: var(--ink); border-radius: 32px; padding: 7px; }
 .compact .screen { height: 100%; border-radius: 26px; padding: 34px 14px 13px; gap: 8px; overflow: hidden auto; scrollbar-width: none; font-size: 14px; }
 .phone.compact::before { content: ''; position: absolute; z-index: 1; left: 50%; top: 16px; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%; background: var(--ink); }
 .compact header { position: absolute; top: 15px; left: 22px; font-size: 15.5px; height: 18px; width: calc(50% - 34px); }
@@ -240,7 +241,7 @@ figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; 
 .error { font-weight: 700; }
 
 /* Narrower phones are a little taller, so that the glass keeps its room. */
-@media (min-width: 861px) and (max-width: 1400px) { .phone.compact { aspect-ratio: 9 / 19; } }
+@media (min-width: 861px) and (max-width: 1400px) { .phones { --shape: 9 / 19; } }
 @media (max-width: 1160px) {
   .phones { grid-template-columns: repeat(4, 276px); gap: 18px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--side)); padding: 6px var(--side) 14px; position: relative; }
   .phones figure { scroll-snap-align: center; }

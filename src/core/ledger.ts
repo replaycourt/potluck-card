@@ -217,12 +217,18 @@ export const holdings = (l: Ledger): number[] => shares(l, l.pot + onCard(l));
 export const stayed = (l: Ledger, back: number[]): number[] =>
   shares(l, back.reduce((a, b) => a + b, 0) + onCard(l)).map((all, i) => Math.max(0, all - back[i]));
 
-/** What someone spent once the trip is over: their own purchases and their part of the shared ones. The rest of what is gone are costs. */
-export function spentBy(trip: { members: { id: string; paid: number; back: number; left: number }[]; purchases: Purchase[] }, id: string): number {
-  const i = trip.members.findIndex((m) => m.id === id), me = trip.members[i], bought = trip.purchases.filter((p) => p.approved);
-  const sum = (list: Purchase[]) => list.reduce((s, p) => s + p.cents, 0);
-  const own = sum(bought.filter((p) => p.scope === 'self' && p.claimedBy === id)), shared = sum(bought.filter((p) => p.scope !== 'self'));
-  return Math.min(me.paid - me.back - me.left, own + split(shared, trip.members.map((m) => m.paid))[i]);
+/**
+ * Where someone's money went once the trip is over. The three add up to what they paid in and did
+ * not get back. `carried`: when one person took more "just for me" than they had, the others bear the
+ * rest; then it is above zero for them and below zero for that person.
+ */
+export function whereItWent(trip: Pick<Ledger, 'fees' | 'purchases'> & { members: { id: string; paid: number; back: number; left: number }[] }, id: string): { spent: number; carried: number; costs: number } {
+  const i = trip.members.findIndex((m) => m.id === id), me = trip.members[i], paid = trip.members.map((m) => m.paid);
+  const sum = (mine: (p: Purchase) => boolean) => trip.purchases.reduce((s, p) => s + (p.approved && mine(p) ? p.cents : 0), 0);
+  const spent = sum((p) => p.scope === 'self' && p.claimedBy === id) + split(sum((p) => p.scope !== 'self'), paid)[i];
+  const rest = me.paid - me.back - me.left - spent, more = rest - split(trip.fees, paid)[i];
+  const carried = Math.abs(more) > 2 ? more : 0; // two cents are rounding, and go with the costs
+  return { spent, carried, costs: rest - carried };
 }
 
 function shares(l: Ledger, money: number): number[] {

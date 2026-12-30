@@ -146,6 +146,8 @@ export const de: Record<string, string> = {
   '{names}: not yet': '{names}: noch nicht',
   'Back to you': 'Zurück an dich',
   'Spent': 'Ausgegeben',
+  'For others': 'Für andere',
+  'From the others': 'Von den anderen',
   'No card yet': 'Noch keine Karte',
   'Virtual card': 'Virtuelle Karte',
   'Topping up': 'Wird nachgeladen',

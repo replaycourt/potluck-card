@@ -217,9 +217,20 @@ test('after the trip everyone sees what was spent, what came back and what staye
   assert.equal(stay.reduce((a, b) => a + b, 0), L.onCard(l));
   assert.deepEqual(stay.map((s, i) => s + back[i]), had, 'as shown before settling');
   assert.equal(stay[3], 0);
-  const trip_ = { members: l.members.map((m, i) => ({ ...m, back: back[i], left: stay[i] })), purchases: l.purchases };
-  assert.deepEqual(l.members.map((m) => L.spentBy(trip_, m.id)), [3000, 0, 0, 0], 'only the buyer');
+  assert.deepEqual(ended(l, back).map((w) => w.spent), [3000, 0, 0, 0], 'only the buyer');
 });
+
+/** Where everyone's money went, after `back` was paid out. */
+function ended(l: L.Ledger, back: number[]) {
+  const stay = L.stayed(l, back), members = l.members.map((m, i) => ({ ...m, back: back[i], left: stay[i] }));
+  const all = members.map((m) => L.whereItWent({ fees: l.fees, purchases: l.purchases, members }, m.id));
+  all.forEach((w, i) => assert.equal(w.spent + w.carried + w.costs, members[i].paid - back[i] - stay[i], 'adds up to what is gone'));
+  const sum = (k: 'carried' | 'costs') => all.reduce((s, w) => s + w[k], 0), cents = 2 * members.length;
+  assert.ok(Math.abs(sum('carried')) <= cents, `carried ${sum('carried')}: what some bear, others were given`);
+  assert.ok(Math.abs(sum('costs') - l.fees) <= cents, `costs ${sum('costs')}, fees ${l.fees}`);
+  assert.ok(all.every((w) => w.spent >= 0 && w.costs >= 0));
+  return all;
+}
 
 test('a shared dinner is an even part for everyone, the odd cent is in the costs', () => {
   const l = trip(6000, [10000, 10000, 10000, 10000]);
@@ -227,11 +238,26 @@ test('a shared dinner is an even part for everyone, the odd cent is in the costs
   buy(l, { id: 'p', merchant: 'Dinner', cents: 6000, approved: true });
   L.claim(l, 'p', 'm2', 'everyone');
   l.lastDay = true;
-  const back = L.settle(l), stay = L.stayed(l, back);
-  const end = { members: l.members.map((m, i) => ({ ...m, back: back[i], left: stay[i] })), purchases: l.purchases };
-  const spent = l.members.map((m) => L.spentBy(end, m.id));
-  assert.deepEqual(spent, [1500, 1500, 1500, 1500]);
-  assert.equal(end.members.reduce((s, m, i) => s + m.paid - m.back - m.left - spent[i], 0), l.fees);
+  const all = ended(l, L.settle(l));
+  assert.deepEqual(all.map((w) => [w.spent, w.carried]), Array(4).fill([1500, 0]), 'and no line about others');
+  assert.equal(all.reduce((s, w) => s + w.costs, 0), l.fees);
+});
+
+test('someone took more for themselves than they had: the others see that they carried it, not higher costs', () => {
+  const l = trip(6000, [10000, 10000, 10000, 10000]);
+  start(l);
+  const surf = { merchant: 'Surf lesson', cents: 8500 };
+  buy(l, { id: 'no', ...surf, approved: false, reason: 'limit' });
+  land(l, L.takeMissing(l, 'no'));
+  buy(l, { id: 's', ...surf, approved: true });
+  L.claim(l, 's', 'm0', 'self');
+  land(l, L.takeRefill(l));
+  for (let i = 0; i < 5; i++) { buy(l, { id: `d${i}`, merchant: 'Dinner', cents: 4820, approved: true }); L.claim(l, `d${i}`, 'm1', 'everyone'); land(l, L.takeRefill(l)); }
+  const all = ended(l, L.settle(l));
+  assert.equal(l.fees, 3118);
+  assert.equal(all.reduce((s, w) => s + w.costs, 0), 3118);
+  assert.equal(all[0].spent, 8500 + 6025);
+  assert.ok(all[0].carried < -5000 && all.slice(1).every((w) => w.spent === 6025 && w.carried > 1700), JSON.stringify(all));
 });
 
 test('what is missing is not loaded when it must not or cannot be', () => {
@@ -281,7 +307,6 @@ test('random trips always balance and never pay out more than the pot', () => {
     const parts = L.refunds(l);
     assert.ok(parts.every((x) => x >= 0));
     assert.equal(parts.reduce((a, b) => a + b, 0), pot);
-    const stay = L.stayed(l, parts), end = { members: l.members.map((m, i) => ({ ...m, back: parts[i], left: stay[i] })), purchases: l.purchases };
-    for (const m of end.members) { const s = L.spentBy(end, m.id); assert.ok(s >= 0 && s <= m.paid - m.back - m.left, 'nobody spent less than nothing or more than is gone'); }
+    ended(l, parts);
   }
 });
