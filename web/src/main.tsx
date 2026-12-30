@@ -35,12 +35,12 @@ function Home() {
   const [status, setStatus] = useState<Status | null>(null);
   useEffect(() => { readStatus().then(setStatus, () => {}); }, []);
   return <Shell>
-  <Stage status={status?.engine} />
+  <Stage />
   <section class="facts" aria-label={t('Good questions')}>
     <h2>{t('Good questions')}</h2>
     <div class="qa">
       <article><h3>{t('We all have the same card. Who paid?')}</h3><p>{t('After each payment the phones ask. One tap is enough.')}</p></article>
-      <article><h3>{t('What if someone spends everything?')}</h3><p>{t('That cannot happen. Only a small amount is on the card, for example {limit}. The rest stays in the pot. The card is topped up only after someone has said who paid.', { limit: short(LIMIT) })}</p></article>
+      <article><h3>{t('What if someone spends everything?')}</h3><p>{t('Not at once: only a small amount is on the card, for example {limit}. The rest stays in the pot. Everyone sees each payment, and anyone can freeze the card.', { limit: short(LIMIT) })}</p></article>
       <article><h3>{t('Why not just pay and split later?')}</h3><p>{t('Because then one of you pays for everyone and has to ask for the money. Here nobody owes anybody anything.')}</p></article>
       <article><h3>{t('What does it cost?')}</h3><p>{t('The card costs {card}, once. Loading it costs {percent}%. Four people who load {load} pay about {each} each in total. The card’s bank may add small fees on some payments, such as abroad.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT, load: short(24_000), each: money(EACH_OF_FOUR) })}</p></article>
     </div>
@@ -87,7 +87,7 @@ function TripPage({ code }: { code: string }) {
       try { const j = await joinTrip(code, name); remember(j); setWho(j); } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Try again.')); } finally { setBusy(false); }
     };
     return <Shell small><form class="form" onSubmit={join}>
-      <h1>{view.name}</h1>
+      <h1>{t(view.name)}</h1>
       <p class="lead">{view.members.length ? t(view.members.length === 1 ? '{names} is in.' : '{names} are in.', { names: view.members.map((m) => m.name).join(', ') }) : t('You are the first one here.')} {view.settled ? t('This trip is already settled.') : t('Everyone pays in first. Then you all pay with the same card. What is left goes back to everyone.')}</p>
       {!view.settled && <><label>{t('What shall we call you?')}<input value={name} maxLength={16} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setName(e.currentTarget.value)} /></label>
         <p class="note">{t('A made-up name is best. We never ask for your real name, phone number or email.')}</p>
@@ -98,7 +98,7 @@ function TripPage({ code }: { code: string }) {
   const url = `${location.origin}/t/${code}`;
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* the link stands above, it can be selected */ } };
   return <div class="solo">
-    <div class="strip"><span>{view.name}</span><button type="button" aria-expanded={inviting} onClick={() => setInviting(!inviting)}>{t('Invite')}</button><Switch /><span class="test">{t('Test money')}</span></div>
+    <div class="strip"><span>{t(view.name)}</span><button type="button" aria-expanded={inviting} onClick={() => setInviting(!inviting)}>{t('Invite')}</button><Switch /><span class="test">{t('Test money')}</span></div>
     {inviting && <section class="invite" aria-label={t('Invite someone')}>
       <Qr text={url} />
       <div>
@@ -111,6 +111,7 @@ function TripPage({ code }: { code: string }) {
         <button type="button" class="btn line" onClick={() => setInviting(false)}>{t('Close')}</button>
       </div>
     </section>}
+    {view.engine === 'local' && <p class="offline">{t('This trip runs with our own copy of the card service.')}</p>}
     {!online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
     <Phone view={view} me={me} send={(a) => act(who, a)} />
   </div>;

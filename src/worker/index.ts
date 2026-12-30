@@ -4,9 +4,8 @@ import { RuleError } from '../core/ledger.ts';
 import type { Action, Status, TripView } from '../core/protocol.ts';
 import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
-import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { Devnet, type Party } from './solana.ts';
-import { hasRoom, Line, passOn, QUIET, tidyUp } from './line.ts';
+import { Line, passOn } from './line.ts';
 import { validSignature, Vibed, VibedError } from './vibed.ts';
 
 export interface Env {
@@ -47,12 +46,10 @@ export class Trip extends DurableObject<Env> {
 
   private async deps() {
     const { env, ctx } = this;
-    const fake = env.VIBED_TEST_KEY && !(await ctx.storage.get('stand-in')) ? null : new FakeVibed((await ctx.storage.get<FakeState>('fake')) ?? emptyFake());
     return {
-      vibed: fake ?? new Vibed(env.VIBED_TEST_KEY!, undefined, (url, init) => env.QUEUE.get(env.QUEUE.idFromName('vibed')).fetch(new Request(url as string, init))),
-      engine: fake ? ('local' as const) : ('sandbox' as const),
+      vibed: !env.VIBED_TEST_KEY ? null : new Vibed(env.VIBED_TEST_KEY, undefined, (url, init) => env.QUEUE.get(env.QUEUE.idFromName('vibed')).fetch(new Request(url as string, init))),
       chain: env.POTLUCK_DEVNET_KEY ? new Devnet(env.POTLUCK_DEVNET_KEY) : null,
-      save: async (s: TripState) => { await ctx.storage.put(fake ? { trip: s, fake: fake.state } : { trip: s }); },
+      save: async (s: TripState) => { await ctx.storage.put('trip', s); },
       changed: (view: TripView) => this.tell(view),
       now: () => Date.now(),
       log: (text: string) => console.log(text),
@@ -102,8 +99,6 @@ export class Trip extends DurableObject<Env> {
   async create(code: string, input: Record<string, unknown>) {
     return answer(async () => {
       if (this.engine) throw new RuleError('TAKEN', 'Try again.');
-      // The sandbox is full: this trip gets the stand-in, and the page says so.
-      if (this.env.VIBED_TEST_KEY && !(await this.env.QUEUE.get(this.env.QUEUE.idFromName('vibed')).room())) await this.ctx.storage.put('stand-in', true);
       this.start(await Engine.create(code, input, await this.deps()));
       return this.engine!.view();
     });
@@ -139,13 +134,7 @@ export class Trip extends DurableObject<Env> {
 /** All calls to the card service, one after the other for the whole server. See line.ts. */
 export class Queue extends DurableObject<Env> {
   private line = new Line(() => Date.now());
-  override async fetch(request: Request): Promise<Response> {
-    await this.ctx.storage.setAlarm(Date.now() + QUIET);
-    return passOn(this.line, request, (...a) => fetch(...a));
-  }
-  private service() { return new Vibed(this.env.VIBED_TEST_KEY!, undefined, (url, init) => passOn(this.line, new Request(url as string, init), (...a) => fetch(...a))); }
-  async room(): Promise<boolean> { return hasRoom(this.service()); }
-  override async alarm() { if (this.env.VIBED_TEST_KEY) await tidyUp(this.service()); }
+  override fetch(request: Request): Promise<Response> { return passOn(this.line, request, (...a) => fetch(...a)); }
 }
 
 /** Counts new trips, so nobody uses up the sandbox for everybody else. Keeps counters only. */

@@ -58,7 +58,8 @@ try {
       await page.getByText(`Step ${n} of 6`).waitFor();
       const next = page.getByRole('button', { name: n < 6 ? 'Next' : 'Done' });
       await next.waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); await shot(`step${n}`);
-      await next.click();
+      // where a phone shows a button, tapping the phone goes on as well
+      if (n === 3) await page.locator('.phones figure').nth(2).click(); else await next.click();
     }
     await page.getByText('That is all').waitFor(); await shot('full', page, true);
   }

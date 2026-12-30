@@ -8,6 +8,8 @@ export class VibedError extends Error {
   status: number; code: string; retryAfter: number;
   constructor(status: number, code: string, message: string, retryAfter = 0) { super(message); this.status = status; this.code = code; this.retryAfter = retryAfter; }
   /** Worth another try with the same Idempotency-Key. */
+  /** No room for another card. The API has no code for it, so this sentence is the only sign. */
+  get full() { return this.status === 400 && /holds up to \d+ open cards/i.test(this.message); }
   get temporary() { return this.status === 429 || this.status >= 500 || this.status === 0 || this.code === 'CARD_NOT_ACTIVE'; }
 }
 
@@ -49,10 +51,6 @@ export class Vibed {
   payForLoad(cardId: string, amount: number, ref: string, key: string) {
     return this.call<VibedPayment>('POST', '/payments', { type: 'topup', card_id: cardId, amount_usd: usd(amount), client_ref: ref }, key);
   }
-  /** Cards that take up room. The sandbox holds fifty, and only a reset makes room again. */
-  async openCards(): Promise<number> { return (await this.call<{ data: VibedCard[] }>('GET', '/cards')).data.filter((c) => !['failed', 'closed'].includes(c.status)).length; }
-  /** Sandbox only: forgets all cards and payments of this key, of every trip. */
-  reset() { return this.call<unknown>('POST', '/sandbox/reset'); }
   payment(id: string) { return this.call<VibedPayment>('GET', `/payments/${encodeURIComponent(id)}`); }
   /** An old copy is no answer: while the card system is busy it may send its last known state. */
   async card(id: string) {

@@ -23,7 +23,7 @@ export function t(text: string, values: Record<string, string | number> = {}): s
 
 const format = (dollars: number, digits: number) => {
   const n = dollars.toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return lang === 'de' ? `${n} $` : `$${n}`;
+  return lang === 'de' ? `${n}\u00A0$` : `$${n}`;
 };
 export const money = (cents: number) => format(cents / 100, 2);
 export const short = (cents: number) => format(cents / 100, cents % 100 ? 2 : 0);

@@ -46,7 +46,7 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 
 ## Known limits
 
-- The sandbox holds 50 cards per key, and only a reset makes room. After 30 quiet minutes the server resets it when 20 or more cards are left over; the card of a trip that is still open is gone then, its pot can still be paid back. Is the sandbox full, a new trip runs with the stand-in, and the page says so.
+- The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, a new trip goes on with the stand-in, and its pages say so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
 - Twelve people, $500 each and 100 purchases per trip. Trips are deleted after 48 hours, or 6 hours after settling.
 - A payment waits for a call to the card that is already running. With very many visitors at once it stays on "sending" a little longer; nothing gets lost.

@@ -12,6 +12,7 @@
 import * as L from '../core/ledger.ts';
 import { cleanName, NAME_MAX, TRIP_MAX, type Action, type Joined, type Receipt, type TripView } from '../core/protocol.ts';
 import { cents as toCents, VibedError, type Vibed, type VibedCard, type VibedTx } from './vibed.ts';
+import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { MAX_CALL, MAX_WAIT } from './line.ts';
 import type { Move, Party } from './solana.ts';
 
@@ -49,7 +50,9 @@ export interface TripState {
   receipts: Receipt[]; chain: ChainJob[]; cardJob?: CardJob;
   cardId?: string; potAddress: string | null;
   chainOff: boolean; // no key, or the test network failed once: the rest of the trip stays off chain
-  halted?: boolean; // the card service answered as if this were real money: no more card work here
+  halted?: boolean; // the card is gone, or an answer looked like real money: no more card work here
+  /** The stand-in for the card service with all it knows. Once there, for the whole trip. */
+  standIn?: FakeState;
   question?: Question;
   notice: string | null;
   names: Record<string, string>; // what a phone called the shop, by purchase
@@ -59,7 +62,8 @@ export interface TripState {
 }
 
 export interface Deps {
-  vibed: CardApi; engine: TripView['engine']; chain: Chain | null;
+  /** Null: no key, every trip uses the stand-in. */
+  vibed: CardApi | null; chain: Chain | null;
   save(state: TripState): Promise<void> | void;
   changed(view: TripView): void;
   now(): number;
@@ -75,6 +79,7 @@ const CHAIN_PATIENCE = 25_000;
 const LANDS_WITHIN = 12_000; // what went out late still gets this long to land
 const CARD_PATIENCE = 90_000; // after that the pot may go home without waiting for the card
 const NOW_AND_THEN = 15_000;
+const CARD_GONE = 'The card is gone. The pot can still be paid back.';
 /** Longer than a request lives after it was given up: what has not shown up by then never arrived. */
 const ARRIVES_WITHIN = 15_000;
 /** The same, counted from when it was asked: it may have waited in line first. */
@@ -101,7 +106,7 @@ export class Engine {
     const e = new Engine({
       code, name: cleanName(input.name, TRIP_MAX) || 'Our trip', suggested, createdAt: deps.now(), ref: randomHex(4),
       ledger: L.newLedger(typeof input.limit === 'number' ? input.limit : 6000), tokens: {}, receipts: [], chain: [],
-      potAddress: deps.chain ? await deps.chain.addressOf(code, 'pot') : null, chainOff: !deps.chain, notice: null, names: {}, n: 0,
+      potAddress: deps.chain ? await deps.chain.addressOf(code, 'pot') : null, chainOff: !deps.chain, ...(deps.vibed ? {} : { standIn: emptyFake() }), notice: null, names: {}, n: 0,
     }, deps);
     await e.commit();
     return e;
@@ -119,7 +124,7 @@ export class Engine {
       can: { pay: !this.blocked('pay'), shop: !this.blocked('shop'), claim: !this.blocked('claim'), freeze: !this.blocked('freeze'), lastday: !this.blocked('lastday'), settle: !this.blocked('settle') },
       needed: l.card.status === 'none' ? Math.max(0, L.startCost(l.limit) - l.pot) : 0,
       onCardAtEnd: this.s.stays ?? L.onCard(l), back: parts.reduce((a, b) => a + b, 0),
-      potAddress: this.s.potAddress, engine: this.d.engine, chain: this.s.chainOff ? 'off' : 'devnet',
+      potAddress: this.s.potAddress, engine: this.s.standIn ? 'local' : 'sandbox', chain: this.s.chainOff ? 'off' : 'devnet',
     };
   }
 
@@ -232,7 +237,13 @@ export class Engine {
   /** Every call to the card service goes through here. Anything but its own errors ends the card work. */
   private async ask<T>(call: (v: CardApi) => Promise<T>): Promise<T> {
     if (this.s.halted) throw new L.RuleError('NO_CARD', 'The card is not available.');
-    try { return await call(this.d.vibed); } catch (e) {
+    try { return await call(this.s.standIn ? new FakeVibed(this.s.standIn) : this.d.vibed!); } catch (e) {
+      if (e instanceof VibedError && e.code === 'CARD_NOT_FOUND' && this.s.cardId) {
+        this.s.halted = true;
+        this.s.notice = CARD_GONE;
+        await this.commit();
+        throw new L.RuleError('NO_CARD', CARD_GONE);
+      }
       if (!(e instanceof VibedError)) { this.s.halted = true; this.s.notice = 'The card service gave an answer we do not accept. The card is off.'; await this.commit(); }
       throw e;
     }
@@ -284,7 +295,7 @@ export class Engine {
   /** Looks, and leaves the open question standing when that does not work: step() asks again. */
   private async tryLook(): Promise<void> {
     if (this.s.halted) return;
-    try { await this.look(); } catch (e) { if (!(e instanceof VibedError)) throw e; this.d.log?.(`look: ${e.code}`); }
+    try { await this.look(); } catch (e) { if (!(e instanceof VibedError || e instanceof L.RuleError)) throw e; this.d.log?.(`look: ${e.code}`); }
   }
 
   private async shop(rawMerchant: unknown, cents: number) {
@@ -338,6 +349,7 @@ export class Engine {
    * already have is none; everything else, also what we cannot read, is looked up.
    */
   async sync(data?: unknown): Promise<void> {
+    if (this.s.standIn) return; // that card is not theirs
     if (!this.s.cardId || this.s.ledger.settled || this.s.halted) return;
     // After a running command, so its answer is known by then, and cannot close our question.
     await this.serial(async () => {
@@ -429,12 +441,27 @@ export class Engine {
     } catch (e) {
       this.d.log?.(`card ${job.kind} ${job.id}: ${e instanceof VibedError ? e.code : e}`);
       if (gone()) return;
+      if (e instanceof VibedError && e.full && await this.moveToStandIn(job)) return;
       // Before the money went out an error is final. After that only the service itself can say so.
       if (!job.asked && (!lost(e) || this.d.now() - job.since >= CARD_PATIENCE)) return await this.giveBack(job);
       if (this.s.halted) return;
       if (e instanceof VibedError && e.retryAfter) soon = Math.min(e.retryAfter, 20) * 1000;
     }
     await this.postpone(job, soon, 'The card service is slow. We keep asking, the money is on its way to the card.');
+  }
+
+  /**
+   * No room for another card. When the payment provably still waits, no money went out, and this
+   * one trip goes on with the stand-in. Anything unclear stays a lost answer.
+   */
+  private async moveToStandIn(job: CardJob): Promise<boolean> {
+    if (job.kind !== 'issue' || !job.payment || this.s.standIn) return false;
+    const p = await this.ask((v) => v.payment(job.payment!)).catch(() => null);
+    if (p?.status !== 'waiting' || this.ended || this.s.cardJob !== job) return false;
+    this.s.standIn = emptyFake();
+    Object.assign(job, { payment: undefined, asked: undefined, since: this.d.now(), next: this.d.now() });
+    await this.commit();
+    return true;
   }
 
   private async landed(job: CardJob, card: VibedCard): Promise<void> {
@@ -460,7 +487,7 @@ export class Engine {
 
   private async giveBack(job: CardJob): Promise<void> {
     this.undo(job);
-    this.s.notice = job.kind === 'issue' ? 'The card could not be made. The money is back in the pot.' : 'The refill did not go through. The money is back in the pot.';
+    if (!this.s.halted) this.s.notice = job.kind === 'issue' ? 'The card could not be made. The money is back in the pot.' : 'The refill did not go through. The money is back in the pot.';
     await this.commit();
   }
 

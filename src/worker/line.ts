@@ -33,20 +33,3 @@ export async function passOn(line: Line, request: Request, out: typeof fetch, lo
   });
   return answer ?? Response.json({ error: { code: 'LINE_FULL', message: 'Too many calls are waiting.' } }, { status: 503 });
 }
-
-const HOLDS = 50; // cards in one sandbox
-const SPARE = 2; // two trips may ask at the same moment
-const WORTH_IT = 20;
-/** So long without a single call: nobody is in the middle of a trip any more. */
-export const QUIET = 30 * 60_000;
-
-/** Is there a card left for a new trip? When we cannot find out, we try. */
-export async function hasRoom(service: { openCards(): Promise<number> }): Promise<boolean> {
-  try { return await service.openCards() < HOLDS - SPARE; } catch { return true; }
-}
-/** After a quiet time: throws the old cards away, so that the next visitors get new ones. */
-export async function tidyUp(service: { openCards(): Promise<number>; reset(): Promise<unknown> }): Promise<boolean> {
-  if (await service.openCards() < WORTH_IT) return false;
-  await service.reset();
-  return true;
-}

@@ -19,7 +19,7 @@ const PAID_IN: TripView = {
 
 class Stopped extends Error {}
 
-export function Stage({ status }: { status?: TripView['engine'] }) {
+export function Stage() {
   const [code, setCode] = useState<string | null>(null);
   const trip = useTrip(code);
   const live = trip.view && trip.view.members.length >= 4 ? trip.view : null;
@@ -137,7 +137,7 @@ export function Stage({ status }: { status?: TripView['engine'] }) {
     <section class="hero" aria-label="Potluck Card">
       <div class="say">
         <h1>{t('One card for the whole trip.')}</h1>
-        <p class="lead">{t('Nobody pays for everyone and runs after the money. You all pay in first, pay with the same card on the trip, and get back what is left.')}</p>
+        <p class="lead">{t('Nobody pays for everyone and runs after the money. You all pay in first, pay with the same card on the trip, and get back what is left in the pot.')}</p>
         <div class="go">
           <button type="button" class="btn play" onClick={tell} disabled={starting}>{ended ? t('Show it again') : t('Show me how it works')}</button>
           <button type="button" class="btn plain" onClick={byYourself} disabled={starting}>{starting ? t('One moment') : t('Try it yourself')}</button>
@@ -146,7 +146,7 @@ export function Stage({ status }: { status?: TripView['engine'] }) {
       <ol class="three">
         <li><h2>{t('Before')}</h2><p>{t('Everyone pays into one pot.')}</p><div class="pic"><Pot view={PAID_IN} /></div></li>
         <li><h2>{t('On the trip')}</h2><p>{t('You all pay with one card. Everyone sees each payment.')}</p><div class="pic"><CardFace view={PAID_IN} plain /><p class="slip"><b>{t(DINNER.merchant)}</b><b>{short(DINNER.cents)}</b><span>{t('Paid by {name}, for everyone', { name: CAST[2] })}</span></p></div></li>
-        <li><h2>{t('Afterwards')}</h2><p>{t('What is left goes back to everyone.')}</p><div class="pic"><ul class="homeward">{CAST.map((name, seat) => <li key={seat} style={seatStyle(seat)}><b>{name}</b><span>{t('gets back')}</span><strong>{money(BACK[seat])}</strong></li>)}</ul></div></li>
+        <li><h2>{t('Afterwards')}</h2><p>{t('What is left in the pot goes back to everyone.')}</p><div class="pic"><ul class="homeward">{CAST.map((name, seat) => <li key={seat} style={seatStyle(seat)}><b>{name}</b><span>{t('gets back')}</span><strong>{money(BACK[seat])}</strong></li>)}</ul></div></li>
       </ol>
       <p class="price">{t('In this example it costs {cost}: {card} for the card and {percent}% for loading it.', { cost: whole(COSTS), card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>
     </section>
@@ -167,7 +167,7 @@ export function Stage({ status }: { status?: TripView['engine'] }) {
       </div>
       <div class="phones" ref={row}>
         {CAST.map((name, seat) => (
-          <figure key={seat} class={`${live ? '' : 'example'} ${focus && !focus.includes(seat) ? 'dim' : ''}`} onClick={live || starting || telling ? undefined : byYourself}>
+          <figure key={seat} class={`${live && !(telling && canGoOn) ? '' : 'example'} ${focus && !focus.includes(seat) ? 'dim' : ''}`} onClick={telling ? () => { if (canGoOn) onNext.current?.(); } : live || starting ? undefined : byYourself}>
             <figcaption>{t('{name}’s phone', { name })}</figcaption>
             <div {...(live && !telling && !ended ? {} : { inert: true })}>
               {live ? <Phone key={telling || ended ? 'story' : 'yours'} compact story={telling || ended} view={seen!} me={seen!.members[seat]} start={PUT} asked={shopper === seat} send={(a) => send(seat, a)} hint={hint?.seat === seat ? hint.key : null} />
@@ -181,7 +181,7 @@ export function Stage({ status }: { status?: TripView['engine'] }) {
       {url && <Qr text={url} />}
       <div>
         <h2>{guests.length ? t('{names} joined', { names: guests.map((g) => g.name).join(', ') }) : t('Join with your own phone')}</h2>
-        {live?.engine === 'local' && status === 'sandbox' && <p>{t('The test card service is full right now. This trip runs with our own copy of it.')}</p>}
+        {live?.engine === 'local' && <p>{t('This trip runs with our own copy of the card service.')}</p>}
         <p>{url ? <>{before}{link}{after}</> : t('Tap “Try it yourself”. Then a code appears here for your phone.')}</p>
         {live?.potAddress && live.chain === 'devnet' && <p><a href={`https://explorer.solana.com/address/${live.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See this pot on Solana devnet')}</a></p>}
         <p><a class="btn soft" href="/new">{t('Start a trip of your own')}</a></p>

@@ -79,7 +79,7 @@ async function setup(over: { vibed?: FakeVibed; chain?: FakeChain | null; pays?:
   const vibed = over.vibed ?? new FakeVibed(emptyFake());
   const chain = over.chain === undefined ? new FakeChain() : over.chain;
   const store = { json: '', fails: false }, told = { json: '' }, logs: string[] = [];
-  const deps: Deps = { vibed, engine: 'local', chain, save: (s) => { if (store.fails) throw new Error('disk'); store.json = JSON.stringify(s); }, changed: (v) => { told.json = JSON.stringify(v); }, now: () => clock.t, log: (t) => logs.push(t) };
+  const deps: Deps = { vibed, chain, save: (s) => { if (store.fails) throw new Error('disk'); store.json = JSON.stringify(s); }, changed: (v) => { told.json = JSON.stringify(v); }, now: () => clock.t, log: (t) => logs.push(t) };
   const e = watched(await Engine.create('TESTTRIP', { name: 'Lisbon', limit: 6000 }, deps), store, told);
   const who: string[] = [];
   const drivers = new Map<Engine, Driver>();
@@ -760,4 +760,79 @@ test('settled while a freeze is on its way, and its answer is lost: nothing is a
   assert.equal(s.e.view().checking, false);
   await s.idle();
   assert.equal(await s.e.step(), Infinity);
+});
+
+// ---- a sandbox without room, and a card that is gone
+
+const FULL = () => new VibedError(400, 'BAD_REQUEST', 'The sandbox holds up to 50 open cards. Close some or reset.');
+
+test('no room for another card: this one trip goes on with the stand-in, also after a restart', async () => {
+  const vibed = broken({ simulatePaid: FULL });
+  const s = await setup({ vibed });
+  let e = s.e;
+  assert.equal(e.view().engine, 'local');
+  assert.equal(e.view().card.status, 'active');
+  assert.equal(e.view().pot, 31810);
+  assert.equal(cards(vibed).length, 0, 'nothing was made at the real service');
+  await e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 4000 });
+  e = s.restart();
+  assert.deepEqual([e.view().engine, e.view().card.balance, e.view().purchases.map((p) => p.merchant)], ['local', 2000, ['Bar']]);
+  const asked = { ...vibed.calls };
+  await e.act(s.who[0], { do: 'claim', purchase: e.view().purchases[0].id, scope: 'everyone' });
+  await s.idle(e);
+  assert.equal(e.view().card.balance, 6000);
+  await e.act(s.who[1], { do: 'freeze', on: true });
+  await e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 500 });
+  assert.equal(e.view().purchases[1].reason, 'frozen');
+  const ours = Object.values(e.s.standIn!.cards)[0], balance = ours.balance_usd;
+  ours.balance_usd = 1; // a look would see this
+  await e.sync({ transaction: { id: 'theirs', status: 'success', amount_usd: -5 } });
+  assert.equal(e.view().card.balance, 6000, 'news from the real service is not about this card');
+  ours.balance_usd = balance;
+  await e.act(s.who[0], { do: 'settle' });
+  await s.idle(e);
+  const v = e.view();
+  assert.equal(v.back + v.fees + 4000 + v.onCardAtEnd, 40000);
+  assert.deepEqual(vibed.calls, asked, 'the real service is not asked again');
+});
+
+test('"full" counts only when the payment provably still waits', async () => {
+  // Said full, but the money went through: the trip stays with the real card.
+  const real = broken({});
+  const paid = real.simulatePaid.bind(real); let first = true;
+  real.simulatePaid = async (id, k) => { const p = await paid(id, k); if (first) { first = false; throw FULL(); } return p; };
+  const a = await setup({ vibed: real });
+  assert.equal(a.e.view().engine, 'sandbox');
+  assert.equal(cards(real).length, 1);
+  assert.equal(a.e.view().card.balance, 6000);
+  // Said full, and then no answer: no change either, and nothing is given back.
+  let down = false;
+  const b = await setup({ vibed: broken({ simulatePaid: () => (down = true, FULL()), payment: () => (down ? 'before' : undefined) }), pays: [20000] });
+  assert.equal(b.e.view().engine, 'sandbox');
+  assert.equal(b.e.view().card.loading, 6000);
+  // Any other refusal stays what it is, before and after the payment was asked for.
+  const d = await setup({ vibed: broken({ simulatePaid: () => new VibedError(400, 'BAD_REQUEST', 'Check the request body.') }), pays: [20000] });
+  assert.equal(d.e.view().engine, 'sandbox');
+  assert.equal(d.e.view().card.loading, 6000);
+  const c = await setup({ vibed: broken({ payForCard: () => new VibedError(400, 'BAD_REQUEST', 'Check the request body.') }), pays: [20000] });
+  assert.equal(c.e.view().engine, 'sandbox');
+  assert.match(c.e.view().notice!, /back in the pot/);
+});
+
+test('the card is gone in the middle of a trip: everyone is told, and the pot goes home', async () => {
+  for (const what of ['shop', 'freeze', 'claim', 'news'] as const) {
+    const vibed = new FakeVibed(emptyFake());
+    const { e, who, idle } = await setup({ vibed });
+    await e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 4000 });
+    vibed.state.cards = {}; vibed.state.txs = {}; // somebody has reset the sandbox
+    if (what === 'claim') { await e.act(who[0], { do: 'claim', purchase: e.view().purchases[0].id, scope: 'everyone' }); await idle(); }
+    else if (what === 'news') await e.sync({});
+    else await assert.rejects(e.act(who[0], what === 'shop' ? { do: 'shop', merchant: 'Bar', cents: 500 } : { do: 'freeze', on: true }), /card is gone/);
+    await idle();
+    const v = e.view();
+    assert.match(v.notice!, /card is gone/, what);
+    assert.deepEqual([v.can.shop, v.can.freeze, v.can.settle, v.pot], [false, false, true, 31810], what);
+    await e.act(who[0], { do: 'settle' });
+    assert.equal(e.view().back, 31810);
+  }
 });
