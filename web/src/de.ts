@@ -94,6 +94,7 @@ export const de: Record<string, string> = {
   'I did, for all of us': 'Ich, für uns alle',
   'I did, just for me': 'Ich, nur für mich',
   'Just for me: pay in {amount} first': 'Nur für mich: erst {amount} einzahlen',
+  'Your share is too small to take it just for yourself.': 'Dein Anteil ist zu klein, um es allein zu übernehmen.',
   'Your money is on its way': 'Dein Geld ist unterwegs',
   'It was not me': 'Ich war es nicht',
   'Was it you?': 'Warst du das?',

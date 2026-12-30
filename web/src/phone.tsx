@@ -36,7 +36,7 @@ export interface PhoneProps {
 
 /** One person's screen. The same component runs on a real phone and four times on the stage. */
 export function Phone({ view, me, send, hint, start, compact, asked, story }: PhoneProps) {
-  const [sheet, setSheet] = useState<'pay' | 'shop' | 'settle' | null>(null);
+  const [sheet, setSheet] = useState<'pay' | 'first' | 'shop' | 'settle' | null>(null); // first: pay in what is missing for the open purchase
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mine, setMine] = useState(false); // this phone pressed "pay", or its owner said "It was me"
@@ -47,7 +47,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
   const open = !view.settled ? view.purchases.find((p) => p.approved && !p.claimedBy) : undefined;
   const paying = view.receipts.some((r) => r.kind === 'pay' && r.member === me.id && r.state === 'sending');
   useEffect(() => { if (view.settled) setSheet(null); }, [view.settled]);
-  useEffect(() => { if (open) setSheet(null); else setMine(false); }, [open?.id]);
+  useEffect(() => { if (open) setSheet(null); else { setMine(false); setSheet((now) => (now === 'first' ? null : now)); } }, [open?.id]);
 
   const latest = view.purchases.at(-1);
   // Declined, or given up after checking because it never arrived: there is nothing to ask.
@@ -81,7 +81,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
       {view.onCardAtEnd > 0 && <p class="note">{stays('{amount} is still on the card and cannot be paid out. With a real card you could go on paying with it.')}</p>}
       <div class="end">{!(story && view.chain === 'off') && <ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} />}</div>
     </>;
-  } else if (open && can.claim && (asked || mine) && notMe !== open.id && sheet !== 'pay') {
+  } else if (open && can.claim && (asked || mine) && notMe !== open.id && sheet !== 'first') {
     body = <>
       <div class="big">{say(open.cents)}</div>
       <p class="cap">{t('{what}, just now', { what: t(open.merchant) })}</p>
@@ -91,12 +91,13 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
         {button('claim', 'I did, for all of us', { do: 'claim', purchase: open.id, scope: 'everyone' })}
         {!story && (!lacks ? button('self', 'I did, just for me', { do: 'claim', purchase: open.id, scope: 'self' }, 'soft')
           : paying ? <button type="button" class="btn soft" disabled>{t('Your money is on its way')}</button>
-          : lacks <= MAX_PAY - me.paid && <button type="button" class="btn soft" onClick={() => setSheet('pay')}>{t('Just for me: pay in {amount} first', { amount: short(lacks) })}</button>)}
+          : lacks <= MAX_PAY - me.paid ? <button type="button" class="btn soft" onClick={() => setSheet('first')}>{t('Just for me: pay in {amount} first', { amount: short(lacks) })}</button>
+          : <p class="note">{t('Your share is too small to take it just for yourself.')}</p>)}
         {!story && <button type="button" class="btn soft" onClick={() => setNotMe(open.id)}>{t('It was not me')}</button>}
       </div>
     </>;
-  } else if (canAdd && (sheet === 'pay' || (!me.paid && !paying && !open && !later))) {
-    body = <PaySheet view={view} me={me} start={lacks || start} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
+  } else if (canAdd && (sheet === 'pay' || sheet === 'first' || (!me.paid && !paying && !open && !later))) {
+    body = <PaySheet view={view} me={me} start={sheet === 'first' ? lacks : start} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
   } else if (sheet === 'shop') {
     body = <>
       <h2>{t('What are you paying for?')}</h2>
