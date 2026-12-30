@@ -152,14 +152,14 @@ export function Stage() {
           {!playing && <button type="button" class="btn plain" onClick={live ? reset : takeOver} disabled={starting}>{live ? 'Start over' : starting ? 'One moment' : 'Try it yourself'}</button>}
         </div>
         <ul class="terms">
-          <li><b>$20.10 once</b> for the card, 3% to load it. Here: $21.90</li>
+          <li><b>$21.90 costs:</b> $20.10 for the card, 3% to load it</li>
           <li><b>$60 at most</b> on the card, you decide</li>
           <li><b>Anyone</b> in the group can freeze it</li>
         </ul>
       </div>
       <div class="show">
         <Pot view={big} />
-        <p class="total"><strong><Amount cents={big.settled ? big.back : leftOf(big)} /></strong>{big.settled ? 'went back to everyone' : big.members.every((m) => !m.paid) ? 'in the pot so far' : <>left of the {short(big.members.reduce((s, m) => s + m.paid, 0))} you all paid in</>}</p>
+        <p class="total"><strong><Amount cents={big.settled ? big.back : leftOf(big)} /></strong>{big.settled ? 'went back to everyone' : big.members.every((m) => !m.paid) ? 'in the pot so far' : <>left of the {short(big.members.reduce((s, m) => s + m.paid, 0))} paid in</>}</p>
         <div class="on-card">
           <CardFace view={big} />
           {big.card.status === 'active' && !big.settled && <p><b>{money(big.card.balance + big.card.loading)} of it</b> is on the card. It refills once someone says who paid.</p>}
@@ -170,7 +170,7 @@ export function Stage() {
       <div class="aside">
         <p class="caption" aria-live="polite">{error ?? caption}</p>
         {live && <button type="button" class="btn soft" onClick={playing ? takeOver : ended ? play : reset}>{playing ? 'Stop and try it yourself' : ended ? 'Watch it again' : 'Start over'}</button>}
-        {live && <CardFace view={live} />}
+        {live && <div class="beside"><CardFace view={live} /></div>}
       </div>
       <div class="phones" ref={row}>
         {CAST.map((name, seat) => {

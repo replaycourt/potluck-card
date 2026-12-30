@@ -18,7 +18,10 @@ const page = watch(await context.newPage());
 const t0 = Date.now();
 /** Anything that sticks out of its phone. */
 const sticksOut = (p) => p.evaluate(() => [...document.querySelectorAll('.phone')].flatMap((f) => { const r = f.getBoundingClientRect(); return [...f.querySelectorAll('*')].filter((x) => { const b = x.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1 || b.bottom > r.bottom + 1); }).map((x) => `${x.className || x.tagName}: ${x.textContent.slice(0, 24)}`); }).slice(0, 4));
+/** The card must show its four parts from top to bottom inside its own frame. */
+const brokenCard = (p) => p.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => c.offsetWidth).some((c) => { const f = c.getBoundingClientRect(); const first = c.firstElementChild.getBoundingClientRect(), fill = c.querySelector('.card-fill').getBoundingClientRect(); return first.top - f.top > f.height * 0.2 || fill.height < f.height * 0.15; }));
 const shot = async (name, p = page, full = false) => {
+  if (await brokenCard(p)) errors.push(`${name}: the card is broken`);
   const out_ = await sticksOut(p); if (out_.length) errors.push(`${name} sticks out: ${out_.join(' | ')}`); await p.screenshot({ path: `${out}/${mode}-${name}.png`, fullPage: full }); console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), name); };
 const caption = (text) => page.waitForFunction((t) => document.querySelector('.caption')?.textContent.includes(t), text, { timeout: 60_000 });
 try {

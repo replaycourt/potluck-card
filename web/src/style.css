@@ -88,6 +88,7 @@ figure { margin: 0; }
 .show .pot { grid-row: 1 / 3; --ry: 17px; --wall: 9px; --base: 20px; --head: 16px; }
 .show .layer > span, .show .gone > span { font-size: clamp(16px, 1.35vw, 22px); }
 .show .gone > span { font-size: clamp(14px, 1.05vw, 17px); }
+.total, .on-card p, .terms li { text-wrap: balance; }
 .on-card p { font-size: clamp(15.5px, 1.15vw, 19px); line-height: 1.35; margin-top: 18px; }
 .total { font-size: clamp(17px, 1.3vw, 22px); line-height: 1.25; margin-top: clamp(26px, 4.4vw, 74px); }
 .total strong { display: block; font-size: clamp(38px, 4.3vw, 78px); font-weight: 800; letter-spacing: -.04em; line-height: 1.02; }
@@ -97,7 +98,7 @@ figure { margin: 0; }
 .aside { display: flex; align-items: center; gap: 24px; min-height: 126px; margin-bottom: 16px; }
 .caption { flex: 1; font-size: clamp(25px, 2.7vw, 46px); line-height: 1.14; font-weight: 800; letter-spacing: -.025em; max-width: 24em; }
 .aside .btn { width: auto; padding: 8px 22px; }
-.aside .card { width: 200px; flex: none; }
+.aside .beside { width: 200px; flex: none; }
 .phones { --w: min(calc((100vw - 2 * var(--side) - 3 * clamp(14px, 1.8vw, 34px)) / 4), calc((max(100svh, 720px) - 236px) * 9 / 17.5), 350px); display: grid; grid-template-columns: repeat(4, var(--w)); justify-content: space-between; }
 figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; padding-left: 4px; }
 figcaption b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 14px; line-height: 1; margin-right: 4px; }
@@ -218,7 +219,7 @@ figcaption b { display: inline-grid; place-items: center; width: 22px; height: 2
 @media (max-width: 1160px) {
   .phones { grid-template-columns: repeat(4, 276px); gap: 18px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--side)); padding: 6px var(--side) 14px; position: relative; }
   .phones figure { scroll-snap-align: center; }
-  .aside .card { display: none; }
+  .aside .beside { display: none; }
 }
 @media (max-width: 860px) {
   .hero { grid-template-columns: minmax(0, 1fr); gap: 26px; min-height: 0; }
