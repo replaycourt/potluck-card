@@ -1,0 +1,53 @@
+# Potluck Card
+
+One virtual card for the whole trip. Everyone chips in from their own phone, everyone sees every purchase, and what is left goes back with one tap.
+
+**This is a demo with test money.** Cards come from the [Vibed Cards API](https://vibed.cards/developers) sandbox, payments are test USDC on Solana devnet. There is no real card and no real money, and nobody is asked for a real name, phone number or email.
+
+## How a trip works
+
+1. Someone starts a trip and shares a link. The others open it, pick a nickname and chip in. No app, no sign-up.
+2. When the pot covers the card ($20.10) and its first load (plus 3%), the pot becomes a virtual card.
+3. Every purchase shows up on all phones at once, and all of them ask: *Who was it?*
+4. Only after someone answers does the card refill from the pot.
+5. Anyone can freeze the card.
+6. At the end, one tap sends everyone what they paid in minus their share, in a single Solana transaction.
+
+## Why the money stays in the pot
+
+The Cards API has no limit per purchase and no way to take money back off a card. So the card never carries more than the amount the group chose, and the balance is the limit. Until someone says "Me", nobody can spend more than that.
+
+What this costs: a live refill usually takes a few minutes, and whatever is still on the card at the end stays there. The "Last day" switch stops refills, so the group can spend it down first.
+
+## How it is built
+
+| Part | Where |
+|---|---|
+| Money rules, whole cents, no network | `src/core/ledger.ts` |
+| One trip: actions, retries, restarts | `src/worker/engine.ts` |
+| Vibed Cards API client, refuses live keys and live answers | `src/worker/vibed.ts` |
+| Solana devnet transfers, refuses any other network | `src/worker/solana.ts` |
+| API, one Durable Object per trip, WebSockets | `src/worker/index.ts` |
+| The page: four phones on one stage, or your own | `web/` |
+
+**Vibed calls used:** payments for a new card and for refills, payment status, card, transactions, freeze and unfreeze, signed webhooks, and the sandbox endpoints that stand in for the outside world (customer pays, card switches on, someone buys something). The sandbox decides whether a purchase goes through.
+
+**On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one hundredth of the amount shown ($1 on the page moves 0.01 test USDC). If devnet is down, the trip goes on and the page says that a step is not on chain.
+
+## Run it
+
+```sh
+npm install
+npm test            # money rules, engine, guards
+npm run check       # types
+npm run build && npm run local   # http://127.0.0.1:8787
+```
+
+Without keys a stand-in answers instead of the sandbox, nothing goes on chain, and the page says so. For the real thing put these into `.dev.vars` (never commit it):
+
+```
+VIBED_TEST_KEY=vbd_test_...
+POTLUCK_DEVNET_KEY=[...]   # 64-byte devnet keypair as a JSON array, see scripts/new-wallet.mjs
+```
+
+`node scripts/walk.mjs` walks a whole trip through the running API and checks that four phones see the same. `node scripts/play.mjs http://127.0.0.1:8787 out desktop` does it in a browser.
