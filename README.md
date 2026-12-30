@@ -24,7 +24,8 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 | Part | Where |
 |---|---|
 | Money rules, whole cents, no network | `src/core/ledger.ts` |
-| One trip: actions, retries, restarts | `src/worker/engine.ts` |
+| One trip: actions, and what is due next, all of it saved | `src/worker/engine.ts` |
+| The only loop, and the only place that ends a trip | `src/worker/driver.ts` |
 | Vibed Cards API client, refuses live keys and live answers | `src/worker/vibed.ts` |
 | Solana devnet transfers, refuses any other network | `src/worker/solana.ts` |
 | API, one Durable Object per trip, WebSockets | `src/worker/index.ts` |
@@ -36,10 +37,16 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 
 **On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one hundredth of the amount shown ($1 on the page moves 0.01 test USDC). If devnet is down, the trip goes on and the page says that a step is not on chain.
 
+## Known limits
+
+- A purchase the card service reports only after a trip was settled is not shared out any more.
+- Twelve people, $500 each and 100 purchases per trip. Trips are deleted after 48 hours, or 6 hours after settling.
+- One visitor can start 20 trips per hour.
+
 ## Run it
 
 ```sh
-npm install
+npm ci
 npm test            # money rules, engine, guards, and the real worker locally
 npm run check       # types
 npm run build && npm run local   # http://127.0.0.1:8787

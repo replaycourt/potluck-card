@@ -36,6 +36,10 @@ try {
     await page.getByRole('button', { name: '$150', exact: true }).click();
     await page.getByRole('button', { name: /Pay \$150/ }).click();
     await page.getByRole('button', { name: 'Pay', exact: true }).waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); await shot('active');
+    await page.getByRole('button', { name: 'Invite' }).click(); await page.getByText(/\/t\/[A-Z0-9]{8}$/).waitFor(); await shot('invite');
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Last day' }).click(); await page.getByText('Last day: the card is not refilled').waitFor();
+    await page.getByRole('button', { name: 'Last day' }).click();
     await page.getByRole('button', { name: 'Pay', exact: true }).click(); await shot('shop');
     await page.getByRole('button', { name: /Tasca Azul/ }).click();
     await page.getByRole('heading', { name: 'Who was it?' }).waitFor(); await shot('who');
@@ -48,6 +52,9 @@ try {
     await page.getByText('back to you', { exact: true }).waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); await shot('settled');
   } else {
     await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('start');
+    // a tap on an example phone starts a real trip
+    await page.locator('.example').nth(1).click(); await page.locator('.example').first().waitFor({ state: 'detached' });
+    await page.locator('.hero').getByRole('button', { name: 'Start over' }).click();
     await page.getByRole('button', { name: /Watch a trip/ }).click();
     await caption('The pot becomes'); await page.waitForTimeout(1500); await shot('card');
     await caption('Ravi pays'); await page.getByRole('heading', { name: 'Who was it?' }).first().waitFor(); await page.waitForTimeout(400); await shot('purchase');

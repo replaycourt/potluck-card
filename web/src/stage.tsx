@@ -175,10 +175,12 @@ export function Stage() {
       <div class="phones" ref={row}>
         {CAST.map((name, seat) => {
           const scene = SCENES[seat];
-          return <figure key={seat} {...(live ? {} : { inert: true })}>
+          return <figure key={seat} class={live ? '' : 'example'} onClick={live || starting ? undefined : takeOver}>
             <figcaption>{live ? `${name}’s phone` : <><b>{seat + 1}</b> {scene.title}</>}</figcaption>
+            <div {...(live ? {} : { inert: true })}>
             {live ? <Phone key="live" compact view={live} me={live.members[seat]} start={PUTS[seat]} asked={shopper === seat} send={byHand(seat)} hint={hint?.seat === seat ? hint.key : null} />
               : <Phone key="scene" compact view={scene.view} me={scene.view.members[seat]} start={PUTS[seat]} asked={scene.asked} send={async () => {}} />}
+            </div>
           </figure>;
         })}
       </div>

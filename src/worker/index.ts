@@ -2,6 +2,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RuleError } from '../core/ledger.ts';
 import type { Action, Status, TripView } from '../core/protocol.ts';
+import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { Devnet, type Party } from './solana.ts';
@@ -31,13 +32,14 @@ const answer = async (work: () => Promise<unknown>): Promise<Response> => {
 
 export class Trip extends DurableObject<Env> {
   private engine: Engine | null = null;
+  private driver: Driver | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
       const state = await ctx.storage.get<TripState>('trip');
-      if (state) { this.engine = new Engine(state, await this.deps()); this.work(); }
+      if (state) this.start(new Engine(state, await this.deps()));
     });
   }
 
@@ -51,7 +53,6 @@ export class Trip extends DurableObject<Env> {
       save: async (s: TripState) => { await ctx.storage.put(fake ? { trip: s, fake: fake.state } : { trip: s }); },
       changed: (view: TripView) => this.tell(view),
       now: () => Date.now(),
-      sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
       log: (text: string) => console.log(text),
     };
   }
@@ -61,28 +62,26 @@ export class Trip extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) { try { ws.send(text); } catch { /* a phone that just left */ } }
   }
 
-  /** Background work now, and an alarm that picks it up again should this object be moved. */
-  private work() {
-    const e = this.engine;
-    if (!e) return;
-    this.ctx.waitUntil((async () => {
-      const later = (ms: number) => this.ctx.storage.setAlarm(e.busy ? Math.min(Date.now() + ms, e.endsAt) : e.endsAt);
-      await later(30_000);
-      do await e.run(); while (e.busy && !e.stalled);
-      await later(20_000);
-    })());
+  private start(engine: Engine) {
+    this.engine = engine;
+    this.driver = new Driver(engine, {
+      now: () => Date.now(),
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      alarm: (at) => this.ctx.storage.setAlarm(at),
+      log: (text) => console.error(text),
+    }, () => this.remove(engine));
+    this.work();
   }
+  private work() { if (this.driver) this.ctx.waitUntil(this.driver.wake()); }
+  override async alarm() { await this.driver?.wake(); }
 
-  override async alarm() {
-    const e = this.engine;
-    if (!e) return;
-    if (Date.now() < e.endsAt) return this.work();
-    e.end();
+  private async remove(e: Engine) {
     await this.sweep(e);
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'This trip has ended.');
-    this.engine = null;
-    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    await this.ctx.storage.deleteAlarm();
+    // Only now: had deleting failed, the next alarm would still find the trip and try again.
+    this.engine = this.driver = null;
   }
 
   /** Brings the test money of a finished trip home, a few accounts at a time. */
@@ -101,9 +100,8 @@ export class Trip extends DurableObject<Env> {
   async create(code: string, input: Record<string, unknown>) {
     return answer(async () => {
       if (this.engine) throw new RuleError('TAKEN', 'Try again.');
-      this.engine = await Engine.create(code, input, await this.deps());
-      this.work();
-      return this.engine.view();
+      this.start(await Engine.create(code, input, await this.deps()));
+      return this.engine!.view();
     });
   }
   private need(): Engine { if (!this.engine) throw new RuleError('NO_TRIP', 'This trip does not exist or has ended.'); return this.engine; }
@@ -120,7 +118,7 @@ export class Trip extends DurableObject<Env> {
   }
 
   /** The card service says something happened on this trip's card. */
-  async sync(): Promise<void> { await this.engine?.sync(); }
+  async sync(): Promise<void> { try { await this.engine?.sync(); } finally { this.work(); } }
 
   override async fetch(_request: Request): Promise<Response> {
     if (!this.engine) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');

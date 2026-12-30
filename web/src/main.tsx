@@ -5,7 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Joined, Status } from '../../src/core/protocol.ts';
 import { CARD_PRICE, loadFee, startCost } from '../../src/core/ledger.ts';
 import { act, ApiFailure, createTrip, joinTrip, money, readStatus, recall, remember, short, useTrip } from './api.ts';
-import { Mark } from './parts.tsx';
+import { Mark, Qr } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { Stage } from './stage.tsx';
 
@@ -70,6 +70,7 @@ function TripPage({ code }: { code: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [inviting, setInviting] = useState(false);
   if (gone) return <Shell small><div class="form"><h1>This trip has ended.</h1><p class="lead">Trips in this demo are deleted after a while.</p><a class="btn" href="/new">Start a new trip</a></div></Shell>;
   if (!view) return <Shell small><p class="form lead">{online ? 'Opening the trip.' : 'No connection. Trying again.'}</p></Shell>;
   const me = who && view.members.find((m) => m.id === who.member);
@@ -87,12 +88,22 @@ function TripPage({ code }: { code: string }) {
         <button class="btn" disabled={busy || !name.trim()}>{busy ? 'One moment' : 'Join the trip'}</button></>}
     </form></Shell>;
   }
-  const share = async () => {
-    const url = `${location.origin}/t/${code}`;
-    try { if (navigator.share) await navigator.share({ title: `Potluck Card: ${view.name}`, url }); else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } } catch { /* closed the share sheet */ }
-  };
+  const url = `${location.origin}/t/${code}`;
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* the link stands above, it can be selected */ } };
   return <div class="solo">
-    <div class="strip"><span>{view.name}</span><button type="button" onClick={share}>{copied ? 'Link copied' : 'Invite'}</button><span class="test">Test money</span></div>
+    <div class="strip"><span>{view.name}</span><button type="button" aria-expanded={inviting} onClick={() => setInviting(!inviting)}>Invite</button><span class="test">Test money</span></div>
+    {inviting && <section class="invite" aria-label="Invite someone">
+      <Qr text={url} />
+      <div>
+        <p>Scan this, or open the link:</p>
+        <p class="url">{url.replace(/^https?:\/\//, '')}</p>
+        <div class="two">
+          <button type="button" class="btn soft" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
+          {'share' in navigator && <button type="button" class="btn soft" onClick={() => navigator.share({ title: `Potluck Card: ${view.name}`, url }).catch(() => {})}>Send</button>}
+        </div>
+        <button type="button" class="btn line" onClick={() => setInviting(false)}>Close</button>
+      </div>
+    </section>}
     {!online && <p class="offline" role="status">No connection. Trying again.</p>}
     <Phone view={view} me={me} send={(a) => act(who, a)} />
   </div>;

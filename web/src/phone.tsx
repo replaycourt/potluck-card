@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import type { Purchase } from '../../src/core/ledger.ts';
+import { MAX_PAY, type Purchase } from '../../src/core/ledger.ts';
 import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
 import { ApiFailure, money, short } from './api.ts';
 import { Amount, CardLine, leftOf, OwnPot, Pot, seatStyle } from './parts.tsx';
 
 export const SHOPS = [{ merchant: 'Tasca Azul', cents: 4820 }, { merchant: 'Tram tickets', cents: 1240 }, { merchant: 'Surf lesson', cents: 8500 }];
+const STEP = 1000; // ten dollars
 const link = (r?: Receipt) => r?.signature ? `https://explorer.solana.com/tx/${r.signature}?cluster=devnet` : null;
 
 function ReceiptLine({ receipt }: { receipt?: Receipt }) {
   if (!receipt) return <span class="receipt">The pot was empty at the end</span>;
+  if (receipt.signature === 'preview') return <span class="receipt">With a receipt for everyone</span>;
   const url = link(receipt);
   if (url) return <a class="receipt" href={url} target="_blank" rel="noreferrer">Receipt on Solana devnet</a>;
   return <span class="receipt">{receipt.state === 'sending' ? 'Sending on Solana devnet' : 'Not on chain: test network unavailable'}</span>;
@@ -35,6 +37,8 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
   const [error, setError] = useState<string | null>(null);
   const [mine, setMine] = useState(false); // this phone pressed "pay", or its owner said "It was me"
   const [notMe, setNotMe] = useState<string | null>(null);
+  const [later, setLater] = useState(false); // joined, but wants to look around before paying
+  const canAdd = view.can.pay && MAX_PAY - me.paid >= STEP;
   const card = view.card, ready = card.status === 'active', { checking, notice, can } = view;
   const open = !view.settled ? view.purchases.find((p) => p.approved && !p.claimedBy) : undefined;
   const paying = view.receipts.some((r) => r.kind === 'pay' && r.member === me.id && r.state === 'sending');
@@ -59,7 +63,7 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
       {view.onCardAtEnd > 0 && <p class="note">{money(view.onCardAtEnd)} is still on the card. It is not refilled any more.</p>}
       <div class="end"><ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} /></div>
     </>;
-  } else if (open && (asked || mine) && notMe !== open.id) {
+  } else if (open && can.claim && (asked || mine) && notMe !== open.id) {
     body = <>
       <div class="big">{money(open.cents)}</div>
       <p class="cap">{open.merchant}, just now</p>
@@ -71,8 +75,8 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
         <button type="button" class="btn soft" onClick={() => setNotMe(open.id)}>Not me</button>
       </div>
     </>;
-  } else if (sheet === 'pay' || (!me.paid && !paying && !open)) {
-    body = <PaySheet view={view} me={me} start={start} compact={compact} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={me.paid ? () => setSheet(null) : undefined} />;
+  } else if (canAdd && (sheet === 'pay' || (!me.paid && !paying && !open && !later))) {
+    body = <PaySheet view={view} me={me} start={start} compact={compact} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={me.paid || !compact || ready ? () => { setSheet(null); setLater(true); } : undefined} />;
   } else if (sheet === 'shop') {
     body = <>
       <h2>Pay at a shop</h2>
@@ -87,7 +91,7 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
     body = <>
       <h2>{ready ? 'Settle the trip' : 'Get the money back'}</h2>
       <ul class="people">{view.members.map((m) => <li key={m.id}><i style={seatStyle(m.seat)} /><span>{m.id === me.id ? 'You' : m.name}</span><b>{money(m.back)}</b></li>)}</ul>
-      <p class="note">{view.back ? 'Everyone gets back what they paid in, minus their share.' : 'The pot is empty, so nothing goes back.'}{view.onCardAtEnd > 0 && ` ${money(view.onCardAtEnd)} stays on the card.${ready ? ' “Last day” helps you spend it first.' : ''}`}</p>
+      <p class="note">{view.back ? 'Everyone gets back what they paid in, minus their share.' : 'The pot is empty, so nothing goes back.'}{view.onCardAtEnd > 0 && ` The ${money(view.onCardAtEnd)} on the card cannot be paid back.${ready && !view.lastDay ? ' To use it up first, go back and tap “Last day”: then the card is not refilled any more.' : ''}`}</p>
       <div class="end">
         {button('settle', view.back ? `Send ${money(view.back)} back` : 'Close the trip', { do: 'settle' }, '', !can.settle)}
         {back}
@@ -98,6 +102,7 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
       <div class="big"><Amount cents={leftOf(view)} /></div>
       <p class="cap">{ready ? 'left for the group' : card.status === 'issuing' ? 'in the pot. The card is being made.' : paying ? 'in the pot. Your part is on its way.' : view.needed > 0 ? `in the pot, ${money(view.needed)} to go` : 'in the pot'}</p>
       {ready && <CardLine view={view} />}
+      {ready && view.lastDay && !open && <p class="cap">Last day: the card is not refilled any more.</p>}
       {checking ? <p class="line dark" role="status">Checking the last purchase</p>
         : open ? <AskLine open={open} onMe={() => { setMine(true); setNotMe(null); }} />
         : <LastLine view={view} me={me} />}
@@ -109,12 +114,12 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
             {!card.frozen && !open && <button type="button" class={`btn ${hint === 'shop' ? 'hint' : ''}`} disabled={!can.shop} onClick={() => setSheet('shop')}>Pay</button>}
           </div>}
           {!(compact && open) && <div class="mini">
-            <button type="button" onClick={() => setSheet('pay')}>Add</button>
-            <button type="button" aria-pressed={view.lastDay} disabled={busy !== null} onClick={() => run('lastday', { do: 'lastday', on: !view.lastDay })}>Last day</button>
+            {canAdd && <button type="button" onClick={() => setSheet('pay')}>Add</button>}
+            <button type="button" aria-pressed={view.lastDay} disabled={busy !== null || !can.lastday} onClick={() => run('lastday', { do: 'lastday', on: !view.lastDay })}>Last day</button>
             <button type="button" class={hint === 'settle' ? 'hint' : ''} onClick={() => setSheet('settle')}>Settle</button>
           </div>}
         </>}
-        {card.status === 'none' && !paying && <button type="button" class="btn soft" onClick={() => setSheet('pay')}>Add more</button>}
+        {card.status === 'none' && !paying && canAdd && <button type="button" class="btn soft" onClick={() => setSheet('pay')}>{me.paid ? 'Add more' : 'Chip in'}</button>}
         {!ready && can.settle && <button type="button" class="btn line" onClick={() => setSheet('settle')}>Get the money back</button>}
       </div>
     </>;
@@ -145,21 +150,22 @@ function LastLine({ view, me }: { view: TripView; me: PublicMember }) {
 }
 
 function PaySheet({ view, me, start = view.suggested, compact, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; compact?: boolean; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {
-  const picks = [...new Set([5000, start, 15000])].filter((c) => c + me.paid <= 50_000).sort((a, b) => a - b);
-  const [cents, setCents] = useState(start + me.paid <= 50_000 ? start : picks[0] ?? 1000);
+  const room = MAX_PAY - me.paid;
+  const picks = [...new Set([5000, start, 15000])].filter((c) => c <= room).sort((a, b) => a - b);
+  const [cents, setCents] = useState(start <= room ? start : picks[0] ?? STEP);
   return <>
     <h2>{me.paid ? 'Add money' : 'Chip in'}</h2>
     <div class="big stepper">
-      <button type="button" aria-label="Ten dollars less" disabled={cents <= 1000} onClick={() => setCents((c) => Math.max(1000, c - 1000))}>−</button>
+      <button type="button" aria-label="Ten dollars less" disabled={cents <= STEP} onClick={() => setCents((c) => Math.max(STEP, c - STEP))}>−</button>
       <output>{short(cents)}</output>
-      <button type="button" aria-label="Ten dollars more" disabled={cents + me.paid >= 50_000} onClick={() => setCents((c) => Math.min(50_000 - me.paid, c + 1000))}>+</button>
+      <button type="button" aria-label="Ten dollars more" disabled={cents + STEP > room} onClick={() => setCents((c) => Math.min(room, c + STEP))}>+</button>
     </div>
     {!compact && <div class="picks">{picks.map((c) => <button type="button" key={c} aria-pressed={c === cents} onClick={() => setCents(c)}>{short(c)}</button>)}</div>}
     <Pot view={view} me={me} draft={cents} />
     {!compact && <p class="note">The card costs $20.10 once and 3% on what is loaded, shared by what each of you pays in. The rest comes back.</p>}
     <div class="end">
       <button type="button" class={`btn ${hint === 'pay' ? 'hint' : ''}`} disabled={busy !== null} onClick={() => onPay(cents)}>{busy === 'pay' ? 'One moment' : compact ? `Pay ${short(cents)}` : `Pay ${short(cents)} in test money`}</button>
-      {onBack && <button type="button" class="btn line" onClick={onBack}>Back</button>}
+      {onBack && <button type="button" class="btn line" onClick={onBack}>{me.paid ? 'Back' : 'Not now'}</button>}
     </div>
   </>;
 }
