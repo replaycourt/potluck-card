@@ -72,7 +72,7 @@ export interface TripView {
 
 export type Action =
   | { do: 'pay'; cents: number }
-  // All of these only for companions, or for everyone on a trip where everyone pays.
+  // All of these only for companions, or on a trip where everyone pays for whoever has paid in.
   | { do: 'take' } // a card of one's own
   | { do: 'load'; cents: number } // the bill: what is missing for it goes from the pot to one's own card
   | { do: 'shop'; merchant: string; cents: number } // with one's own card
@@ -90,7 +90,7 @@ export function offered(v: TripView, id: string): Record<Action['do'], boolean> 
   const card = (what: keyof PublicCard['can']) => !!own?.can[what]; // whoever has one may
   return {
     pay: v.can.pay && mine.length < MAX_PAYMENTS && !mine.some((r) => r.state === 'sending'),
-    take: may && v.can.take && !own && (me.goes || me.paid > 0),
+    take: may && v.can.take && !own,
     load: card('load'), shop: card('shop'), freeze: card('freeze'), lose: card('lose'),
     settle: may && v.can.settle, seed: may && v.can.seed,
   };

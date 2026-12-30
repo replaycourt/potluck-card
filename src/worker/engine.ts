@@ -51,7 +51,7 @@ interface Work {
   /** The stand-in for the card service with all it knows. Once there, for as long as the card is. */
   standIn?: FakeState;
   /** Lost, but the card service has not confirmed yet that it is frozen. */
-  locking?: Timed;
+  locking?: Timed & { key: string };
   notice: string | null;
 }
 
@@ -271,7 +271,7 @@ export class Engine {
     for (const w of this.s.cards) if (w.job && !w.job.asked) this.undo(w); // that money never left
     const { back } = L.settle(l);
     this.s.settledAt = this.d.now();
-    for (const w of this.s.cards) { w.job = w.question = undefined; w.notice = null; }
+    for (const w of this.s.cards) { w.job = w.question = undefined; if (!w.locking) w.notice = null; }
     this.s.notice = null;
     const due = l.members.map((m, i) => ({ id: m.id, example: m.example, cents: back[i] })).filter((m) => m.cents > 0);
     const send = (to: typeof due, moves?: Move[]) => {
@@ -312,7 +312,7 @@ export class Engine {
       if (e instanceof LiveModeError) {
         this.s.halted = true;
         this.s.notice = 'The card service gave an answer we do not accept. The cards of this trip are off.';
-        for (const x of this.s.cards) this.shut(x, 'gone');
+        for (const x of this.s.cards) { this.shut(x, 'gone'); if (x.locking) this.locked(x); }
       } else if (!(e instanceof VibedError)) this.shut(w, 'gone', 'The card service gave an answer we do not accept. This card is off.');
       else if (e.code === 'CARD_NOT_FOUND' && w.cardId) {
         this.shut(w, 'gone', CARD_GONE);
@@ -446,20 +446,27 @@ export class Engine {
       await this.freeze(w, member, true);
       await this.look(w);
     } catch (e) { if (!(e instanceof VibedError || e instanceof L.RuleError)) throw e; this.d.log?.(`lose: ${e.code}`); }
+    // While a question is open, what we have on record proves nothing: it may be frozen here and open there.
+    const c = this.cardOf(w), sure = c.frozen && !w.question;
     this.shut(w, 'lost', null, member);
-    const c = this.cardOf(w);
-    if (c.closed !== 'lost' || c.frozen || !w.cardId) return;
-    w.locking = { since: this.d.now(), next: this.d.now() + NOW_AND_THEN };
+    if (c.closed !== 'lost' || sure || !w.cardId) return;
+    w.locking = { since: this.d.now(), next: this.d.now() + NOW_AND_THEN, key: this.id('z') };
     w.notice = 'The card service has not confirmed yet that this card is frozen. We keep trying.';
   }
 
-  private async lock(w: Work, t: Timed) {
+  /** Frozen there too, or nobody can do that any more. */
+  private locked(w: Work) { w.locking = undefined; w.notice = null; }
+
+  private async lock(w: Work, t: NonNullable<Work['locking']>) {
     let done = false;
-    try { done = (await this.ask(w, (v) => v.freeze(w.cardId!, true, `${this.s.code}-${w.id}-lost`), true)).status === 'frozen'; } catch (e) {
+    try {
+      done = (await this.ask(w, (v) => v.freeze(w.cardId!, true, `${this.s.code}-${t.key}`), true)).status === 'frozen';
+      if (!done) t.key = this.id('z'); // answered, but not done: the same key would only bring the same answer
+    } catch (e) {
       if (!(e instanceof VibedError)) done = true; // the card is gone, or all card work is over
       this.d.log?.(`lock: ${e instanceof VibedError ? e.code : e}`);
     }
-    if (done) { w.locking = undefined; w.notice = null; } else t.next = this.d.now() + NOW_AND_THEN;
+    if (done) this.locked(w); else t.next = this.d.now() + NOW_AND_THEN;
     await this.commit();
   }
 
