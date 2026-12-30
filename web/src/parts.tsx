@@ -42,13 +42,15 @@ interface PotProps {
   me?: PublicMember;
   /** An amount someone is about to pay in. */
   draft?: number;
+  /** Only names on the layers: in the story their thickness says enough. */
+  names?: boolean;
 }
 
 /**
  * The pot: a glass with one layer per person. Heights are money, on one scale: layers are what
  * is left, the empty strips above them what is gone, and the whole glass what was paid in.
  */
-export function Pot({ view, me, draft = 0 }: PotProps) {
+export function Pot({ view, me, draft = 0, names }: PotProps) {
   const layers = view.members;
   const paid = view.members.reduce((s, m) => s + m.paid, 0);
   const bought = view.purchases.filter((p) => p.approved);
@@ -64,7 +66,7 @@ export function Pot({ view, me, draft = 0 }: PotProps) {
     <div class="pot" role="img" aria-label={text}><div class="pot-in">
       {layers.map((m) => (
         <div key={m.id} class={`layer ${m.id === me?.id ? 'own' : ''} ${size(m) > 0 ? '' : 'none'} ${view.settled ? 'went' : ''}`} style={{ ...seatStyle(m.seat), flexGrow: size(m) }}>
-          <span><b>{m.id === me?.id ? t('You') : m.name}</b><em>{view.settled ? '−' : ''}{whole(size(m))}</em></span>
+          <span><b>{m.id === me?.id ? t('You') : m.name}</b>{!names && <em>{view.settled ? '−' : ''}{whole(size(m))}</em>}</span>
         </div>
       ))}
       {draft > 0 && me && <div key="draft" class="layer own draft" style={{ ...seatStyle(me.seat), flexGrow: draft }}><span><b>{me.paid ? t('More') : t('You')}</b><em>{whole(draft)}</em></span></div>}
@@ -78,12 +80,11 @@ export function Pot({ view, me, draft = 0 }: PotProps) {
 }
 
 /** At the end, on one phone: the own money only. What was used, and what comes back. */
-export function OwnPot({ me, round }: { me: PublicMember; round?: boolean }) {
-  const say = round ? whole : money;
+export function OwnPot({ me }: { me: PublicMember }) {
   return (
     <div class="pot" role="img" aria-label={t('You paid in {paid}, your share was {share}, {back} comes back.', { paid: money(me.paid), share: money(me.paid - me.back), back: money(me.back) })}><div class="pot-in">
-      <div class="layer own" style={{ ...seatStyle(me.seat), flexGrow: me.back }}><span><b>{t('Back to you')}</b><em>{say(me.back)}</em></span></div>
-      <div class="gone" style={{ flexGrow: me.paid - me.back }}><span><b>{t('Your share')}</b><em>−{say(me.paid - me.back)}</em></span></div>
+      <div class="layer own" style={{ ...seatStyle(me.seat), flexGrow: me.back }}><span><b>{t('Back to you')}</b><em>{money(me.back)}</em></span></div>
+      <div class="gone" style={{ flexGrow: me.paid - me.back }}><span><b>{t('Spent')}</b><em>−{money(me.paid - me.back)}</em></span></div>
     </div></div>
   );
 }
@@ -100,7 +101,7 @@ export function CardFace({ view, plain }: { view: TripView; /** A picture of the
       <div class="card-row"><b>{t(view.name)}</b><Waves /></div>
       <div class="card-sum">{plain ? '' : live ? <Amount cents={card.balance} /> : state === 'making' ? t('One moment') : t('No card yet')}</div>
       <MiniLayers view={view} />
-      <div class="card-row"><span>{card.last4 && !card.frozen ? `•••• ${card.last4}` : ''}</span><span class="says">{says || t('Virtual card')}</span></div>
+      <div class="card-row"><span>{card.last4 && !card.frozen && !plain ? `•••• ${card.last4}` : ''}</span><span class="says">{says || t('Virtual card')}</span></div>
     </div>
   );
 }
@@ -111,12 +112,12 @@ function MiniLayers({ view }: { view: TripView }) {
 }
 
 /** The card as one line on a phone. */
-export function CardLine({ view, round }: { view: TripView; round?: boolean }) {
+export function CardLine({ view }: { view: TripView }) {
   const by = freezerOf(view), { card } = view;
   return (
     <div class={`card-line ${card.frozen ? 'frozen' : ''}`}>
       <span class="tiny-card" aria-hidden="true"><MiniLayers view={view} /></span>
-      <span>{card.frozen ? (by ? t('Frozen by {name}', { name: by.name }) : t('Frozen')) : t(card.loading > 0 ? '{amount} on it, topping up' : '{amount} on the card', { amount: (round ? whole : money)(card.balance) })}</span>
+      <span>{card.frozen ? (by ? t('Frozen by {name}', { name: by.name }) : t('Frozen')) : t(card.loading > 0 ? '{amount} on it, topping up' : '{amount} on the card', { amount: money(card.balance) })}</span>
     </div>
   );
 }

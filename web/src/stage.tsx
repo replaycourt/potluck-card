@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Action, Joined, TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, createTrip, joinTrip, useTrip } from './api.ts';
-import { short, t, whole } from './i18n.ts';
+import { money, short, t } from './i18n.ts';
 import { CardFace, Pot, Qr, seatStyle } from './parts.tsx';
 import { Phone, SHOPS } from './phone.tsx';
 
 const CAST = ['Mia', 'Jonas', 'Ravi', 'Lou'];
-const PUTS = [12000, 12000, 10000, 6000];
-const DINNER = { merchant: 'Dinner', cents: 5600 };
+// The simplest numbers there are: everyone pays in the same, and dinner uses up what is on the card.
+const PUTS = [10000, 10000, 10000, 10000];
+const DINNER = { merchant: 'Dinner', cents: 6000 };
 
 /** A trip as a picture: what the page shows before anybody has pressed anything. */
 const picture = (over: Partial<TripView>, left = PUTS, back = [0, 0, 0, 0]): TripView => ({
@@ -18,7 +19,7 @@ const picture = (over: Partial<TripView>, left = PUTS, back = [0, 0, 0, 0]): Tri
   needed: 0, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet', ...over,
 });
 const PAID_IN = picture({});
-const BACK = [9543, 9543, 7953, 4771]; // what the story really ends with
+const BACK = [7953, 7953, 7952, 7952]; // what the story really ends with
 
 class Stopped extends Error {}
 
@@ -75,10 +76,10 @@ export function Stage() {
 
   /** Six steps. Each says one thing, does one thing, and waits until you have read it. */
   const STORY = [
-    'Four friends go to Lisbon. First, everyone pays into one pot.',
+    'Four friends go to Lisbon. First, everyone pays $100 into one pot.',
     'The pot becomes one card. That costs $22. All four have it on their phone.',
-    'Ravi pays for dinner with it. All four see it at once.',
-    'Ravi taps “I did, for all of us”. Now everyone knows who paid.',
+    'Ravi pays for dinner with it: $60. All four see it at once.',
+    'Ravi taps “I did, for all of us”. So all four share the dinner.',
     'A payment nobody knows? Anyone can freeze the card.',
     'Back home. Everyone gets back what is left of their money.',
   ];
@@ -139,7 +140,7 @@ export function Stage() {
     <section class="hero" aria-label="Potluck Card">
       <div class="say">
         <h1>{t('One card for the whole trip.')}</h1>
-        <p class="lead">{t('Everyone pays in first. Then you all pay with the same card. What is left goes back to everyone.')}</p>
+        <p class="lead">{t('Nobody pays for everyone and runs after the money. You all pay in first, pay with the same card on the trip, and get back what is left.')}</p>
         <div class="go">
           <button type="button" class="btn play" onClick={tell} disabled={starting}>{ended ? t('Show it again') : t('Show me how it works')}</button>
           <button type="button" class="btn plain" onClick={byYourself} disabled={starting}>{starting ? t('One moment') : t('Try it yourself')}</button>
@@ -147,10 +148,10 @@ export function Stage() {
       </div>
       <ol class="three">
         <li><h2>{t('Before')}</h2><p>{t('Everyone pays into one pot.')}</p><div class="pic"><Pot view={PAID_IN} /></div></li>
-        <li><h2>{t('On the way')}</h2><p>{t('You all pay with one card. Everyone sees each payment.')}</p><div class="pic"><CardFace view={PAID_IN} plain /><p class="slip"><b>{t(DINNER.merchant)}</b><b>{short(DINNER.cents)}</b><span>{t('Paid by {name}, for everyone', { name: CAST[2] })}</span></p></div></li>
-        <li><h2>{t('Afterwards')}</h2><p>{t('What is left goes back to everyone.')}</p><div class="pic"><ul class="homeward">{CAST.map((name, seat) => <li key={seat} style={seatStyle(seat)}><b>{name}</b><span>{t('gets back')}</span><strong>{whole(BACK[seat])}</strong></li>)}</ul></div></li>
+        <li><h2>{t('On the trip')}</h2><p>{t('You all pay with one card. Everyone sees each payment.')}</p><div class="pic"><CardFace view={PAID_IN} plain /><p class="slip"><b>{t(DINNER.merchant)}</b><b>{short(DINNER.cents)}</b><span>{t('Paid by {name}, for everyone', { name: CAST[2] })}</span></p></div></li>
+        <li><h2>{t('Afterwards')}</h2><p>{t('What is left goes back to everyone.')}</p><div class="pic"><ul class="homeward">{CAST.map((name, seat) => <li key={seat} style={seatStyle(seat)}><b>{name}</b><span>{t('gets back')}</span><strong>{money(BACK[seat])}</strong></li>)}</ul></div></li>
       </ol>
-      <p class="price">{t('It costs $20.10 for the card and 3% of what you load onto it.')}</p>
+      <p class="price">{t('In this example it costs $22: $20.10 for the card and 3% for loading it.')}</p>
     </section>
     <section class={`trip ${telling ? 'telling' : ''}`} aria-label={t('Four phones')}>
       <div class="aside">
@@ -158,11 +159,11 @@ export function Stage() {
           {telling && <p class="count">{t('Step {n} of {all}', { n: step, all: STORY.length })}</p>}
           <p class="caption">{caption}</p>
         </div>
-        {live && step !== 1 && <div class={`beside ${step === 2 ? 'look' : ''}`}><CardFace view={live} plain={telling && step !== 2} /></div>}
+        {live && step !== 1 && <div class={`beside ${step === 2 ? 'look' : ''}`}><CardFace view={live} plain={telling || ended} /></div>}
         <div class="steer">
           {telling ? <>
-            <button type="button" class="btn next" disabled={!canGoOn} onClick={() => onNext.current?.()}>{canGoOn ? t('Next') : t('One moment')}</button>
-            <button type="button" class="btn line" onClick={reset}>{t('Stop')}</button>
+            <button type="button" class="btn next" disabled={!canGoOn} onClick={() => onNext.current?.()}>{!canGoOn ? t('One moment') : step < STORY.length ? t('Next') : t('Done')}</button>
+            <button type="button" class="btn line" onClick={reset}>{t('End the demo')}</button>
           </> : ended ? <button type="button" class="btn next" onClick={byYourself} disabled={starting}>{t('Try it yourself')}</button>
             : live && <button type="button" class="btn soft" onClick={byYourself} disabled={starting}>{t('Start over')}</button>}
         </div>

@@ -56,7 +56,7 @@ try {
     await page.getByRole('button', { name: 'Show me how it works' }).click();
     for (let n = 1; n <= 6; n++) {
       await page.getByText(`Step ${n} of 6`).waitFor();
-      const next = page.getByRole('button', { name: 'Next' });
+      const next = page.getByRole('button', { name: n < 6 ? 'Next' : 'Done' });
       await next.waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); await shot(`step${n}`);
       await next.click();
     }
