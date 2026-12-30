@@ -54,7 +54,7 @@ function ended(l: L.Ledger) {
 
 // ---- who may do what
 
-test('only companions may act; with everyonePays all of them may', () => {
+test('only companions may act; with everyonePays whoever has paid in may', () => {
   const l = trip([10000]);
   assert.throws(() => L.take(l, 'm0', 'c0'), /Only the people who go along/);
   assert.throws(() => L.mustAct(l, 'm0'), /Only the people who go along/);
@@ -65,6 +65,8 @@ test('only companions may act; with everyonePays all of them may', () => {
   assert.throws(() => L.take(friends, 'm1', 'c0'), /Pay in first/);
   L.take(friends, 'm0', 'c0');
   assert.equal(card(friends).holder, 'm0');
+  assert.throws(() => L.mustAct(friends, 'm1'), /Pay in first/, 'a stranger with the link freezes and settles nothing');
+  L.pay(friends, 'm1', 100);
   L.mustAct(friends, 'm1');
 });
 
@@ -95,7 +97,7 @@ test('the money for a bill: exactly that, plus the fee', () => {
   const l = usual();
   assert.equal(L.load(l, 'c0', 6000), 6000);
   assert.deepEqual([card(l).status, card(l).loading, l.pot, l.fees], ['issuing', 6000, 40000 - 2010 - 6180, 2190]);
-  assert.equal(L.load(l, 'c0', 6000), 0, 'on its way already');
+  assert.throws(() => L.load(l, 'c0', 6000), (e) => e instanceof L.RuleError && e.code === 'LOADING', 'on its way already');
   land(l, 6000);
   assert.deepEqual([card(l).status, card(l).balance, card(l).loading], ['active', 6000, 0]);
   buy(l, 6000);
@@ -164,6 +166,45 @@ test('reading the same report again changes nothing, and a declined or reversed 
   L.observe(l, 'c0', { balance: 6000, frozen: false }, l.purchases.map((p) => ({ ...p, approved: false, reason: 'declined' as const })));
   assert.deepEqual(L.holdings(l), has);
   balanced(l);
+});
+
+test('no money goes onto a card that cannot pay: frozen, lost or gone', () => {
+  for (const [what, code] of [['frozen', 'FROZEN'], ['lost', 'CLOSED'], ['gone', 'CLOSED']] as const) {
+    const l = usual();
+    fetchFor(l, 6000);
+    if (what === 'frozen') L.observe(l, 'c0', { balance: 6000, frozen: true }); else L.close(l, 'c0', what);
+    const before = structuredClone(l);
+    for (const cents of [9000, 100]) assert.throws(() => L.load(l, 'c0', cents), (e) => e instanceof L.RuleError && e.code === code, what);
+    assert.deepEqual(l, before, 'and nothing has changed');
+  }
+});
+
+test('one load at a time: what comes back or lands is always the one on its way', () => {
+  for (const lands of [true, false]) {
+    const l = usual();
+    L.load(l, 'c0', 6000);
+    const before = structuredClone(l);
+    assert.throws(() => L.load(l, 'c0', 9000), (e) => e instanceof L.RuleError && e.code === 'LOADING');
+    assert.deepEqual(l, before);
+    if (lands) land(l, 6000); else L.failLoad(l, 'c0');
+    balanced(l);
+    assert.deepEqual([card(l).loading, L.onCard(l, 'c0')], lands ? [0, 6000] : [0, 0]);
+    assert.equal(fetchFor(l, 9000), lands ? 3000 : 9000);
+    balanced(l);
+  }
+});
+
+test('an answer about a load that is not open, or after the end, changes nothing', () => {
+  const l = usual(); L.take(l, 'g1', 'c1');
+  fetchFor(l, 3000, 'c1');
+  for (const id of ['c0', 'c1']) { const before = structuredClone(l); L.failLoad(l, id); L.landLoad(l, id); assert.deepEqual(l, before, id); }
+  L.load(l, 'c0', 2000);
+  L.settle(l);
+  const after = structuredClone(l), list = L.entries(l);
+  L.failLoad(l, 'c0'); L.landLoad(l, 'c0');
+  assert.deepEqual(l, after);
+  assert.deepEqual(L.entries(l), list);
+  assert.equal(l.pot, 0);
 });
 
 test('a load that has landed but is still open here is not counted twice', () => {
@@ -402,7 +443,7 @@ test('an amount raised above what was on the card: the pot pays out what it has,
 
 test('random trips always balance, nobody goes below zero, and the pot pays out exactly what it has', () => {
   let seed = 7;
-  const seen = { trips: 0, big: 0, friends: 0, onlyTaken: 0, first: 0, more: 0, declined: 0, poor: 0, free: 0, failed: 0, corrected: 0, onCard: 0, owes: 0, short: 0, lost: 0, gone: 0, late: 0, frozen: 0, cards2: 0, cards3: 0, again: 0 };
+  const seen = { trips: 0, big: 0, friends: 0, onlyTaken: 0, first: 0, more: 0, declined: 0, poor: 0, free: 0, failed: 0, corrected: 0, onCard: 0, owes: 0, short: 0, lost: 0, gone: 0, late: 0, frozen: 0, cards2: 0, cards3: 0, again: 0, refused: 0 };
   const rnd = (n: number) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
   for (let t = 0; t < 900; t++) {
     const friends = !rnd(3), big = !rnd(6), l = trip(Array.from({ length: big ? 20 + rnd(17) : 1 + rnd(6) }, () => (rnd(4) ? rnd(30000) : rnd(1500))).map((x) => (x < 100 ? 0 : x)), 1 + rnd(3), friends);
@@ -417,6 +458,14 @@ test('random trips always balance, nobody goes below zero, and the pot pays out 
       const usable = l.cards.filter((c) => !c.closed), c = usable[rnd(usable.length || 1)];
       if (!c) continue;
       if (rounds === 1) break;
+      if (!rnd(6)) { // onto a card that cannot take it: refused, and nothing changes
+        const shut = l.cards.find((x) => x.closed), ice = !rnd(2);
+        if (ice) L.observe(l, c.id, { balance: c.balance, frozen: true });
+        const same = structuredClone(l);
+        for (const x of [ice ? c : undefined, shut]) if (x) { assert.throws(() => L.load(l, x.id, 5000 + rnd(5000)), (e) => e instanceof L.RuleError && ['FROZEN', 'CLOSED'].includes(e.code)); seen.refused++; }
+        assert.deepEqual(l, same);
+        if (ice) L.observe(l, c.id, { balance: c.balance, frozen: false });
+      }
       const cents = 50 + rnd(9000), before = structuredClone(l), others = L.holdings(l);
       try {
         const loaded = L.load(l, c.id, cents);

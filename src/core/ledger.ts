@@ -102,10 +102,11 @@ export const cardOf = (l: Ledger, id: unknown): Card => {
   return c;
 };
 
-/** May this person pay bills, freeze cards and settle? The others pay in and see everything. */
-export const mayAct = (l: Pick<Ledger, 'everyonePays'>, m: Pick<Member, 'goes'>) => m.goes || l.everyonePays;
+/** May this person pay bills, freeze cards and settle? The others see everything. Among friends whoever has paid in may, so a stranger with the link may not. */
+export const mayAct = (l: Pick<Ledger, 'everyonePays'>, m: Pick<Member, 'goes' | 'paid'>) => m.goes || (l.everyonePays && m.paid > 0);
 export function mustAct(l: Ledger, id: string): void {
-  if (!mayAct(l, memberOf(l, id))) throw new RuleError('NOT_COMPANION', 'Only the people who go along can do that.');
+  if (mayAct(l, memberOf(l, id))) return;
+  throw l.everyonePays ? new RuleError('NOT_PAID', 'Pay in first, then you can do that.') : new RuleError('NOT_COMPANION', 'Only the people who go along can do that.');
 }
 
 // ---- paying in ---------------------------------------------------------------------
@@ -148,8 +149,6 @@ export const noTake = (l: { pot: number; cards: unknown[] }): RuleError | null =
 export function take(l: Ledger, id: string, card: string): void {
   open(l);
   mustAct(l, id);
-  const m = memberOf(l, id);
-  if (!m.goes && !m.paid) throw new RuleError('NOT_PAID', 'Pay in first, then you can take a card.');
   if (ownCard(l, id)) throw new RuleError('HAS_CARD', 'You already have a card.');
   const no = noTake(l);
   if (no) throw no;
@@ -176,11 +175,14 @@ export function mostToLoad(pot: number): number {
   return cents;
 }
 
-/** Fetches the money for a bill onto a card. Returns what goes there: 0 when there is enough on it. */
+/** Fetches the money for a bill onto a card. Returns what goes there: 0 when there is enough on it. One load at a time, and none onto a card that cannot pay. */
 export function load(l: Ledger, card: string, bill: number): number {
   open(l);
   const c = cardOf(l, card);
   checkBill(bill);
+  if (c.closed) throw new RuleError('CLOSED', 'This card is closed for good.');
+  if (c.frozen) throw new RuleError('FROZEN', 'The card is frozen. Unfreeze it first.');
+  if (c.loading) throw new RuleError('LOADING', 'Money is still on its way to a card. Try again in a moment.');
   const cents = toLoad(c, bill);
   if (!cents) return 0;
   if (loadCost(cents) > l.pot) throw new RuleError('POOR', 'There is not enough in the pot for that.');
@@ -192,16 +194,19 @@ export function load(l: Ledger, card: string, bill: number): number {
   return cents;
 }
 
-/** The issuer has put the money on the card. The new balance comes with the next `observe`. */
+/** The issuer has put the money on the card. The new balance comes with the next `observe`. Once the trip is over its outcome stands, and nothing changes it. */
 export function landLoad(l: Ledger, card: string): void {
   const c = cardOf(l, card);
+  if (l.end || !c.loading) return;
   c.loading = 0;
   c.status = 'active';
 }
 
 /** The load on its way failed, or never went out: everything goes back into the pot. The card stays theirs. */
 export function failLoad(l: Ledger, card: string): void {
-  const c = cardOf(l, card), i = l.loads.findLastIndex((x) => x.card === card), [x] = l.loads.splice(i, 1);
+  const c = cardOf(l, card);
+  if (l.end || !c.loading) return;
+  const [x] = l.loads.splice(l.loads.findLastIndex((y) => y.card === card), 1);
   c.loading = 0;
   l.fees -= x.fee;
   l.pot += x.cents + x.fee;

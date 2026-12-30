@@ -225,6 +225,10 @@ test('where everyone pays, all may do it, also without the key; and nobody else 
   await e.act(who[0], { do: 'take' });
   await e.act(who[0], { do: 'load', cents: 2000 });
   await idle();
+  await assert.rejects(e.act(who[1], freeze(e, true)), /Pay in first/);
+  await assert.rejects(e.act(who[1], { do: 'settle' }), /Pay in first/);
+  await e.act(who[1], { do: 'pay', cents: 1000 });
+  await idle();
   await e.act(who[1], freeze(e, true));
   assert.equal(card(e).frozenBy, who[1]);
 });
