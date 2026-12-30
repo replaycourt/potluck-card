@@ -344,6 +344,30 @@ test('an amount raised above what was on the card: what is in the pot still goes
   assert.equal(l.pot, 0);
 });
 
+test('an amount raised above what was on the card, with others on the trip: the surplus is theirs, not the buyer\'s', () => {
+  const l = trip(1000, [5000, 5000, 5000]);
+  start(l);
+  buy(l, { id: 'p', merchant: 'Shop', cents: 900, approved: true });
+  L.claim(l, 'p', 'm0', 'self');
+  L.observe(l, { balance: 0, frozen: false }, [{ id: 'p', merchant: 'Shop', cents: 9000, approved: true }]);
+  const pot = l.pot, back = L.settle(l);
+  assert.deepEqual(back, [0, Math.floor(pot / 2), Math.ceil(pot / 2)]);
+  assert.ok(back[1] > 5000, 'a surplus indeed');
+});
+
+test('who pays in first to take a purchase alone hears nothing about a part they do not have', () => {
+  const l = trip(6000, [10000, 10000, 10000, 3000]);
+  start(l);
+  dinner(l, 'a', 4820);
+  const surf = { merchant: 'Surf lesson', cents: 8500 };
+  buy(l, { id: 'no', ...surf, approved: false, reason: 'limit' }); land(l, L.takeMissing(l, 'no'));
+  buy(l, { id: 's', ...surf, approved: true });
+  assert.equal(L.holdings(l)[3], 0, 'as long as the open purchase counts as shared');
+  const first = L.payFirst(l, 'm3', surf.cents, 1000), money = L.holdings(l).reduce((a, b) => a + b, 0);
+  assert.ok(first > 0);
+  assert.equal(L.partSoFar(l, money + surf.cents, 'm3', first), 0);
+});
+
 test('who has nothing left and pays in more is told how much of it goes to what was shared', () => {
   const l = trip(6000, [10000, 10000, 10000, 1000]);
   start(l);

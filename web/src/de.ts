@@ -71,7 +71,7 @@ export const de: Record<string, string> = {
   'Ten dollars more': 'Zehn Dollar mehr',
   'The card costs {card} once and {percent}% on what is loaded. You share that. What is left at the end comes back to you.': 'Die Karte kostet einmal {card} und {percent}\u00a0% beim Aufladen. Das teilt ihr euch. Was am Ende übrig ist, bekommst du zurück.',
   'Pay in {amount}': '{amount} einzahlen',
-  'Shared so far: {amount} of this is your part.': 'Bisher Gemeinsames: {amount} davon sind dein Anteil.',
+  '{amount} of this goes to what you have shared so far.': 'Davon gehen {amount} an das, was ihr bisher geteilt habt.',
   'Pay in {amount} of test money': '{amount} Spielgeld einzahlen',
   'Back': 'Zurück',
   'Not now': 'Jetzt nicht',

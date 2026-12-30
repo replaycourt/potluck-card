@@ -187,9 +187,9 @@ export function payFirst(l: Shares & Pick<Ledger, 'pot'>, id: string, cents: num
   return more;
 }
 
-/** What someone who has not paid in yet would bear of all that was shared so far. `money`: what the group still has. */
+/** How much of a payment of `cents` goes to what was shared so far, for someone who has nothing left or never paid in. `money`: what the group still has. */
 export const partSoFar = (l: Shares, money: number, id: string, cents: number): number =>
-  cents - shares(paidIn(l, id, cents), money + cents)[l.members.findIndex((m) => m.id === id)];
+  Math.max(0, cents - shares(paidIn(l, id, cents), money + cents)[l.members.findIndex((m) => m.id === id)]);
 
 export const personalOf = (l: Pick<Ledger, 'purchases'>, id: string) =>
   l.purchases.reduce((s, p) => s + (p.approved && p.claimedBy === id && p.scope === 'self' ? p.cents : 0), 0);
@@ -244,8 +244,9 @@ function shares(l: Shares, money: number): number[] {
   // Below zero only when the card service raises an amount afterwards. Then the others bear that too.
   const left = l.members.map((m) => Math.max(0, m.paid - personalOf(l, m.id)));
   let gone = left.reduce((a, b) => a + b, 0) - money;
-  // Less gone than nothing: an amount was raised above what was on the card. The pot is still theirs.
-  let bear = left.map((_, i) => i).filter((i) => left[i] > 0 || (gone < 0 && l.members[i].paid > 0));
+  let bear = left.map((_, i) => i).filter((i) => left[i] > 0);
+  // Nobody has anything left, but the pot has: an amount was raised above what was on the card.
+  if (!bear.length) bear = left.map((_, i) => i).filter((i) => l.members[i].paid > 0);
   while (bear.length) {
     const parts = evenly(gone, bear.length), short = bear.filter((i, k) => left[i] < parts[k]);
     if (!short.length) { bear.forEach((i, k) => { left[i] -= parts[k]; }); break; }
