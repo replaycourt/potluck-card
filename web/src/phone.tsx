@@ -98,7 +98,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
       </div>
     </>;
   } else if (canAdd && (sheet === 'pay' || first || (!me.paid && !paying && !open && !later))) {
-    body = <PaySheet view={view} me={me} start={first ? lacks : start} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
+    body = <PaySheet view={view} me={me} start={first ? lacks : start} own={first ? open : undefined} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
   } else if (sheet === 'shop') {
     body = <>
       <h2>{t('What are you paying for?')}</h2>
@@ -189,11 +189,11 @@ function LastLine({ view, me, say, story, button }: { view: TripView; me: Public
   return <p class="line" aria-live="polite"><b>{t(last.merchant)} −{say(last.cents)}</b><br />{who.id === me.id ? (last.scope === 'self' ? t('Paid by you, just for you') : t('Paid by you, for everyone')) : last.scope === 'self' ? t('Paid by {name}, just for {name}', { name: who.name }) : t('Paid by {name}, for everyone', { name: who.name })}{!story && !view.lastDay && !view.cardGone && !view.card.frozen && view.pot >= loadCost(view.limit) && view.card.balance <= view.limit && <><br />{t('The card fills up to {amount} again by itself. Loading costs {percent}%.', { amount: short(view.limit), percent: LOAD_FEE_PERCENT })}</>}</p>;
 }
 
-function PaySheet({ view, me, start = view.suggested, compact, story, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; compact?: boolean; story?: boolean; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {
+function PaySheet({ view, me, start = view.suggested, own, compact, story, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; /** The open purchase they are about to take for themselves. */ own?: Purchase; compact?: boolean; story?: boolean; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {
   const room = MAX_PAY - me.paid;
   const picks = [...new Set([5000, start, 15000])].filter((c) => c <= room).sort((a, b) => a - b);
   const [cents, setCents] = useState(start <= room ? start : picks[0] ?? STEP);
-  const late = !me.paid && view.purchases.some((p) => p.approved && p.scope !== 'self'); // whoever pays in now shares what was bought before
+  const late = !me.paid && view.purchases.some((p) => p.approved && p.scope !== 'self' && p.id !== own?.id); // whoever pays in now shares what was bought before
   return <>
     <h2>{me.paid ? t('Pay in more') : t('How much do you pay in?')}</h2>
     {story ? <div class="big">{short(cents)}</div> : <div class="big stepper">
@@ -203,7 +203,7 @@ function PaySheet({ view, me, start = view.suggested, compact, story, busy, hint
     </div>}
     {!compact && <div class="picks">{picks.map((c) => <button type="button" key={c} aria-pressed={c === cents} onClick={() => setCents(c)}>{short(c)}</button>)}</div>}
     <Pot view={view} me={me} draft={cents} />
-    {late && <p class="note">{t('Shared so far: your part would be {amount}.', { amount: money(partSoFar(view, leftOf(view), me.id, cents)) })}</p>}
+    {late && <p class="note">{t('Shared so far: your part would be {amount}.', { amount: money(partSoFar(view, leftOf(view) + (own?.cents ?? 0), me.id, cents)) })}</p>}
     {!compact && <p class="note">{t('The card costs {card} once and {percent}% on what is loaded. You share that. What is left at the end comes back to you.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>}
     <div class="end">
       <button type="button" class={`btn ${hint === 'pay' ? 'hint' : ''}`} disabled={busy !== null} onClick={() => onPay(cents)}>{busy === 'pay' ? t('One moment') : t(compact ? 'Pay in {amount}' : 'Pay in {amount} of test money', { amount: short(cents) })}</button>

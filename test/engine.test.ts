@@ -194,6 +194,26 @@ test('what is missing cannot be loaded: the money is back in the pot', async () 
   agree(e, vibed, chain);
 });
 
+test('the card service raises an amount afterwards: the pot pays out exactly what it has', async () => {
+  const { e, who, vibed, chain, idle } = await setup({ pays: [10000, 10000, 5000] });
+  await e.act(who[2], { do: 'shop', merchant: 'Shop', cents: 1500 });
+  await e.act(who[2], { do: 'claim', purchase: e.view().purchases[0].id, scope: 'self' });
+  await idle();
+  const card = cards(vibed)[0], tx = vibed.state.txs[card.id].find((t) => t.type === 'purchase')!;
+  tx.amount_usd = -55; card.balance_usd! -= 40;
+  await e.sync();
+  const pot = e.view().pot;
+  assert.equal(e.view().purchases[0].cents, 5500, 'more than they ever paid in');
+  assert.ok(e.view().members.every((m) => m.back >= 0 && m.left >= 0));
+  await idle();
+  const before = e.view().pot; assert.ok(before <= pot);
+  await e.act(who[0], { do: 'settle' });
+  await idle();
+  assert.equal(e.view().members.reduce((s, m) => s + (chain!.balance[`member:${m.id}`] ?? 0), 0), before);
+  assert.equal(chain!.balance.pot, 0);
+  agree(e, vibed, chain);
+});
+
 // ---- the card service does not answer
 
 test('the answer to a purchase is lost: it is found, not bought again', async () => {

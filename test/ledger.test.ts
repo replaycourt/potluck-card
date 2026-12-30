@@ -309,6 +309,29 @@ test('who put in only a little gives that, the others bear the rest, and paying 
   L.holdings(l).forEach((x) => assert.ok(Math.abs(10000 - x - gone / 4) < 1, 'even again'));
 });
 
+/** What really leaves the pot: every amount above zero. */
+const paidOut = (parts: number[]) => parts.reduce((s, x) => s + Math.max(0, x), 0);
+
+test('a purchase just for one grows afterwards, or comes back: nobody goes below zero, and the pot pays out what it has', () => {
+  const l = trip(1000, [10000, 10000, 10000, 10000, 10000, 3400]);
+  start(l);
+  const own = { id: 'o', merchant: 'Shop', cents: 3000, approved: false, reason: 'limit' as const };
+  buy(l, own); land(l, L.takeMissing(l, 'o'));
+  const bought = { id: 'p', merchant: 'Shop', cents: 3000, approved: true };
+  buy(l, bought);
+  L.claim(l, 'p', 'm5', 'self'); land(l, L.takeRefill(l));
+  const report = (cents: number | null) => { const now = l.purchases.find((x) => x.id === 'p')?.cents ?? 0; L.observe(l, { balance: l.card.balance + now - (cents ?? 0), frozen: false }, cents === null ? [own] : [own, { ...bought, cents }]); };
+  for (const cents of [3000, 3600, null, 3700]) {
+    report(cents);
+    const back = L.refunds(l);
+    assert.ok(back.every((x) => x >= 0), `${cents}: ${back}`);
+    assert.equal(paidOut(back), l.pot, String(cents));
+  }
+  const pot = l.pot, back = L.settle(l), all = ended(l, back);
+  assert.equal(paidOut(back), pot);
+  assert.ok(all[5].carried < 0 && all.slice(0, 5).every((w) => w.carried > 0), JSON.stringify(all));
+});
+
 test('what is missing is not loaded when it must not or cannot be', () => {
   const l = trip();
   start(l);
@@ -336,7 +359,7 @@ test('a failed load puts every cent back', () => {
 });
 
 test('random trips always balance and never pay out more than the pot', () => {
-  let seed = 7, selfs = 0;
+  let seed = 7, selfs = 0, over = 0;
   const rnd = (n: number) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
   for (let t = 0; t < 400; t++) {
     const l = trip(1000 + rnd(9000), Array.from({ length: 1 + rnd(6) }, () => rnd(30000)).map((x) => (x < 100 ? 0 : x)));
@@ -363,6 +386,12 @@ test('random trips always balance and never pay out more than the pot', () => {
           before.forEach((x, j) => { if (j !== k) assert.ok(nobodyShort && !first ? after[j] === x : after[j] >= x, 'never less for the others'); });
         }
       }
+      const old = l.purchases.filter((p) => p.approved);
+      if (old.length && !rnd(3)) { // the card service corrects an amount afterwards
+        const p = old[rnd(old.length)], more = Math.max(1 - p.cents, rnd(l.card.balance + 1) - rnd(3000));
+        L.observe(l, { balance: l.card.balance - more, frozen: false }, l.purchases.map((x) => (x.id === p.id ? { ...x, cents: x.cents + more } : x)));
+        if (p.scope === 'self' && L.personalOf(l, p.claimedBy!) > L.memberOf(l, p.claimedBy!).paid) over++;
+      }
       const r = (rnd(2) && L.takeMissing(l, `p${i}`)) || L.takeRefill(l);
       if (r) { if (rnd(5)) land(l, r); else L.failLoad(l, r); }
       assert.ok(l.pot >= 0 && l.card.balance >= 0);
@@ -372,7 +401,11 @@ test('random trips always balance and never pay out more than the pot', () => {
     const parts = L.refunds(l);
     assert.ok(parts.every((x) => x >= 0));
     assert.equal(parts.reduce((a, b) => a + b, 0), pot);
+    const end = structuredClone(l);
+    assert.equal(paidOut(L.settle(end)), pot, 'what is paid out is what was in the pot');
+    assert.equal(end.pot, 0);
     ended(l, parts);
   }
+  assert.ok(over > 5, `${over} times someone's own purchases outgrew what they paid in`);
   assert.ok(selfs > 100, `${selfs} purchases just for one`);
 });

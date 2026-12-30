@@ -241,7 +241,8 @@ const paidIn = <S extends Shares>(l: S, id: string, more: number): S => ({ ...l,
  * others bear the rest: nobody ever owes anything.
  */
 function shares(l: Shares, money: number): number[] {
-  const left = l.members.map((m) => m.paid - personalOf(l, m.id));
+  // Below zero only when the card service raises an amount afterwards. Then the others bear that too.
+  const left = l.members.map((m) => Math.max(0, m.paid - personalOf(l, m.id)));
   let gone = left.reduce((a, b) => a + b, 0) - money;
   let bear = left.map((_, i) => i).filter((i) => left[i] > 0);
   while (bear.length) {
