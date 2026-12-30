@@ -23,7 +23,6 @@ const brokenCard = (p) => p.evaluate(() => [...document.querySelectorAll('.card'
 const shot = async (name, p = page, full = false) => {
   if (await brokenCard(p)) errors.push(`${name}: the card is broken`);
   const out_ = await sticksOut(p); if (out_.length) errors.push(`${name} sticks out: ${out_.join(' | ')}`); await p.screenshot({ path: `${out}/${mode}-${name}.png`, fullPage: full }); console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), name); };
-const caption = (text) => page.waitForFunction((t) => document.querySelector('.caption')?.textContent.includes(t), text, { timeout: 60_000 });
 try {
   if (phone) {
     await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('home', page, true);
@@ -32,34 +31,36 @@ try {
     await page.waitForURL('**/t/*');
     await page.getByRole('textbox').fill('Mia'); await shot('join');
     await page.getByRole('button', { name: 'Join the trip' }).click();
-    await page.getByRole('button', { name: /Pay \$100/ }).waitFor(); await shot('chip-in');
+    await page.getByRole('button', { name: /Pay in \$100/ }).waitFor(); await shot('chip-in');
     await page.getByRole('button', { name: '$150', exact: true }).click();
-    await page.getByRole('button', { name: /Pay \$150/ }).click();
+    await page.getByRole('button', { name: /Pay in \$150/ }).click();
     await page.getByRole('button', { name: 'Pay', exact: true }).waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); await shot('active');
     await page.getByRole('button', { name: 'Invite' }).click(); await page.getByText(/\/t\/[A-Z0-9]{8}$/).waitFor(); await shot('invite');
     await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Last day' }).click(); await page.getByText('Last day: the card is not refilled').waitFor();
+    await page.getByRole('button', { name: 'Last day' }).click(); await page.getByText('Last day: the card is not topped up').waitFor();
     await page.getByRole('button', { name: 'Last day' }).click(); // and at once on, faster than the answer
     await page.getByRole('button', { name: 'Pay', exact: true }).click(); await shot('shop');
-    await page.getByRole('button', { name: /Tasca Azul/ }).click();
-    await page.getByRole('heading', { name: 'Who was it?' }).waitFor(); await shot('who');
-    await page.getByRole('button', { name: 'Me, for everyone' }).click();
-    await page.getByRole('button', { name: 'Freeze', exact: true }).click();
+    await page.getByRole('button', { name: /Dinner/ }).click();
+    await page.getByRole('heading', { name: 'Who paid?' }).waitFor(); await shot('who');
+    await page.getByRole('button', { name: 'I did, for all of us' }).click();
+    await page.getByRole('button', { name: 'Freeze the card' }).click();
     await page.getByRole('button', { name: 'Unfreeze' }).waitFor(); await shot('frozen');
     await page.reload(); await page.getByRole('button', { name: 'Unfreeze' }).waitFor();
-    await page.getByRole('button', { name: 'Settle' }).click(); await shot('settle');
+    await page.getByRole('button', { name: 'Finish' }).click(); await shot('settle');
     await page.getByRole('button', { name: /^Send/ }).click();
     await page.getByText('back to you', { exact: true }).waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); await shot('settled');
   } else {
     await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('start');
     // a tap on an example phone starts a real trip
     await page.locator('.example').nth(1).click(); await page.locator('.example').first().waitFor({ state: 'detached' });
-    await page.locator('.hero').getByRole('button', { name: 'Start over' }).click();
-    await page.getByRole('button', { name: /Watch a trip/ }).click();
-    await caption('The pot becomes'); await page.waitForTimeout(1500); await shot('card');
-    await caption('Ravi pays'); await page.getByRole('heading', { name: 'Who was it?' }).first().waitFor(); await page.waitForTimeout(400); await shot('purchase');
-    await caption('Anyone can freeze'); await page.waitForTimeout(1900); await shot('frozen');
-    await caption('That was the whole trip'); await page.waitForTimeout(900); await shot('settled'); await shot('full', page, true);
+    await page.getByRole('button', { name: 'Show me how it works' }).click();
+    for (let n = 1; n <= 6; n++) {
+      await page.getByText(`Step ${n} of 6`).waitFor();
+      const next = page.getByRole('button', { name: 'Next' });
+      await next.waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); await shot(`step${n}`);
+      await next.click();
+    }
+    await page.getByText('That is all').waitFor(); await shot('full', page, true);
   }
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const small = await page.evaluate(() => [...document.querySelectorAll('button,a.btn')].filter((b) => b.offsetHeight && b.offsetHeight < 44).map((b) => `${b.textContent} ${b.offsetHeight}`));

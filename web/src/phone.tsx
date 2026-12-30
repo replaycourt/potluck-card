@@ -2,19 +2,20 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { MAX_PAY, type Purchase } from '../../src/core/ledger.ts';
 import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
-import { ApiFailure, money, short } from './api.ts';
+import { ApiFailure } from './api.ts';
+import { money, short, t, whole } from './i18n.ts';
 import { Amount, CardLine, leftOf, OwnPot, Pot, seatStyle } from './parts.tsx';
 
-export const SHOPS = [{ merchant: 'Tasca Azul', cents: 4820 }, { merchant: 'Tram tickets', cents: 1240 }, { merchant: 'Surf lesson', cents: 8500 }];
+export const SHOPS = [{ merchant: 'Dinner', cents: 4820 }, { merchant: 'Tram tickets', cents: 1240 }, { merchant: 'Surf lesson', cents: 8500 }];
 const STEP = 1000; // ten dollars
 const link = (r?: Receipt) => r?.signature ? `https://explorer.solana.com/tx/${r.signature}?cluster=devnet` : null;
 
 function ReceiptLine({ receipt }: { receipt?: Receipt }) {
-  if (!receipt) return <span class="receipt">The pot was empty at the end</span>;
-  if (receipt.signature === 'preview') return <span class="receipt">With a receipt for everyone</span>;
+  if (!receipt) return <span class="receipt">{t('The pot was empty at the end')}</span>;
+  if (receipt.signature === 'preview') return <span class="receipt">{t('With a receipt for everyone')}</span>;
   const url = link(receipt);
-  if (url) return <a class="receipt" href={url} target="_blank" rel="noreferrer">Receipt on Solana devnet</a>;
-  return <span class="receipt">{receipt.state === 'sending' ? 'Sending on Solana devnet' : 'Not on chain: test network unavailable'}</span>;
+  if (url) return <a class="receipt" href={url} target="_blank" rel="noreferrer">{t('Receipt on Solana devnet')}</a>;
+  return <span class="receipt">{receipt.state === 'sending' ? t('Sending on Solana devnet') : t('Not on Solana: test network unavailable')}</span>;
 }
 
 export interface PhoneProps {
@@ -28,10 +29,12 @@ export interface PhoneProps {
   compact?: boolean;
   /** This phone paid last, so it gets the question in full. */
   asked?: boolean;
+  /** Part of the story: shows only what the current step is about, and only the button it uses. */
+  story?: boolean;
 }
 
 /** One person's screen. The same component runs on a real phone and four times on the stage. */
-export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProps) {
+export function Phone({ view, me, send, hint, start, compact, asked, story }: PhoneProps) {
   const [sheet, setSheet] = useState<'pay' | 'shop' | 'settle' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,87 +61,92 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
     const from = sheet;
     if (action.do === 'shop') { setMine(true); setNotMe(null); }
     try { await send(action); setSheet((now) => (now === from ? null : now)); } // not one that was opened meanwhile
-    catch (e) { setError(e instanceof ApiFailure ? e.message : 'Something went wrong. Try again.'); if (action.do === 'shop') setMine(false); } finally { setBusy(null); }
+    catch (e) { setError(e instanceof ApiFailure ? e.message : t('Something went wrong. Try again.')); if (action.do === 'shop') setMine(false); } finally { setBusy(null); }
   };
   const button = (key: string, label: string, action: Action, look = '', off = false) =>
-    <button type="button" class={`btn ${look} ${hint === key ? 'hint' : ''}`} disabled={busy !== null || off} onClick={() => run(key, action)}>{busy === key ? 'One moment' : label}</button>;
-  const back = <button type="button" class="btn line" onClick={() => setSheet(null)}>Back</button>;
+    <button type="button" class={`btn ${look} ${hint === key ? 'hint' : ''}`} disabled={busy !== null || off} onClick={() => run(key, action)}>{busy === key ? t('One moment') : t(label)}</button>;
+  const back = <button type="button" class="btn line" onClick={() => setSheet(null)}>{t('Back')}</button>;
+
+  const say = story ? whole : money; // in the story the cents only get in the way
 
   let body: ComponentChildren;
   if (view.settled) {
     body = <>
-      <div class="big"><Amount cents={me.back} /></div>
-      <p class="cap">{view.settling ? 'on its way back to you' : 'back to you'}</p>
-      {me.paid > 0 ? <OwnPot me={me} /> : <p class="note">You did not pay in, so nothing comes back.</p>}
-      {view.onCardAtEnd > 0 && <p class="note">{money(view.onCardAtEnd)} is still on the card. It is not refilled any more.</p>}
-      <div class="end"><ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} /></div>
+      <div class="big"><Amount cents={me.back} round={story} /></div>
+      <p class="cap">{view.settling ? t('on its way back to you') : t('back to you')}</p>
+      {me.paid > 0 ? <OwnPot me={me} round={story} /> : <p class="note">{t('You did not pay in, so nothing comes back.')}</p>}
+      {view.onCardAtEnd > 0 && <p class="note">{t('{amount} is still on the card.', { amount: say(view.onCardAtEnd) })}</p>}
+      <div class="end">{!(story && view.chain === 'off') && <ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} />}</div>
     </>;
   } else if (open && can.claim && (asked || mine) && notMe !== open.id) {
     body = <>
-      <div class="big">{money(open.cents)}</div>
-      <p class="cap">{open.merchant}, just now</p>
-      <h2>Who was it?</h2>
+      <div class="big">{say(open.cents)}</div>
+      <p class="cap">{t('{what}, just now', { what: t(open.merchant) })}</p>
+      <h2>{t('Who paid?')}</h2>
       <Pot view={view} me={me} />
       <div class="end">
-        {button('claim', 'Me, for everyone', { do: 'claim', purchase: open.id, scope: 'everyone' })}
-        {button('self', 'Me, just for me', { do: 'claim', purchase: open.id, scope: 'self' }, 'soft')}
-        <button type="button" class="btn soft" onClick={() => setNotMe(open.id)}>Not me</button>
+        {button('claim', 'I did, for all of us', { do: 'claim', purchase: open.id, scope: 'everyone' })}
+        {!story && button('self', 'I did, just for me', { do: 'claim', purchase: open.id, scope: 'self' }, 'soft')}
+        {!story && <button type="button" class="btn soft" onClick={() => setNotMe(open.id)}>{t('It was not me')}</button>}
       </div>
     </>;
   } else if (canAdd && (sheet === 'pay' || (!me.paid && !paying && !open && !later))) {
-    body = <PaySheet view={view} me={me} start={start} compact={compact} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={me.paid || !compact || ready ? () => { setSheet(null); setLater(true); } : undefined} />;
+    body = <PaySheet view={view} me={me} start={start} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
   } else if (sheet === 'shop') {
     body = <>
-      <h2>Pay at a shop</h2>
-      <p class="cap">{compact ? 'Test purchases' : 'Test purchases. In real life you would hold your phone to the till.'}</p>
+      <h2>{t('What are you paying for?')}</h2>
+      <p class="cap">{compact ? t('Just pretend') : t('Just pretend. In real life you would hold your phone to the till.')}</p>
       <CardLine view={view} />
       <div class="end">
-        {SHOPS.map((s) => <button type="button" key={s.merchant} class="btn soft wide" disabled={busy !== null || !can.shop} onClick={() => run(s.merchant, { do: 'shop', ...s })}><span>{s.merchant}</span><span>{money(s.cents)}</span></button>)}
+        {SHOPS.map((s) => <button type="button" key={s.merchant} class="btn soft wide" disabled={busy !== null || !can.shop} onClick={() => run(s.merchant, { do: 'shop', ...s })}><span>{t(s.merchant)}</span><span>{money(s.cents)}</span></button>)}
         {back}
       </div>
     </>;
   } else if (sheet === 'settle') {
     body = <>
-      <h2>{ready ? 'Settle the trip' : 'Get the money back'}</h2>
-      <ul class="people">{view.members.map((m) => <li key={m.id}><i style={seatStyle(m.seat)} /><span>{m.id === me.id ? 'You' : m.name}</span><b>{money(m.back)}</b></li>)}</ul>
-      <p class="note">{view.back ? 'Everyone gets back what they paid in, minus their share.' : 'The pot is empty, so nothing goes back.'}{view.onCardAtEnd > 0 && ` The ${money(view.onCardAtEnd)} on the card cannot be paid back.${ready && !view.lastDay ? ' To use it up first, go back and tap “Last day”: then the card is not refilled any more.' : ''}`}</p>
+      <h2>{ready ? t('Finish the trip') : t('Get the money back')}</h2>
+      <ul class="people">{view.members.map((m) => <li key={m.id}><i style={seatStyle(m.seat)} /><span>{m.id === me.id ? t('You') : m.name}</span><b>{money(m.back)}</b></li>)}</ul>
+      <p class="note">{view.back ? t('Everyone gets back what is left of their money.') : t('The pot is empty, so nothing goes back.')}{view.onCardAtEnd > 0 && ` ${t('The {amount} on the card cannot be paid back.', { amount: money(view.onCardAtEnd) })}${ready && !view.lastDay ? ` ${t('To use it up first, go back and tap “Last day”. Then the card is not topped up any more.')}` : ''}`}</p>
       <div class="end">
-        {button('settle', view.back ? `Send ${money(view.back)} back` : 'Close the trip', { do: 'settle' }, '', !can.settle)}
+        {button('settle', view.back ? t('Send {amount} back', { amount: money(view.back) }) : 'Close the trip', { do: 'settle' }, '', !can.settle)}
         {back}
       </div>
     </>;
   } else {
     body = <>
-      <div class="big"><Amount cents={leftOf(view)} /></div>
-      <p class="cap">{ready ? 'left for the group' : card.status === 'issuing' ? 'in the pot. The card is being made.' : paying ? 'in the pot. Your part is on its way.' : view.needed > 0 ? `in the pot, ${money(view.needed)} to go` : 'in the pot'}</p>
-      {ready && <CardLine view={view} />}
-      {ready && view.lastDay && !open && <p class="cap">Last day: the card is not refilled any more.</p>}
-      {checking ? <p class="line dark" role="status">Checking the last purchase</p>
-        : open ? <AskLine open={open} onMe={() => { setMine(true); setNotMe(null); }} />
-        : <LastLine view={view} me={me} />}
+      <div class="big"><Amount cents={leftOf(view)} round={story} /></div>
+      <p class="cap">{ready ? t('left for all of you') : card.status === 'issuing' ? t('in the pot. The card is being made.') : paying ? t('in the pot. Your money is on its way.') : view.needed > 0 && !story ? t('in the pot. {amount} more and you get the card.', { amount: money(view.needed) }) : t('in the pot')}</p>
+      {ready && <CardLine view={view} round={story} />}
+      {ready && view.lastDay && !open && !story && <p class="cap">{t('Last day: the card is not topped up any more.')}</p>}
+      {checking ? <p class="line dark" role="status">{t('Checking the last payment')}</p>
+        : open ? <AskLine open={open} quiet={story} onMe={() => { setMine(true); setNotMe(null); }} />
+        : <LastLine view={view} me={me} say={say} />}
       <Pot view={view} me={me} />
       <div class="end">
-        {ready && <>
+        {story && hint === 'shop' && button('shop', 'Pay', { do: 'shop', ...SHOPS[0] })}
+        {story && hint === 'freeze' && button('freeze', 'Freeze the card', { do: 'freeze', on: true })}
+        {story && hint === 'settle' && button('settle', 'Finish', { do: 'settle' })}
+        {!story && ready && <>
           {can.freeze && <div class="two">
-            {button('freeze', card.frozen ? 'Unfreeze' : 'Freeze', { do: 'freeze', on: !card.frozen }, card.frozen ? '' : 'soft')}
-            {!card.frozen && !open && <button type="button" class={`btn ${hint === 'shop' ? 'hint' : ''}`} disabled={!can.shop} onClick={() => setSheet('shop')}>Pay</button>}
+            {button('freeze', card.frozen ? 'Unfreeze' : 'Freeze the card', { do: 'freeze', on: !card.frozen }, card.frozen ? '' : 'soft')}
+            {!card.frozen && !open && <button type="button" class={`btn ${hint === 'shop' ? 'hint' : ''}`} disabled={!can.shop} onClick={() => setSheet('shop')}>{t('Pay')}</button>}
           </div>}
           {!(compact && open) && <div class="mini">
-            {canAdd && <button type="button" onClick={() => setSheet('pay')}>Add</button>}
-            <button type="button" aria-pressed={view.lastDay} disabled={busy !== null || !can.lastday} onClick={() => run('lastday', { do: 'lastday', on: !view.lastDay })}>Last day</button>
-            <button type="button" class={hint === 'settle' ? 'hint' : ''} onClick={() => setSheet('settle')}>Settle</button>
+            {canAdd && <button type="button" onClick={() => setSheet('pay')}>{t('Pay in')}</button>}
+            <button type="button" aria-pressed={view.lastDay} disabled={busy !== null || !can.lastday} onClick={() => run('lastday', { do: 'lastday', on: !view.lastDay })}>{t('Last day')}</button>
+            <button type="button" class={hint === 'settle' ? 'hint' : ''} onClick={() => setSheet('settle')}>{t('Finish')}</button>
           </div>}
         </>}
-        {card.status === 'none' && !paying && canAdd && <button type="button" class="btn soft" onClick={() => setSheet('pay')}>{me.paid ? 'Add more' : 'Chip in'}</button>}
-        {!ready && can.settle && <button type="button" class="btn line" onClick={() => setSheet('settle')}>Get the money back</button>}
+        {!story && card.status === 'none' && !paying && canAdd && <button type="button" class="btn soft" onClick={() => setSheet('pay')}>{me.paid ? t('Pay in more') : t('Pay in')}</button>}
+        {!story && !ready && can.settle && <button type="button" class="btn line" onClick={() => setSheet('settle')}>{t('Get the money back')}</button>}
       </div>
     </>;
   }
   return (
-    <section class={`phone ${compact ? 'compact' : 'full'} ${card.frozen && !view.settled ? 'is-frozen' : ''}`} style={seatStyle(me.seat)} aria-label={`${me.name}’s phone`}>
+    <section class={`phone ${compact ? 'compact' : 'full'} ${card.frozen && !view.settled ? 'is-frozen' : ''}`} style={seatStyle(me.seat)} aria-label={t('{name}’s phone', { name: me.name })}>
       <div class="screen">
         <header><i /><strong>{me.name}</strong></header>
-        {notice && <p class="line dark" role="status">{notice}</p>}
+        {notice && <p class="line dark" role="status">{t(notice)}</p>}
         {body}
         {error && <p class="line error" role="alert">{error}</p>}
       </div>
@@ -147,35 +155,35 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
 }
 
 /** Short form on the phones that did not pay. "Not me" leads back here, so it can be changed. */
-const AskLine = ({ open, onMe }: { open: Purchase; onMe(): void }) =>
-  <div class="line ask" aria-live="polite"><p><b>{open.merchant}</b><b>−{money(open.cents)}</b></p><span>Was it you?</span><button type="button" onClick={onMe}>It was me</button></div>;
+const AskLine = ({ open, onMe, quiet }: { open: Purchase; onMe(): void; quiet?: boolean }) =>
+  <div class="line ask" aria-live="polite"><p><b>{t(open.merchant)}</b><b>−{(quiet ? whole : money)(open.cents)}</b></p>{!quiet && <><span>{t('Was it you?')}</span><button type="button" onClick={onMe}>{t('It was me')}</button></>}</div>;
 
-function LastLine({ view, me }: { view: TripView; me: PublicMember }) {
+function LastLine({ view, me, say }: { view: TripView; me: PublicMember; say(cents: number): string }) {
   const last = view.purchases.at(-1);
   if (!last) return null;
-  if (!last.approved) return <p class="line dark" aria-live="polite"><b>{last.merchant} {money(last.cents)}</b><br />{last.reason === 'frozen' ? 'Declined, the card is frozen' : last.reason === 'limit' ? 'Declined, more than the card carries' : 'Declined'}</p>;
+  if (!last.approved) return <p class="line dark" aria-live="polite"><b>{t(last.merchant)} {say(last.cents)}</b><br />{last.reason === 'frozen' ? t('Not paid: the card is frozen') : last.reason === 'limit' ? t('Not paid: that is more than is on the card') : t('Not paid')}</p>;
   const who = view.members.find((m) => m.id === last.claimedBy);
   if (!who) return null;
-  return <p class="line" aria-live="polite"><b>{last.merchant} −{money(last.cents)}</b><br />{who.id === me.id ? 'You' : who.name}, {last.scope === 'self' ? 'own purchase' : 'for everyone'}</p>;
+  return <p class="line" aria-live="polite"><b>{t(last.merchant)} −{say(last.cents)}</b><br />{who.id === me.id ? (last.scope === 'self' ? t('Paid by you, just for you') : t('Paid by you, for everyone')) : last.scope === 'self' ? t('Paid by {name}, just for {name}', { name: who.name }) : t('Paid by {name}, for everyone', { name: who.name })}</p>;
 }
 
-function PaySheet({ view, me, start = view.suggested, compact, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; compact?: boolean; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {
+function PaySheet({ view, me, start = view.suggested, compact, story, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; compact?: boolean; story?: boolean; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {
   const room = MAX_PAY - me.paid;
   const picks = [...new Set([5000, start, 15000])].filter((c) => c <= room).sort((a, b) => a - b);
   const [cents, setCents] = useState(start <= room ? start : picks[0] ?? STEP);
   return <>
-    <h2>{me.paid ? 'Add money' : 'Chip in'}</h2>
-    <div class="big stepper">
-      <button type="button" aria-label="Ten dollars less" disabled={cents <= STEP} onClick={() => setCents((c) => Math.max(STEP, c - STEP))}>−</button>
+    <h2>{me.paid ? t('Pay in more') : t('How much do you pay in?')}</h2>
+    {story ? <div class="big">{short(cents)}</div> : <div class="big stepper">
+      <button type="button" aria-label={t('Ten dollars less')} disabled={cents <= STEP} onClick={() => setCents((c) => Math.max(STEP, c - STEP))}>−</button>
       <output>{short(cents)}</output>
-      <button type="button" aria-label="Ten dollars more" disabled={cents + STEP > room} onClick={() => setCents((c) => Math.min(room, c + STEP))}>+</button>
-    </div>
+      <button type="button" aria-label={t('Ten dollars more')} disabled={cents + STEP > room} onClick={() => setCents((c) => Math.min(room, c + STEP))}>+</button>
+    </div>}
     {!compact && <div class="picks">{picks.map((c) => <button type="button" key={c} aria-pressed={c === cents} onClick={() => setCents(c)}>{short(c)}</button>)}</div>}
     <Pot view={view} me={me} draft={cents} />
-    {!compact && <p class="note">The card costs $20.10 once and 3% on what is loaded, shared by what each of you pays in. The rest comes back.</p>}
+    {!compact && <p class="note">{t('The card costs $20.10 once and 3% on what is loaded. You share that. What is left at the end comes back to you.')}</p>}
     <div class="end">
-      <button type="button" class={`btn ${hint === 'pay' ? 'hint' : ''}`} disabled={busy !== null} onClick={() => onPay(cents)}>{busy === 'pay' ? 'One moment' : compact ? `Pay ${short(cents)}` : `Pay ${short(cents)} in test money`}</button>
-      {onBack && <button type="button" class="btn line" onClick={onBack}>{me.paid ? 'Back' : 'Not now'}</button>}
+      <button type="button" class={`btn ${hint === 'pay' ? 'hint' : ''}`} disabled={busy !== null} onClick={() => onPay(cents)}>{busy === 'pay' ? t('One moment') : t(compact ? 'Pay in {amount}' : 'Pay in {amount} of test money', { amount: short(cents) })}</button>
+      {onBack && <button type="button" class="btn line" onClick={onBack}>{me.paid ? t('Back') : t('Not now')}</button>}
     </div>
   </>;
 }

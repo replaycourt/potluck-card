@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { t } from './i18n.ts';
 import type { Action, ApiError, Joined, Status, TripView } from '../../src/core/protocol.ts';
 
 export class ApiFailure extends Error { code: string; constructor(code: string, message: string) { super(message); this.code = code; } }
@@ -7,9 +8,9 @@ async function call<T>(path: string, body?: unknown, token?: string): Promise<T>
   let res: Response;
   try {
     res = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch { throw new ApiFailure('OFFLINE', 'No connection. Check your internet and try again.'); }
+  } catch { throw new ApiFailure('OFFLINE', t('No connection. Check your internet and try again.')); }
   const data = await res.json().catch(() => null) as T | ApiError | null;
-  if (!res.ok || !data) { const e = (data as ApiError | null)?.error; throw new ApiFailure(e?.code ?? 'HTTP', e?.message ?? 'Something went wrong. Try again.'); }
+  if (!res.ok || !data) { const e = (data as ApiError | null)?.error; throw new ApiFailure(e?.code ?? 'HTTP', t(e?.message ?? 'Something went wrong. Try again.')); }
   return data as T;
 }
 
@@ -54,5 +55,3 @@ export function useTrip(code: string | null): { view: TripView | null; online: b
 const KEY = (code: string) => `potluck:${code}`;
 export const remember = (j: Joined) => { try { localStorage.setItem(KEY(j.code), JSON.stringify(j)); } catch { /* private mode */ } };
 export const recall = (code: string): Joined | null => { try { return JSON.parse(localStorage.getItem(KEY(code)) ?? 'null'); } catch { return null; } };
-export const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export const short = (cents: number) => (cents % 100 ? money(cents) : `$${(cents / 100).toLocaleString('en-US')}`);
