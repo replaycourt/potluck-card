@@ -186,7 +186,12 @@ export class Engine {
       case 'shop': await this.serial(() => this.shop(a.merchant, a.cents)); break;
       case 'freeze': await this.serial(() => this.freeze(member, a.on === true)); break;
       case 'claim': L.claim(l, String(a.purchase), member, a.scope === 'self' ? 'self' : 'everyone'); break;
-      case 'load': this.load('load', L.takeMissing(l, String(a.purchase))); break;
+      case 'load': {
+        const cents = L.takeMissing(l, String(a.purchase));
+        if (!cents) throw new L.RuleError('NO_LOAD', 'Nothing can be loaded right now.'); // another purchase came in between
+        this.load('load', cents);
+        break;
+      }
       case 'lastday': l.lastDay = a.on === true; break;
       case 'settle': this.settle(); break;
     }

@@ -120,7 +120,7 @@ export function CardLine({ view, part }: { view: TripView; /** Below an amount t
   return (
     <div class={`card-line ${card.frozen ? 'frozen' : ''}`}>
       <span class="tiny-card" aria-hidden="true"><MiniLayers view={view} /></span>
-      <span>{card.frozen ? (by ? t('Frozen by {name}', { name: by.name }) : t('Frozen')) : t(card.loading > 0 ? '{amount} on it, topping up' : part ? '{amount} of it on the card' : '{amount} on the card', { amount: money(card.balance) })}</span>
+      <span>{card.frozen ? (by ? t('Frozen by {name}', { name: by.name }) : t('Frozen')) : t(card.loading > 0 ? '{amount} on it, topping up' : part ? '{amount} of it on the card' : '{amount} on the card', { amount: short(card.balance) })}</span>
     </div>
   );
 }

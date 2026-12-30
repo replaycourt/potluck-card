@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, MAX_PAY, type Purchase } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, MAX_PAY, MIN_LOAD, type Purchase } from '../../src/core/ledger.ts';
 import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
 import { ApiFailure } from './api.ts';
 import { money, short, t, whole } from './i18n.ts';
@@ -66,7 +66,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
     <button type="button" class={`btn ${look} ${hint === key ? 'hint' : ''}`} disabled={busy !== null || off} onClick={() => run(key, action)}>{busy === key ? t('One moment') : t(label)}</button>;
   const back = <button type="button" class="btn line" onClick={() => setSheet(null)}>{t('Back')}</button>;
 
-  const say = story ? whole : money; // in the story the cents only get in the way
+  const say = story ? whole : short; // in the story the cents only get in the way
   /** What becomes of the money the pot does not have any more. `onCard` is the text for a card that works. */
   const stays = (onCard: string) => t(!ready ? '{amount} is on its way to a card that may never come. It cannot be paid back.' : view.cardGone ? '{amount} was on the card and is gone with it.' : onCard, { amount: say(view.onCardAtEnd) });
 
@@ -76,7 +76,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
       <div class="big"><Amount cents={me.back} /></div>
       <p class="cap">{view.settling ? t('on its way back to you') : t('back to you')}</p>
       {me.paid > 0 ? <OwnPot me={me} stays={ready && !view.cardGone ? t('Still on the card') : t('Not paid back')} /> : <p class="note">{t('You did not pay in, so nothing comes back.')}</p>}
-      {view.onCardAtEnd > 0 && <p class="note">{stays('{amount} is still on the card. You can still pay with it.')}</p>}
+      {view.onCardAtEnd > 0 && <p class="note">{stays('{amount} is still on the card and cannot be paid out. With a real card you could go on paying with it.')}</p>}
       <div class="end">{!(story && view.chain === 'off') && <ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} />}</div>
     </>;
   } else if (open && can.claim && (asked || mine) && notMe !== open.id) {
@@ -169,8 +169,9 @@ function TooMuch({ view, last, button }: { view: TripView; last: Purchase; butto
   if (view.cardGone) return <>{t('Not paid')}</>;
   if (card.balance >= last.cents) return <>{t('Now there is enough on the card.')}{button('again', 'Pay now', { do: 'shop', merchant: last.merchant, cents: last.cents }, '', !can.shop || card.frozen)}</>;
   if (card.loading) return <>{t('The card is being topped up.')}</>;
-  if (!view.missing) return <>{t('Not paid: what you have left is not enough for that.')}</>;
-  return <>{t('Not paid: only {amount} is on the card. The rest is safe in the pot. Loading more costs {fee}.', { amount: money(card.balance), fee: money(loadFee(view.missing)) })}{button('load', t('Load {amount} more', { amount: money(view.missing) }), { do: 'load', purchase: last.id }, '', !can.load)}</>;
+  if (leftOf(view) < last.cents) return <>{t('Not paid: what you have left is not enough for that.')}</>;
+  if (!view.missing) return <>{t('Not paid: only {amount} is on the card. Loading more starts at {least} and costs {percent}%. The pot is too small for that.', { amount: short(card.balance), least: short(MIN_LOAD), percent: LOAD_FEE_PERCENT })}</>;
+  return <>{t('Not paid: only {amount} is on the card. The rest is safe in the pot. Loading more costs {fee}.', { amount: short(card.balance), fee: short(loadFee(view.missing)) })}{button('load', t('Load {amount} more', { amount: short(view.missing) }), { do: 'load', purchase: last.id }, '', !can.load)}</>;
 }
 
 function LastLine({ view, me, say, story, button }: { view: TripView; me: PublicMember; story?: boolean; say(cents: number): string; button: MakeButton }) {
@@ -179,7 +180,7 @@ function LastLine({ view, me, say, story, button }: { view: TripView; me: Public
   if (!last.approved) return <div class="line dark" aria-live="polite"><b>{t(last.merchant)} {say(last.cents)}</b><br />{last.reason === 'limit' ? <TooMuch view={view} last={last} button={button} /> : last.reason === 'frozen' ? t('Not paid: the card is frozen') : t('Not paid')}</div>;
   const who = view.members.find((m) => m.id === last.claimedBy);
   if (!who) return null;
-  return <p class="line" aria-live="polite"><b>{t(last.merchant)} −{say(last.cents)}</b><br />{who.id === me.id ? (last.scope === 'self' ? t('Paid by you, just for you') : t('Paid by you, for everyone')) : last.scope === 'self' ? t('Paid by {name}, just for {name}', { name: who.name }) : t('Paid by {name}, for everyone', { name: who.name })}{!story && !view.lastDay && view.card.balance === view.limit && <><br />{t('The card was filled up to {amount} again. Loading costs {percent}%.', { amount: money(view.limit), percent: LOAD_FEE_PERCENT })}</>}</p>;
+  return <p class="line" aria-live="polite"><b>{t(last.merchant)} −{say(last.cents)}</b><br />{who.id === me.id ? (last.scope === 'self' ? t('Paid by you, just for you') : t('Paid by you, for everyone')) : last.scope === 'self' ? t('Paid by {name}, just for {name}', { name: who.name }) : t('Paid by {name}, for everyone', { name: who.name })}{!story && !view.lastDay && view.pot > 0 && view.card.balance <= view.limit && <><br />{t('The card fills up to {amount} again by itself. Loading costs {percent}%.', { amount: short(view.limit), percent: LOAD_FEE_PERCENT })}</>}</p>;
 }
 
 function PaySheet({ view, me, start = view.suggested, compact, story, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; compact?: boolean; story?: boolean; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {

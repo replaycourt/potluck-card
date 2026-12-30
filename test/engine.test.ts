@@ -163,6 +163,8 @@ test('too little on the card: one tap loads what is missing, then it can be paid
   await idle();
   assert.deepEqual([e.view().purchases[0].reason, e.view().missing, e.view().can.load, e.view().card.balance], ['limit', 2500, true, 6000]);
   const pot = e.view().pot, purchase = e.view().purchases[0].id;
+  await assert.rejects(e.act(who[1], { do: 'load', purchase: 'an older one' }), /Nothing can be loaded/);
+  assert.equal(e.view().pot, pot);
   // Two phones tap at the same moment: it is loaded once.
   const taps = await Promise.allSettled([e.act(who[1], { do: 'load', purchase }), e.act(who[2], { do: 'load', purchase })]);
   assert.deepEqual(taps.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
@@ -509,6 +511,7 @@ test('what the page is told matches what the server accepts, in every state and 
   const silent = async () => { let down = false; const s = await setup({ vibed: broken({ simulatePurchase: () => (down = true, 'after'), card: () => (down ? 'before' : undefined) }) }); await s.e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 900 }); return s; };
   /** Paid enough, but the background has not worked yet. */
   const early = async (steps: number, vibed?: FakeVibed) => { const s = await setup({ pays: [0], vibed }); await s.e.act(s.who[0], { do: 'pay', cents: 20000 }); for (let i = 0; i < steps; i++) { await s.e.step(); s.clock.t += 500; } return s; };
+  const tooMuch = async () => { const s = await setup(); await s.e.act(s.who[0], { do: 'shop', merchant: 'Surf lesson', cents: 8500 }); return s; };
   const states: Record<string, [make: () => Promise<Trip>, settle: boolean]> = {
     'nobody paid': [() => setup({ pays: [0, 0] }), false],
     'payment on its way': [() => early(1), false],
@@ -517,6 +520,9 @@ test('what the page is told matches what the server accepts, in every state and 
     'card running': [() => setup(), true],
     'frozen': [async () => { const s = await setup(); await s.e.act(s.who[0], { do: 'freeze', on: true }); return s; }, true],
     'purchase not claimed': [async () => { const s = await setup(); await s.e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 900 }); return s; }, true],
+    'too little on the card': [tooMuch, true],
+    'what was missing is on its way': [async () => { const s = await tooMuch(); await s.e.act(s.who[1], { do: 'load', purchase: s.e.view().purchases[0].id }); return s; }, false],
+    'too little on a frozen card': [async () => { const s = await tooMuch(); await s.e.act(s.who[1], { do: 'freeze', on: true }); return s; }, true],
     'card refused': [() => setup({ vibed: broken({ payForCard: () => new VibedError(400, 'NO', 'no') }) }), true],
     'card never comes': [() => setup({ vibed: forever() }), true],
     'live answer after paying': [() => setup({ vibed: broken({ card: () => new LiveModeError('x') }) }), true],
@@ -526,13 +532,13 @@ test('what the page is told matches what the server accepts, in every state and 
   };
   for (const [name, [make, settle]] of Object.entries(states)) {
     for (const restarted of [false, true]) {
-      for (const what of ['pay', 'shop', 'claim', 'freeze', 'lastday', 'settle'] as const) {
+      for (const what of ['pay', 'shop', 'claim', 'load', 'freeze', 'lastday', 'settle'] as const) {
         const s = await make();
         const e = restarted ? s.restart() : s.e;
         const { can, purchases } = e.view();
         assert.equal(can.settle, settle, `${name}: settle`);
         const open = purchases.find((p) => p.approved && !p.claimedBy);
-        const action = { pay: { do: 'pay', cents: 1000 }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, claim: { do: 'claim', purchase: open?.id ?? 'none', scope: 'everyone' }, freeze: { do: 'freeze', on: true }, lastday: { do: 'lastday', on: true }, settle: { do: 'settle' } }[what] as Action;
+        const action = { pay: { do: 'pay', cents: 1000 }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, claim: { do: 'claim', purchase: open?.id ?? 'none', scope: 'everyone' }, load: { do: 'load', purchase: purchases.at(-1)?.id ?? 'none' }, freeze: { do: 'freeze', on: true }, lastday: { do: 'lastday', on: true }, settle: { do: 'settle' } }[what] as Action;
         const refused = await e.act(s.who[0], action).then(() => null, (x) => x as Error & { code?: string });
         if (what === 'claim' && !open && can.claim) { assert.equal(refused?.code, 'NO_PURCHASE'); continue; }
         assert.equal(refused === null, can[what], `${name}${restarted ? ', restarted' : ''}: ${what} ${refused?.message ?? 'worked'}`);
