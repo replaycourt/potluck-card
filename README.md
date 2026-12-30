@@ -4,6 +4,8 @@ One virtual card for the whole trip. Everyone chips in from their own phone, eve
 
 **This is a demo with test money.** Cards come from the [Vibed Cards API](https://vibed.cards/developers) sandbox, payments are test USDC on Solana devnet. There is no real card and no real money, and nobody is asked for a real name, phone number or email.
 
+> **Being reworked (December 30, 2026).** People who tried it found the shared card with automatic refills too complicated. In the next version whoever has to pay takes a card of their own, fetches the money for each bill from the pot, and everyone who paid in sees it. What follows describes the version in this repository.
+
 ## How a trip works
 
 1. Someone starts a trip and shares a link. The others open it, pick a nickname and chip in. No app, no sign-up.
