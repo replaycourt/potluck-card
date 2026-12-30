@@ -1,10 +1,9 @@
 // What phones and server say to each other.
 import type { Card, Purchase, Scope } from './ledger.ts';
 
-export interface PublicMember { id: string; name: string; seat: number; paid: number; back: number }
+export interface PublicMember { id: string; name: string; seat: number; paid: number; /** From the pot, if the trip ended now. */ back: number; /** Their part of everything the group still has, pot and card. Adds up to pot + card. */ left: number }
 export type ReceiptState = 'sending' | 'confirmed' | 'offline';
 export interface Receipt { id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; member?: string; signature?: string }
-export interface FeedEntry { id: string; at: number; kind: 'joined' | 'paid' | 'card' | 'purchase' | 'claimed' | 'refill' | 'frozen' | 'unfrozen' | 'lastday' | 'settled' | 'trouble'; member?: string; cents?: number; purchase?: string; text?: string }
 
 export interface TripView {
   code: string;
@@ -16,11 +15,14 @@ export interface TripView {
   fees: number;
   card: Card;
   purchases: Purchase[];
-  feed: FeedEntry[];
   receipts: Receipt[];
   lastDay: boolean;
   settled: boolean;
   settling: boolean;
+  /** Something everyone should know, such as a card that could not be made. */
+  notice: string | null;
+  /** An answer of the card service is missing. Until it is there, nobody can pay. */
+  checking: boolean;
   needed: number; // still missing before the card can be made
   onCardAtEnd: number;
   back: number;

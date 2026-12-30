@@ -14,6 +14,7 @@ test('only a test key is accepted', () => {
 test('an answer from the live system is refused, also when it is an error', async () => {
   await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ id: 'pp_1', livemode: true })).card('pp_1'), LiveModeError);
   await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ livemode: true, error: { code: 'NO' } }, 503)).card('pp_1'), LiveModeError);
+  await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ livemode: false, data: [{ id: 't', livemode: true }] })).transactions('pp_1'), LiveModeError);
   assert.equal((await new Vibed('vbd_test_x', undefined, answer({ id: 'pp_test_1', livemode: false })).card('pp_test_1')).id, 'pp_test_1');
 });
 
@@ -22,6 +23,9 @@ test('errors say whether another try makes sense', async () => {
   assert.equal(await code(503, 'PROVIDER_BUSY'), true);
   assert.equal(await code(409, 'CARD_NOT_ACTIVE'), true);
   assert.equal(await code(400, 'BAD_AMOUNT'), false);
+  // An old copy of the card is no answer.
+  await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ data: [], stale: true })).transactions('x'), (e) => e instanceof VibedError && e.temporary);
+  await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ id: 'x', balance_as_of: '2026-01-01' })).card('x'), (e) => e instanceof VibedError && e.temporary);
 });
 
 test('the chain client only talks to devnet', () => {

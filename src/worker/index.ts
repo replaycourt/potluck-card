@@ -16,8 +16,6 @@ export interface Env {
 }
 
 const HOUR = 3_600_000;
-const KEEP_OPEN = 48 * HOUR; // an unsettled trip
-const KEEP_SETTLED = 6 * HOUR;
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -25,7 +23,7 @@ const fail = (status: number, code: string, message: string) => json({ error: { 
 const answer = async (work: () => Promise<unknown>): Promise<Response> => {
   try { return json(await work()); } catch (e) {
     if (e instanceof RuleError) return fail(e.code === 'NO_MEMBER' ? 403 : e.code === 'NO_TRIP' ? 404 : 409, e.code, e.message);
-    if (e instanceof VibedError) { console.error('vibed', e.status, e.code); return fail(502, 'CARD_SERVICE', 'The card service did not answer. Nothing happened, try again.'); }
+    if (e instanceof VibedError) { console.error('vibed', e.status, e.code); return fail(502, 'CARD_SERVICE', 'The card service refused that. Nothing was paid.'); }
     console.error(e);
     return fail(500, 'INTERNAL', 'Something went wrong. Try again.');
   }
@@ -68,17 +66,17 @@ export class Trip extends DurableObject<Env> {
     const e = this.engine;
     if (!e) return;
     this.ctx.waitUntil((async () => {
-      await this.ctx.storage.setAlarm(e.busy ? Date.now() + 30_000 : this.endsAt(e));
+      const later = (ms: number) => this.ctx.storage.setAlarm(e.busy ? Math.min(Date.now() + ms, e.endsAt) : e.endsAt);
+      await later(30_000);
       do await e.run(); while (e.busy && !e.stalled);
-      await this.ctx.storage.setAlarm(e.busy ? Date.now() + 15_000 : this.endsAt(e));
+      await later(20_000);
     })());
   }
-  private endsAt(e: Engine) { return e.s.settledAt ? e.s.settledAt + KEEP_SETTLED : e.s.createdAt + KEEP_OPEN; }
 
   override async alarm() {
     const e = this.engine;
     if (!e) return;
-    if (e.busy || Date.now() < this.endsAt(e)) return this.work();
+    if (Date.now() < e.endsAt) return this.work();
     await this.sweep(e);
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'This trip has ended.');
     this.engine = null;

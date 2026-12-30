@@ -34,9 +34,12 @@ export class Vibed {
         signal: AbortSignal.timeout(12_000),
       });
     } catch (e) { throw new VibedError(0, 'NETWORK', String(e)); }
-    const json = await res.json().catch(() => null) as any;
-    if (json?.livemode === true) throw new LiveModeError('Got a live answer. This app is for the sandbox only.');
+    const text = await res.text().catch(() => '');
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* not JSON: handled as an error below */ }
+    if (/"livemode"\s*:\s*true/.test(text)) throw new LiveModeError('Got a live answer. This app is for the sandbox only.');
     if (!res.ok) throw new VibedError(res.status, json?.error?.code ?? 'HTTP_' + res.status, json?.error?.message ?? 'Request failed', Number(res.headers.get('Retry-After')) || 0);
+    if (json === null) throw new VibedError(502, 'BAD_ANSWER', 'The answer could not be read');
     return json as T;
   }
 
@@ -48,8 +51,17 @@ export class Vibed {
     return this.call<VibedPayment>('POST', '/payments', { type: 'topup', card_id: cardId, amount_usd: usd(amount), client_ref: ref }, key);
   }
   payment(id: string) { return this.call<VibedPayment>('GET', `/payments/${encodeURIComponent(id)}`); }
-  card(id: string) { return this.call<VibedCard>('GET', `/cards/${encodeURIComponent(id)}`); }
-  async transactions(id: string) { return (await this.call<{ data: VibedTx[] }>('GET', `/cards/${encodeURIComponent(id)}/transactions`)).data; }
+  /** An old copy is no answer: while the card system is busy it may send its last known state. */
+  async card(id: string) {
+    const card = await this.call<VibedCard & { balance_as_of?: string }>('GET', `/cards/${encodeURIComponent(id)}`);
+    if (card.balance_as_of) throw new VibedError(503, 'STALE', 'Only an old balance is available');
+    return card as VibedCard;
+  }
+  async transactions(id: string) {
+    const list = await this.call<{ data: VibedTx[]; stale?: boolean }>('GET', `/cards/${encodeURIComponent(id)}/transactions`);
+    if (list.stale) throw new VibedError(503, 'STALE', 'Only an old list is available');
+    return list.data;
+  }
   freeze(id: string, on: boolean, key: string) { return this.call<{ id: string; status: string }>('POST', `/cards/${encodeURIComponent(id)}/${on ? 'freeze' : 'unfreeze'}`, undefined, key); }
 
   // Sandbox only: what the outside world would do.

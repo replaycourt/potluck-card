@@ -1,4 +1,7 @@
 // The money rules of a trip. Pure functions on whole cents, no clock, no network.
+//
+// The pot is ours and is counted here. The card is the issuer's: its balance, its purchases
+// and whether it is frozen only ever come from what the issuer reports (see `observe`).
 
 export const CARD_PRICE = 2010; // a new virtual card, once
 export const LOAD_FEE_PERCENT = 3; // on top of every load
@@ -24,6 +27,7 @@ export interface Purchase {
 export interface Card {
   status: 'none' | 'issuing' | 'active';
   frozen: boolean;
+  frozenBy?: string;
   balance: number;
   /** Money that left the pot for the card but has not landed yet. */
   loading: number;
@@ -35,7 +39,6 @@ export interface Ledger {
   members: Member[];
   pot: number;
   fees: number;
-  loaded: number;
   card: Card;
   purchases: Purchase[];
   /** Last day: the card is no longer refilled, so little is left on it at the end. */
@@ -50,7 +53,7 @@ export class RuleError extends Error {
 
 export const newLedger = (limit: number): Ledger => {
   if (!Number.isInteger(limit) || limit < MIN_FIRST_LOAD || limit > 50_000) throw new RuleError('BAD_LIMIT', 'The card can carry between $10 and $500.');
-  return { limit, members: [], pot: 0, fees: 0, loaded: 0, card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], lastDay: false, settled: false };
+  return { limit, members: [], pot: 0, fees: 0, card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], lastDay: false, settled: false };
 };
 
 export const loadFee = (cents: number) => Math.round((cents * LOAD_FEE_PERCENT) / 100);
@@ -98,20 +101,16 @@ export function startCard(l: Ledger): number {
 function takeLoad(l: Ledger, cents: number): number {
   l.pot -= loadCost(cents);
   l.fees += loadFee(cents);
-  l.loaded += cents;
   l.card.loading += cents;
   return cents;
 }
 
-export function landLoad(l: Ledger, cents: number): void {
-  l.card.loading -= cents;
-  l.card.balance += cents;
-}
+/** The issuer has put the money on the card. The new balance comes with the next `observe`. */
+export function landLoad(l: Ledger, cents: number): void { l.card.loading -= cents; }
 
-/** A load the issuer refused: everything goes back into the pot. */
+/** A load the issuer reports as failed: everything goes back into the pot. */
 export function failLoad(l: Ledger, cents: number): void {
   l.card.loading -= cents;
-  l.loaded -= cents;
   l.fees -= loadFee(cents);
   l.pot += loadCost(cents);
 }
@@ -134,12 +133,17 @@ export function takeRefill(l: Ledger): number {
   return cents ? takeLoad(l, cents) : 0;
 }
 
-/** Writes down what the card issuer decided. False when this purchase is already known. */
-export function recordPurchase(l: Ledger, p: Pick<Purchase, 'id' | 'merchant' | 'cents' | 'approved' | 'reason'>): boolean {
-  if (l.purchases.some((x) => x.id === p.id)) return false;
-  if (p.approved) l.card.balance -= p.cents;
-  l.purchases.push({ ...p });
-  return true;
+export type Observed = Pick<Purchase, 'id' | 'merchant' | 'cents' | 'approved' | 'reason'>;
+
+/** Takes over what the issuer reports, all of it, every time. Only who claimed a purchase is ours. */
+export function observe(l: Ledger, card: { balance: number; frozen: boolean }, purchases: Observed[]): void {
+  l.card.balance = card.balance;
+  l.card.frozen = card.frozen;
+  if (!card.frozen) delete l.card.frozenBy;
+  l.purchases = purchases.map((p) => {
+    const known = l.purchases.find((x) => x.id === p.id);
+    return known ? { ...p, merchant: known.merchant, ...(known.claimedBy ? { claimedBy: known.claimedBy, scope: known.scope } : {}) } : p;
+  });
 }
 
 export function claim(l: Ledger, purchaseId: string, memberId: string, scope: Scope): void {
@@ -181,13 +185,18 @@ export function split(cents: number, weights: number[]): number[] {
  * What each member gets back from the pot, in member order. Shared costs weigh by what
  * everyone paid in; a purchase "just for me" is taken from that person's part alone.
  */
-export function refunds(l: Ledger): number[] {
+export const refunds = (l: Ledger): number[] => shares(l, l.pot);
+
+/** The same split of everything the group still has: the pot and what is on or on its way to the card. */
+export const holdings = (l: Ledger): number[] => shares(l, l.pot + l.card.balance + l.card.loading);
+
+function shares(l: Ledger, money: number): number[] {
   const n = l.members.length;
   const out = new Array<number>(n).fill(0);
   const own = l.members.map((m) => personalOf(l, m.id));
   let active = l.members.map((_, i) => i).filter((i) => l.members[i].paid > 0);
   while (active.length) {
-    const pool = l.pot + active.reduce((s, i) => s + own[i], 0);
+    const pool = money + active.reduce((s, i) => s + own[i], 0);
     const parts = split(pool, active.map((i) => l.members[i].paid));
     const over = active.filter((i, k) => parts[k] < own[i]);
     if (!over.length) { active.forEach((i, k) => { out[i] = parts[k] - own[i]; }); break; }
@@ -196,25 +205,15 @@ export function refunds(l: Ledger): number[] {
   return out;
 }
 
-export interface Settlement { paidIn: number; spent: number; fees: number; onCard: number; back: number; parts: number[] }
-
-export function settlement(l: Ledger): Settlement {
-  const parts = refunds(l);
-  return {
-    paidIn: totalPaid(l),
-    spent: l.purchases.reduce((s, p) => s + (p.approved ? p.cents : 0), 0),
-    fees: l.fees,
-    onCard: l.card.balance,
-    back: parts.reduce((a, b) => a + b, 0),
-    parts,
-  };
-}
-
-export function settle(l: Ledger): Settlement {
+/**
+ * Ends the trip and empties the pot. Money still on its way to the card is not in the pot and
+ * so not part of it; the caller decides whether to wait for it.
+ */
+export function settle(l: Ledger): number[] {
   open(l);
-  if (l.card.status === 'issuing' || l.card.loading > 0) throw new RuleError('LOADING', 'Money is still on its way to the card. Try again in a moment.');
-  const s = settlement(l);
-  l.pot -= s.back;
+  if (!totalPaid(l)) throw new RuleError('EMPTY', 'Nobody has paid in yet.');
+  const parts = refunds(l);
+  l.pot -= parts.reduce((a, b) => a + b, 0);
   l.settled = true;
-  return s;
+  return parts;
 }

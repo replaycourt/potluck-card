@@ -7,7 +7,10 @@ const trip = (limit = 6000, paid = [12000, 12000, 10000, 6000]) => {
   paid.forEach((p, i) => { L.addMember(l, `m${i}`, `M${i}`); if (p) L.pay(l, `m${i}`, p); });
   return l;
 };
-const start = (l: L.Ledger) => { const c = L.startCard(l); L.landLoad(l, c); l.card.status = 'active'; return c; };
+/** Plays the issuer: what it reports is the only way card state gets into the ledger. */
+const land = (l: L.Ledger, cents: number) => { L.landLoad(l, cents); L.observe(l, { balance: l.card.balance + cents, frozen: l.card.frozen }, l.purchases); };
+const start = (l: L.Ledger) => { const c = L.startCard(l); land(l, c); l.card.status = 'active'; return c; };
+const buy = (l: L.Ledger, p: L.Observed) => L.observe(l, { balance: l.card.balance - (p.approved ? p.cents : 0), frozen: l.card.frozen }, [...l.purchases, p]);
 /** Every cent is in the pot, on or on its way to the card, spent, or a fee. */
 const balanced = (l: L.Ledger, back = 0) => {
   const spent = l.purchases.reduce((s, p) => s + (p.approved ? p.cents : 0), 0);
@@ -33,13 +36,13 @@ test('the card waits until the pot covers price and first load', () => {
 test('no refill before someone claims the purchase', () => {
   const l = trip();
   start(l);
-  L.recordPurchase(l, { id: 'p1', merchant: 'Tasca Azul', cents: 4820, approved: true });
+  buy(l, { id: 'p1', merchant: 'Tasca Azul', cents: 4820, approved: true });
   assert.equal(l.card.balance, 1180);
   assert.equal(L.takeRefill(l), 0);
   L.claim(l, 'p1', 'm2', 'everyone');
   assert.equal(L.takeRefill(l), 4820);
   assert.equal(L.takeRefill(l), 0, 'not twice while loading');
-  L.landLoad(l, 4820);
+  land(l, 4820);
   assert.equal(l.card.balance, 6000);
   balanced(l);
   assert.throws(() => L.claim(l, 'p1', 'm1', 'everyone'), /already/);
@@ -48,10 +51,10 @@ test('no refill before someone claims the purchase', () => {
 test('small gaps wait, a frozen card is not refilled, a poor pot gives what it has', () => {
   const l = trip();
   start(l);
-  L.recordPurchase(l, { id: 'a', merchant: 'Kiosk', cents: 899, approved: true });
+  buy(l, { id: 'a', merchant: 'Kiosk', cents: 899, approved: true });
   L.claim(l, 'a', 'm0', 'everyone');
   assert.equal(L.refillDue(l), 0);
-  L.recordPurchase(l, { id: 'b', merchant: 'Kiosk', cents: 1, approved: true });
+  buy(l, { id: 'b', merchant: 'Kiosk', cents: 1, approved: true });
   L.claim(l, 'b', 'm0', 'everyone');
   l.card.frozen = true;
   assert.equal(L.refillDue(l), 0);
@@ -59,7 +62,7 @@ test('small gaps wait, a frozen card is not refilled, a poor pot gives what it h
   assert.equal(L.refillDue(l), 900);
   const poor = trip(6000, [9500]);
   start(poor);
-  L.recordPurchase(poor, { id: 'c', merchant: 'Hotel', cents: 6000, approved: true });
+  buy(poor, { id: 'c', merchant: 'Hotel', cents: 6000, approved: true });
   L.claim(poor, 'c', 'm0', 'everyone');
   assert.equal(poor.pot, 1310);
   const r = L.takeRefill(poor);
@@ -71,39 +74,69 @@ test('small gaps wait, a frozen card is not refilled, a poor pot gives what it h
 test('a declined purchase costs nothing and cannot be claimed', () => {
   const l = trip();
   start(l);
-  L.recordPurchase(l, { id: 'x', merchant: 'Shop', cents: 100, approved: false, reason: 'frozen' });
+  buy(l, { id: 'x', merchant: 'Shop', cents: 100, approved: false, reason: 'frozen' });
   assert.equal(l.card.balance, 6000);
   assert.throws(() => L.claim(l, 'x', 'm0', 'everyone'));
 });
 
-test('the same purchase never counts twice', () => {
+test('reading the same report again changes nothing, and claims survive it', () => {
   const l = trip();
   start(l);
-  const p = { id: 'p', merchant: 'Bar', cents: 500, approved: true };
-  assert.equal(L.recordPurchase(l, p), true);
-  assert.equal(L.recordPurchase(l, p), false);
-  assert.equal(l.card.balance, 5500);
-  assert.equal(l.purchases.length, 1);
+  buy(l, { id: 'p', merchant: 'Bar', cents: 500, approved: true });
+  L.claim(l, 'p', 'm1', 'self');
+  const before = structuredClone(l);
+  L.observe(l, { balance: l.card.balance, frozen: false }, [{ id: 'p', merchant: 'BAR', cents: 500, approved: true }]);
+  assert.deepEqual(l, before);
+});
+
+test('a purchase that is reversed later costs nobody anything', () => {
+  const l = trip();
+  start(l);
+  buy(l, { id: 'p', merchant: 'Bar', cents: 500, approved: true });
+  L.claim(l, 'p', 'm1', 'self');
+  L.observe(l, { balance: 6000, frozen: false }, [{ id: 'p', merchant: 'Bar', cents: 500, approved: false, reason: 'declined' }]);
+  assert.equal(L.personalOf(l, 'm1'), 0);
+  balanced(l);
+});
+
+test('what each person still has adds up to pot and card, and only the buyer pays for "just for me"', () => {
+  const l = trip();
+  start(l);
+  const has = () => { const h = L.holdings(l); assert.equal(h.reduce((a, b) => a + b, 0), l.pot + l.card.balance + l.card.loading); return h; };
+  const a = has();
+  buy(l, { id: 'p', merchant: 'Dinner', cents: 4000, approved: true });
+  const b = has();
+  a.forEach((x, i) => assert.ok(Math.abs(b[i] / x - b[0] / a[0]) < 0.001, 'everyone thinner by the same share'));
+  L.claim(l, 'p', 'm1', 'self');
+  const c = has();
+  assert.ok(c[1] < b[1]);
+  [0, 2, 3].forEach((i) => assert.ok(Math.abs(c[i] - a[i]) <= 1, 'the others are back where they were'));
 });
 
 test('the rest goes back in proportion and adds up to the cent', () => {
   const l = trip();
   start(l);
-  L.recordPurchase(l, { id: 'p1', merchant: 'Tasca Azul', cents: 4820, approved: true });
+  buy(l, { id: 'p1', merchant: 'Tasca Azul', cents: 4820, approved: true });
   L.claim(l, 'p1', 'm2', 'everyone');
-  L.landLoad(l, L.takeRefill(l));
-  const s = L.settle(l);
-  assert.equal(s.parts.reduce((a, b) => a + b, 0), s.back);
+  land(l, L.takeRefill(l));
+  const pot = l.pot, parts = L.settle(l);
+  assert.equal(parts.reduce((a, b) => a + b, 0), pot);
   assert.equal(l.pot, 0);
-  balanced(l, s.back);
+  balanced(l, pot);
   assert.throws(() => L.pay(l, 'm0', 100), /settled/);
   assert.throws(() => L.settle(l), /settled/);
+});
+
+test('without a card everyone gets back exactly what they paid', () => {
+  const l = trip(6000, [3000, 2000, 1000]);
+  assert.deepEqual(L.settle(l), [3000, 2000, 1000]);
+  assert.throws(() => L.settle(trip(6000, [0])), /Nobody/);
 });
 
 test('"just for me" costs only that person', () => {
   const l = trip(6000, [10000, 10000]);
   start(l);
-  L.recordPurchase(l, { id: 'p', merchant: 'Surf shop', cents: 3000, approved: true });
+  buy(l, { id: 'p', merchant: 'Surf shop', cents: 3000, approved: true });
   L.claim(l, 'p', 'm1', 'self');
   const [a, b] = L.refunds(l);
   assert.equal(a - b, 3000);
@@ -113,7 +146,7 @@ test('"just for me" costs only that person', () => {
 test('"just for me" stops at what your share has left', () => {
   const l = trip(6000, [10000, 1000]);
   start(l);
-  L.recordPurchase(l, { id: 'q', merchant: 'Surf shop', cents: 3000, approved: true });
+  buy(l, { id: 'q', merchant: 'Surf shop', cents: 3000, approved: true });
   assert.throws(() => L.claim(l, 'q', 'm1', 'self'), /more than your share/);
   L.claim(l, 'q', 'm0', 'self');
   assert.ok(L.refunds(l).every((x) => x >= 0));
@@ -122,7 +155,7 @@ test('"just for me" stops at what your share has left', () => {
 test('on the last day the card is not refilled', () => {
   const l = trip();
   start(l);
-  L.recordPurchase(l, { id: 'p', merchant: 'Airport', cents: 5000, approved: true });
+  buy(l, { id: 'p', merchant: 'Airport', cents: 5000, approved: true });
   L.claim(l, 'p', 'm0', 'everyone');
   assert.equal(L.refillDue(l), 5000);
   l.lastDay = true;
@@ -149,10 +182,10 @@ test('random trips always balance and never pay out more than the pot', () => {
     for (let i = 0; i < 12; i++) {
       const cents = 1 + rnd(7000);
       const reason = cents > l.card.balance ? ('limit' as const) : undefined;
-      L.recordPurchase(l, { id: `p${i}`, merchant: 'X', cents, approved: !reason, reason });
+      buy(l, { id: `p${i}`, merchant: 'X', cents, approved: !reason, reason });
       if (!reason) { try { L.claim(l, `p${i}`, `m${rnd(l.members.length)}`, rnd(2) ? 'self' : 'everyone'); } catch (e) { assert.ok(e instanceof L.RuleError); } }
       const r = L.takeRefill(l);
-      if (r) { if (rnd(5)) L.landLoad(l, r); else L.failLoad(l, r); }
+      if (r) { if (rnd(5)) land(l, r); else L.failLoad(l, r); }
       assert.ok(l.pot >= 0 && l.card.balance >= 0);
       balanced(l);
     }

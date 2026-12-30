@@ -32,13 +32,15 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 
 **Vibed calls used:** payments for a new card and for refills, payment status, card, transactions, freeze and unfreeze, signed webhooks, and the sandbox endpoints that stand in for the outside world (customer pays, card switches on, someone buys something). The sandbox decides whether a purchase goes through.
 
+**When an answer gets lost:** balance, purchases and whether the card is frozen are only ever read from the Cards API, never worked out on our side. After every command the server looks what happened, and until it could look, nobody can pay. Money that may have reached the card service comes back into the pot only when the service reports that it failed.
+
 **On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one hundredth of the amount shown ($1 on the page moves 0.01 test USDC). If devnet is down, the trip goes on and the page says that a step is not on chain.
 
 ## Run it
 
 ```sh
 npm install
-npm test            # money rules, engine, guards
+npm test            # money rules, engine, guards, and the real worker locally
 npm run check       # types
 npm run build && npm run local   # http://127.0.0.1:8787
 ```
