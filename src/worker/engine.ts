@@ -50,6 +50,8 @@ interface Work {
   question?: Question;
   /** The stand-in for the card service with all it knows. Once there, for as long as the card is. */
   standIn?: FakeState;
+  /** Lost, but the card service has not confirmed yet that it is frozen. */
+  locking?: Timed;
   notice: string | null;
 }
 
@@ -302,8 +304,8 @@ export class Engine {
   // ---- the cards -------------------------------------------------------------------
 
   /** Every call to the card service goes through here. An answer nobody can trust ends the work with that card, a live one all of it. */
-  private async ask<T>(w: Work, call: (v: CardApi) => Promise<T>): Promise<T> {
-    if (this.cardOf(w).closed) throw new L.RuleError('CLOSED', 'This card is closed for good.');
+  private async ask<T>(w: Work, call: (v: CardApi) => Promise<T>, closed = false): Promise<T> {
+    if (this.cardOf(w).closed && !closed) throw new L.RuleError('CLOSED', 'This card is closed for good.');
     const api = w.standIn ? new FakeVibed(w.standIn) : this.d.vibed;
     if (!api) throw new VibedError(0, 'NO_KEY', 'The key is missing right now');
     try { return await call(api); } catch (e) {
@@ -352,6 +354,7 @@ export class Engine {
     const began = this.d.now(), q = w.question, before = new Set(this.s.ledger.purchases.map((p) => p.id));
     const [card, all] = await this.ask(w, (v) => Promise.all([v.card(id), v.transactions(id)]));
     if (typeof card.balance_usd !== 'number') throw new VibedError(503, 'NO_BALANCE', 'The answer has no balance');
+    if (!Array.isArray(all)) throw new VibedError(503, 'NO_LIST', 'The answer has no list of payments');
     const txs = all.filter((t) => t.type === 'purchase').reverse();
     // Our own purchase among the new ones: it gets the name the phone gave it.
     const want = q?.purchase;
@@ -433,7 +436,8 @@ export class Engine {
 
   /**
    * A companion says that a card is lost. It is frozen and looked at once more, so that everyone
-   * hears the right amount. Does the card service not answer, it is closed here all the same.
+   * hears the right amount. Does the card service not answer, it is closed here all the same, and
+   * freezing it there goes on until it is confirmed.
    */
   private async lose(w: Work, member: string) {
     const no = this.blocked('lose', this.cardOf(w));
@@ -443,6 +447,20 @@ export class Engine {
       await this.look(w);
     } catch (e) { if (!(e instanceof VibedError || e instanceof L.RuleError)) throw e; this.d.log?.(`lose: ${e.code}`); }
     this.shut(w, 'lost', null, member);
+    const c = this.cardOf(w);
+    if (c.closed !== 'lost' || c.frozen || !w.cardId) return;
+    w.locking = { since: this.d.now(), next: this.d.now() + NOW_AND_THEN };
+    w.notice = 'The card service has not confirmed yet that this card is frozen. We keep trying.';
+  }
+
+  private async lock(w: Work, t: Timed) {
+    let done = false;
+    try { done = (await this.ask(w, (v) => v.freeze(w.cardId!, true, `${this.s.code}-${w.id}-lost`), true)).status === 'frozen'; } catch (e) {
+      if (!(e instanceof VibedError)) done = true; // the card is gone, or all card work is over
+      this.d.log?.(`lock: ${e instanceof VibedError ? e.code : e}`);
+    }
+    if (done) { w.locking = undefined; w.notice = null; } else t.next = this.d.now() + NOW_AND_THEN;
+    await this.commit();
   }
 
   /**
@@ -452,10 +470,10 @@ export class Engine {
   async sync(data?: unknown): Promise<void> {
     const d = data as { card_id?: unknown; transaction?: Partial<VibedTx> } & Partial<VibedTx> | undefined, t = d?.transaction ?? d;
     // The card of a stand-in is not theirs.
-    const real = this.s.cards.filter((w) => w.cardId && !w.standIn && !this.over(w)), named = real.filter((w) => w.cardId === d?.card_id);
-    if (!real.length) return;
+    const theirs = this.s.cards.filter((w) => w.cardId && !w.standIn), about = theirs.filter((w) => w.cardId === d?.card_id), named = (about.length ? about : theirs).filter((w) => !this.over(w));
+    if (!named.length) return;
     // After a running command, so its answer is known by then, and cannot close our question.
-    await Promise.all((named.length ? named : real).map((w) => this.serial(w, async () => {
+    await Promise.all(named.map((w) => this.serial(w, async () => {
       if (this.over(w)) return; // while we waited for our turn
       const known = t?.id && this.s.ledger.purchases.find((p) => p.id === t.id);
       if (known && typeof t.status === 'string' && typeof t.amount_usd === 'number') {
@@ -474,7 +492,7 @@ export class Engine {
   async step(): Promise<number> {
     // All of it comes to its end before anything else happens, also when a part of it fails.
     for (const r of await Promise.allSettled([this.chainStep(), ...this.s.cards.map((w) => this.cardStep(w))])) if (r.status === 'rejected') throw r.reason;
-    return Math.min(...this.chainBatch().map((j) => j.next), ...this.s.cards.flatMap((w) => [w.question, w.job]).map((t) => t?.next ?? Infinity), Infinity);
+    return Math.min(...this.chainBatch().map((j) => j.next), ...this.s.cards.flatMap((w) => [w.question, w.job, w.locking]).map((t) => t?.next ?? Infinity), Infinity);
   }
 
   /** When to look again: soon at first, now and then once it takes long. Says so to everyone, once. */
@@ -487,6 +505,7 @@ export class Engine {
   }
 
   private async cardStep(w: Work): Promise<void> {
+    if (w.locking && w.locking.next <= this.d.now()) await this.lock(w, w.locking);
     const q = w.question;
     if (q && q.next <= this.d.now()) {
       // While a command runs its answer is on the way: waiting for it here would hold up everything else.

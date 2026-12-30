@@ -1230,10 +1230,62 @@ test('a card can be declared lost while the card service is silent, and what it 
   await s.e.act(s.who[1], lose(s.e));
   assert.deepEqual([card(s.e).closed, card(s.e).left, card(s.e).checking], ['lost', 6000, false]);
   down = false;
-  const before = JSON.stringify(s.e.s);
-  await s.idle(); await s.e.sync({}); await s.idle();
-  assert.equal(JSON.stringify(s.e.s), before);
+  const before = JSON.stringify(s.e.s.ledger);
+  await s.idle(); await s.e.sync({}); await s.ring(); // by now it is frozen there too
+  assert.deepEqual([JSON.stringify(s.e.s.ledger), cards(s.vibed)[0].frozen, card(s.e).notice], [before, true, null]);
   assert.equal(await s.e.step(), Infinity);
+});
+
+test('a lost card is frozen at the card service too, however long that takes, also after a restart and after settling', async () => {
+  let silent = true;
+  const vibed = broken({ freeze: () => (silent ? 'before' : undefined) });
+  const s = await setup({ vibed }), theirs = () => cards(vibed)[0].frozen;
+  await s.e.act(s.who[1], lose(s.e));
+  assert.deepEqual([card(s.e).closed, theirs()], ['lost', false]);
+  assert.match(card(s.e).notice!, /has not confirmed/, 'and everyone is told so');
+  await s.e.act(s.who[0], { do: 'settle' });
+  await s.idle();
+  for (let i = 0; i < 3; i++) await s.ring();
+  assert.equal(theirs(), false);
+  const calls = vibed.calls.freeze;
+  assert.ok(calls >= 2 && calls < 12, `${calls} tries: again and again, but not in a hurry`);
+  await s.e.step();
+  assert.equal(vibed.calls.freeze, calls, 'only when it is time');
+  silent = false;
+  const again = s.restart(), before = again.view();
+  await s.idle(again); await s.ring(again);
+  assert.equal(theirs(), true);
+  assert.equal(card(again).notice, null);
+  assert.deepEqual([again.view().pot, again.view().members.map((m) => m.back)], [before.pot, before.members.map((m) => m.back)]);
+  const done = vibed.calls.freeze;
+  await s.ring(again);
+  assert.equal(vibed.calls.freeze, done, 'once is enough');
+});
+
+test('news about a lost card leaves the other cards alone', async () => {
+  const s = await setup({ parents: 2 });
+  await s.e.act(s.who[1], { do: 'take' }); await s.e.act(s.who[1], { do: 'load', cents: 3000 }); await s.idle();
+  await s.e.act(s.who[1], lose(s.e));
+  const looks: string[] = [], real = s.vibed.card.bind(s.vibed);
+  s.vibed.card = async (id) => { looks.push(id); return real(id); };
+  const [lostOne] = Object.keys(s.vibed.state.cards);
+  await s.e.sync({ card_id: lostOne, transaction: { id: 'late', status: 'declined', amount_usd: -5 } });
+  assert.deepEqual(looks, []);
+  assert.deepEqual(s.e.view().cards.map((c) => c.checking), [false, false]);
+});
+
+test('an answer without the list of payments counts as no answer', async () => {
+  const s = await setup(); let blank = true;
+  const real = s.vibed.transactions.bind(s.vibed);
+  s.vibed.transactions = async (id) => (blank ? undefined as never : real(id));
+  await s.e.sync({});
+  assert.equal(card(s.e).checking, true);
+  await s.e.act(s.who[0], { do: 'pay', cents: 1000 });
+  await s.idle(); await s.ring();
+  assert.equal(card(s.e).checking, true, 'and it is asked again');
+  blank = false;
+  await s.ring(); await s.ring();
+  assert.equal(card(s.e).checking, false);
 });
 
 test('lost while money for it is still open: it waits a while, and then that is lost too, whether it arrives or not', async () => {
@@ -1447,7 +1499,7 @@ test('random trips with several cards, lost answers and restarts: everything sti
       s.clock.t += rnd(4000);
       const some = () => { const c = e.view().cards; return c.length ? c[rnd(c.length)].id : 'none'; };
       const batch = Array.from({ length: 1 + rnd(3) }, (): [string, Action] => [s.who[rnd(s.who.length)], [
-        { do: 'take' }, { do: 'load', cents: 100 + rnd(9000) }, { do: 'load', cents: 100 + rnd(9000) }, { do: 'shop', merchant: `Shop ${i}`, cents: 50 + rnd(6000) }, { do: 'shop', merchant: `Shop ${i}`, cents: 50 + rnd(6000) },
+        { do: 'take' }, { do: 'load', cents: 100 + rnd(9000) }, { do: 'load', cents: 100 + rnd(30000) }, { do: 'shop', merchant: `Shop ${i}`, cents: 50 + rnd(6000) }, { do: 'shop', merchant: `Shop ${i}`, cents: 50 + rnd(6000) },
         { do: 'freeze', card: some(), on: !rnd(3) }, { do: 'pay', cents: 100 + rnd(4000) }, { do: 'lose', card: some() },
       ][rnd(12) ? rnd(7) : 7] as Action]);
       await Promise.all(batch.map(async ([who, a]) => { try { await Engine.prototype.act.call(e, who, a); saw(a.do); } catch (x: any) { assert.ok(x.code, String(x)); saw(x.code); } }));
