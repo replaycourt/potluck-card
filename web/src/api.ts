@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from './i18n.ts';
-import type { Action, ApiError, Joined, Status, TripView } from '../../src/core/protocol.ts';
+import { FAMILIES, EACH, COMPANIONS, TRIP } from '../../src/core/example.ts';
+import type { Action, ApiError, Created, Joined, TripView } from '../../src/core/protocol.ts';
 
 export class ApiFailure extends Error { code: string; constructor(code: string, message: string) { super(message); this.code = code; } }
 
@@ -14,11 +15,25 @@ async function call<T>(path: string, body?: unknown, token?: string): Promise<T>
   return data as T;
 }
 
-export const createTrip = (input: { name: string; limit: number; suggested: number }) => call<TripView>('/api/trips', input);
-export const readStatus = () => call<Status>('/api/status');
-export const readTrip = (code: string) => call<TripView>(`/api/trips/${code}`);
-export const joinTrip = (code: string, name: string) => call<Joined>(`/api/trips/${code}/join`, { name });
+export const createTrip = (input: { name: string; suggested: number; everyonePays?: boolean; demo?: boolean }) => call<Created>('/api/trips', input);
+const readTrip = (code: string) => call<TripView>(`/api/trips/${code}`);
+/** With the key somebody joins as one of the people who go along. */
+export const joinTrip = (code: string, name: string, key?: string) => call<Joined>(`/api/trips/${code}/join`, { name, ...(key ? { key } : {}) });
 export const act = (who: Joined, action: Action) => call<{ ok: true }>(`/api/trips/${who.code}/act`, action, who.token);
+
+/** The trip of the story: both companions are on this page, and the example families have paid in. */
+export interface Demo { code: string; key: string; who: Joined[] }
+export async function startDemo(): Promise<Demo> {
+  const { code, key } = await createTrip({ name: TRIP, suggested: EACH, demo: true }), who: Joined[] = [];
+  for (const name of COMPANIONS) who.push(await joinTrip(code, name, key));
+  await act(who[0], { do: 'seed', families: FAMILIES, cents: EACH });
+  return { code, key, who };
+}
+
+/** The two links of a trip. The key stands behind the #: browsers never send that part to a server. */
+export const familyLink = (code: string) => `${location.origin}/t/${code}`;
+export const companionLink = (code: string, key: string) => `${familyLink(code)}#k=${key}`;
+export const keyInLink = () => location.hash.match(/^#k=([\w-]+)$/)?.[1];
 
 /** Live view of a trip: one socket, reconnects by itself, also when a phone wakes up. */
 export function useTrip(code: string | null): { view: TripView | null; online: boolean; gone: boolean } {

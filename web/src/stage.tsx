@@ -1,191 +1,216 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { Action, Joined, TripView } from '../../src/core/protocol.ts';
-import { act, ApiFailure, createTrip, joinTrip, useTrip } from './api.ts';
-import { BACK, CAST, COSTS, DINNER, LIMIT, PUT } from '../../src/core/example.ts';
-import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
-import { money, short, t } from './i18n.ts';
-import { CardFace, Pot, Qr, seatStyle } from './parts.tsx';
-import { Phone } from './phone.tsx';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { BACK, BUS, COSTS, EACH, FAMILIES, HOTEL, SPENT, COMPANIONS, TRIP } from '../../src/core/example.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, ownCard } from '../../src/core/ledger.ts';
+import type { Action, Entry, PublicMember, TripView } from '../../src/core/protocol.ts';
+import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo } from './api.ts';
+import { list, of, said, t, usd } from './i18n.ts';
+import { Amount, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
+import { Companion, OtherCard, useSend } from './phone.tsx';
 
-
-/** What the page shows before anybody has pressed anything: everyone has paid in, there is no card yet. */
-const PAID_IN: TripView = {
-  code: '', name: 'Lisbon trip', limit: LIMIT, suggested: PUT, pot: CAST.length * PUT, fees: 0,
-  members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: PUT, left: PUT, back: 0 })),
-  card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], receipts: [],
-  lastDay: false, settled: false, settling: false, notice: null, cardGone: false, checking: false, can: { pay: true, shop: true, claim: true, load: false, freeze: true, lastday: true, settle: true },
-  needed: 0, missing: 0, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
+const nobody = (name: string, seat: number): PublicMember => ({ id: `g${seat}`, name, seat, paid: 0, goes: true, left: 0, back: 0, keeps: 0, lost: 0 });
+/** What the start page shows before anybody has tapped: both companions, nobody has paid in, and nothing was asked of the server. */
+const PICTURE: TripView = {
+  code: '', name: TRIP, suggested: EACH, everyonePays: false, demo: true, members: COMPANIONS.map(nobody), pot: 0, fees: 0, cards: [], purchases: [], entries: [], receipts: [],
+  settled: false, settling: false, notice: null, can: { pay: false, take: false, settle: false, seed: false }, needed: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
 };
 
-class Stopped extends Error {}
+// ---- the story ---------------------------------------------------------------------
 
+interface Step {
+  h: string; p: string; go: string;
+  /** Whose phone has the button; without it the button stands beside the text. */
+  on?: 0 | 1;
+  /** What the tap really does, and how one sees that it is done. */
+  do?: Action; done?(view: TripView): boolean;
+}
+const fee = (bill: { cents: number }) => usd(loadFee(bill.cents));
+const cardOf = (v: TripView, who: 0 | 1) => { const m = v.members.find((x) => x.name === COMPANIONS[who]); return m && ownCard(v, m.id); };
+const hasCard = (who: 0 | 1) => (v: TripView) => !!cardOf(v, who);
+const loaded = (who: 0 | 1, bill: { cents: number }) => (v: TripView) => (cardOf(v, who)?.balance ?? 0) >= bill.cents;
+const paid = (who: 0 | 1) => (v: TripView) => v.purchases.some((p) => p.approved && p.card === cardOf(v, who)?.id);
+
+const TAKE = t('I take a card'), PAY = t('Pay now');
+const STEPS: Step[] = [
+  { h: t('Class 7b is going to the sea.'), p: t('Everything the trip costs is paid from one shared pot: accommodation, bus, food and outings. For that, each of the {n} families pays in {each} on their own phone. So nobody has to lay out money and run after it later.', { n: FAMILIES, each: usd(EACH) }), go: t('All families pay in'), done: (v) => v.pot > 0 },
+  { h: t('{amount} is in the pot now.', { amount: usd(FAMILIES * EACH) }), p: t('Ms Weber and Mr Klein go along. Only they can take a card to pay with. A card costs {card} once, paid from the pot. Ms Weber goes first.', { card: usd(CARD_PRICE) }), go: TAKE, on: 0, do: { do: 'take' }, done: hasCard(0) },
+  { h: t('Ms Weber has a card now.'), p: t('It is digital, on her phone, not made of plastic. It comes from the card service Vibed. There is no money on it yet.'), go: t('Next: the accommodation') },
+  { h: t('The accommodation costs {amount}.', { amount: usd(HOTEL.cents) }), p: t('Meals are included. Ms Weber types in the amount and fetches {amount} from the pot onto her card. The card service takes {percent}% for that, so {fee}, also from the pot.', { amount: usd(HOTEL.cents), percent: LOAD_FEE_PERCENT, fee: fee(HOTEL) }), go: t('Fetch {amount} onto the card', { amount: usd(HOTEL.cents) }), on: 0, do: { do: 'load', cents: HOTEL.cents }, done: loaded(0, HOTEL) },
+  { h: t('There is {amount} on Ms Weber’s card now.', { amount: usd(HOTEL.cents) }), p: t('She holds her phone to the card terminal at the youth hostel.'), go: PAY, on: 0, do: { do: 'shop', ...HOTEL }, done: paid(0) },
+  { h: t('The accommodation is paid.'), p: t('Ms Weber’s card is empty again. All families see the payment on their phones at once.'), go: t('Next: Mr Klein is at the bus') },
+  { h: t('Mr Klein is still outside at the bus.'), p: t('He wants to pay for the bus without waiting for Ms Weber. So he takes a card too, another {card} from the pot.', { card: usd(CARD_PRICE) }), go: TAKE, on: 1, do: { do: 'take' }, done: hasCard(1) },
+  { h: t('The bus costs {amount}.', { amount: usd(BUS.cents) }), p: t('Mr Klein does the same as Ms Weber: he fetches {amount} from the pot onto his card. The fee is {fee} here.', { amount: usd(BUS.cents), fee: fee(BUS) }), go: t('Fetch {amount} onto the card', { amount: usd(BUS.cents) }), on: 1, do: { do: 'load', cents: BUS.cents }, done: loaded(1, BUS) },
+  { h: t('There is {amount} on Mr Klein’s card now.', { amount: usd(BUS.cents) }), p: t('He holds his phone to the card terminal in the bus.'), go: PAY, on: 1, do: { do: 'shop', ...BUS }, done: paid(1) },
+  { h: t('The bus is paid.'), p: t('Both have paid from the same pot. An outing or ice cream for everyone works just the same. The families see every payment.'), go: t('The trip is over: pay back the rest'), do: { do: 'settle' }, done: (v) => v.settled },
+  { h: t('Every family gets {amount} back.', { amount: usd(BACK) }), p: t('Of their {each}, every family has spent {trip} on accommodation and bus, and {costs} on the two cards and on loading them.', { each: usd(EACH), trip: usd(SPENT), costs: usd(COSTS) }), go: '' },
+];
+const LAST = STEPS.length - 1;
+/** Where each of the two is at with their bill: the step before the money is fetched. */
+const BILLS = [{ at: 3, ...HOTEL, where: t('Youth hostel') }, { at: 7, ...BUS, where: t('Bus company') }] as const;
+
+const FLIGHT = 900; // how long money is seen on its way from the pot to a card
+
+/** The scene on the start page: the pot, both companions and the families, with the real server behind it. */
 export function Stage() {
-  const [code, setCode] = useState<string | null>(null);
-  const trip = useTrip(code);
-  const live = trip.view && trip.view.members.length >= 4 ? trip.view : null;
-  const latest = useRef(live); latest.current = live;
-  const cast = useRef<Promise<Joined[]> | null>(null);
-  const round = useRef(0);
-  const row = useRef<HTMLDivElement>(null);
-  const onNext = useRef<(() => void) | null>(null);
-  const [step, setStep] = useState(0); // 0: no story
-  const [canGoOn, setCanGoOn] = useState(false);
-  const [ended, setEnded] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const [shopper, setShopper] = useState<number | null>(null);
-  const [focus, setFocus] = useState<number[] | null>(null); // whose phones the step is about
-  const [hint, setHint] = useState<{ seat: number; key: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const telling = step > 0;
+  const [mode, setMode] = useState<'story' | 'free'>('story');
+  const [demo, setDemo] = useState<Demo | null>(null), [round, setRound] = useState(0);
+  const { view, gone, online } = useTrip(demo?.code ?? null);
+  const now = view ?? PICTURE;
+  const again = (to: 'story' | 'free') => { setDemo(null); setMode(to); setRound(round + 1); };
+  return <section class="stage" aria-label={t('How it works')}>
+    {mode === 'story' ? <Story key={round} demo={demo} setDemo={setDemo} view={now} gone={gone} onFree={() => again('free')} onAgain={() => again('story')} />
+      : <Free key={round} demo={demo} setDemo={setDemo} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}
+    {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
+    {demo && view?.engine === 'local' && <p class="aside">{t('Right now our own copy of the card service plays the cards.')}</p>}
+    {demo && view?.potAddress && view.chain === 'devnet' && <p class="aside"><a href={`https://explorer.solana.com/address/${view.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See this pot on the test network (Solana devnet)')}</a></p>}
+  </section>;
+}
 
-  const ensure = useCallback(() => {
-    const mine = round.current;
-    cast.current ??= (async () => {
-      const made = await createTrip({ name: 'Lisbon trip', limit: LIMIT, suggested: PUT });
-      const joined: Joined[] = [];
-      for (const name of CAST) joined.push(await joinTrip(made.code, name));
-      if (mine === round.current) setCode(made.code); // else somebody has started over meanwhile
-      return joined;
-    })().catch((e) => { cast.current = null; throw e; });
-    return cast.current;
-  }, []);
+interface Part { demo: Demo | null; setDemo(d: Demo | null): void; view: TripView; gone: boolean; onAgain(): void }
+const failure = (e: unknown) => (e instanceof ApiFailure ? e.message : t('Something went wrong. Try again.'));
 
-  const send = useCallback(async (seat: number, action: Action) => {
-    const joined = await ensure();
-    if (action.do === 'shop') setShopper(seat);
-    await act(joined[seat], action);
-  }, [ensure]);
+function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree(): void }) {
+  const [n, setN] = useState(0), [furthest, setFurthest] = useState(0);
+  const [asked, setAsked] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const shots = useRef<TripView[]>([]), pot = useRef<HTMLDivElement>(null), cards = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
+  const [flight, setFlight] = useState<{ text: string; from: DOMRect; to: DOMRect; held: TripView } | null>(null), [landing, setLanding] = useState(false);
+  const live = n === furthest, step = STEPS[n], end = n === LAST;
+  if (live && !flight) shots.current[n] = view;
+  const shown = flight ? flight.held : live ? view : shots.current[n];
+  let k = n - 1;
+  while (k > 0 && JSON.stringify(shots.current[k]?.entries) === JSON.stringify(shown.entries)) k--;
+  const before: Entry[] | undefined = n ? shots.current[k]?.entries : undefined;
 
-  const calm = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const);
-  /** On a small screen the phones lie side by side: bring the one that matters into view. */
-  const show = (seat: number) => {
-    const box = row.current, phone = box?.children[seat] as HTMLElement | undefined;
-    if (box && phone && box.scrollWidth > box.clientWidth) box.scrollTo({ left: phone.offsetLeft - (box.clientWidth - phone.offsetWidth) / 2, behavior: calm() });
+  // The step is over when the trip really is where the next one begins, not when a timer says so.
+  const there = live && asked && !flight && !!step.done?.(view);
+  useEffect(() => { if (there) { setAsked(false); setSlow(false); setNote(null); setN(n + 1); setFurthest(n + 1); } }, [there]);
+  const waiting = live && asked && !there;
+  useEffect(() => { setSlow(false); if (!waiting) return; const id = setTimeout(() => setSlow(true), 12_000); return () => clearTimeout(id); }, [waiting, n]);
+  useEffect(() => { if (gone) { setAsked(false); setNote(t('This trip does not exist or has ended.')); } }, [gone]);
+
+  const fly = (who: 0 | 1, cents: number) => {
+    if (!pot.current || !cards[who].current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setLanding(false); setFlight({ text: usd(cents), from: pot.current.getBoundingClientRect(), to: cards[who].current.getBoundingClientRect(), held: view });
+    requestAnimationFrame(() => requestAnimationFrame(() => setLanding(true)));
+    setTimeout(() => setFlight(null), FLIGHT);
   };
-  const toPhones = () => row.current?.closest('.trip')!.scrollIntoView({ behavior: calm(), block: 'start' });
-
-  const reset = () => { round.current++; onNext.current = null; setStep(0); setCanGoOn(false); setHint(null); setFocus(null); cast.current = null; setCode(null); setShopper(null); setEnded(false); setError(null); };
-
-  const byYourself = async () => {
-    reset(); setStarting(true);
-    try { await ensure(); toPhones(); } catch (e) { setError(e instanceof ApiFailure ? e.message : t('That did not work. Try again.')); } finally { setStarting(false); }
-  };
-
-  /** Six steps. Each says one thing, does one thing, and waits until you have read it. */
-  const STORY = [
-    'Four friends go to Lisbon. First, everyone pays {put} into one pot.',
-    'The pot becomes one card. That costs {cost}. All four have it on their phone.',
-    'Ravi pays for dinner with it: {dinner}. All four see it at once.',
-    'Ravi taps “I did, for all of us”. So all four share the dinner evenly.',
-    'A phone is lost? Anyone can freeze the card. Then no payment goes through.',
-    'Back home. Everyone gets back what is left of their money.',
-  ];
-  const tell = async () => {
-    reset();
-    const mine = round.current;
-    const check = () => { if (mine !== round.current) throw new Stopped(); };
-    const pause = async (ms: number) => { await new Promise((r) => setTimeout(r, ms)); check(); };
-    const until = async (ok: (v: TripView) => boolean, ms = 100_000) => { const end = Date.now() + ms; while (!latest.current || !ok(latest.current)) { if (Date.now() > end) throw new ApiFailure('SLOW', t('The test services are slow right now. Try again in a moment.')); await pause(80); } };
-    /** Shows where the finger goes, then taps. */
-    const tap = async (seat: number, key: string, action: Action) => { show(seat); setHint({ seat, key }); await pause(1300); await send(seat, action); check(); setHint(null); };
-    const scenes: (() => Promise<void>)[] = [
-      async () => {
-        await ensure(); check(); await until(() => true); await pause(900);
-        for (let i = 0; i < 4; i++) { show(i); setHint({ seat: i, key: 'pay' }); await pause(800); void send(i, { do: 'pay', cents: PUT }).catch(() => {}); }
-        setHint(null);
-        await until((v) => v.members.slice(0, 4).every((m) => m.paid > 0));
-      },
-      async () => { await until((v) => v.card.status === 'active'); },
-      async () => { setFocus([2]); await tap(2, 'shop', { do: 'shop', ...DINNER }); await until((v) => v.purchases.length === 1); setFocus(null); },
-      async () => {
-        setFocus([2]);
-        await send(2, { do: 'lastday', on: true }); check(); // so that hardly anything stays on the card at the end
-        await tap(2, 'claim', { do: 'claim', purchase: latest.current!.purchases[0].id, scope: 'everyone' });
-        await until((v) => !!v.purchases[0].claimedBy); setFocus(null);
-      },
-      async () => { setFocus([3]); await tap(3, 'freeze', { do: 'freeze', on: true }); await pause(1200); await send(0, { do: 'shop', merchant: 'Unknown shop', cents: 3900 }); await until((v) => v.purchases.length === 2); setFocus(null); },
-      async () => { setFocus([0]); await tap(0, 'settle', { do: 'settle' }); setFocus(null); await until((v) => v.settled && !v.settling); },
-    ];
+  const go = async () => {
+    setNote(null);
+    if (!live) { setN(n + 1); return; }
+    if (!step.done) { setN(n + 1); setFurthest(n + 1); return; }
+    setAsked(true); setBusy(true);
     try {
-      for (const [i, scene] of scenes.entries()) {
-        setStep(i + 1); setCanGoOn(false);
-        if (!i) toPhones();
-        await scene();
-        setCanGoOn(true);
-        await new Promise<void>((r) => { onNext.current = r; });
-        check();
-      }
-      setStep(0); setEnded(true);
-    } catch (e) {
-      if (e instanceof Stopped) return;
-      setHint(null); setFocus(null); setStep(0);
-      setError(e instanceof ApiFailure ? e.message : t('That did not work. Try again.'));
-    }
+      if (!demo) setDemo(await startDemo());
+      else { if (step.do!.do === 'load') fly(step.on!, (step.do as { cents: number }).cents); await act(demo.who[step.on ?? 0], step.do!); }
+    } catch (e) { setAsked(false); setNote(failure(e)); } finally { setBusy(false); }
   };
-  useEffect(() => () => { round.current++; }, []);
+  const blocked = step.on !== undefined && live ? cardOf(view, step.on) : undefined, stop = !!blocked?.frozen;
+  // After an answer that failed, or money that came back, the button is there again.
+  const mine = step.on === undefined ? undefined : cardOf(view, step.on), moving = live && !!mine && (mine.loading > 0 || mine.checking);
+  const paying = !!demo && n === 0 && (!view.entries.length); // the families' money is on its way into the pot
+  const off = live && (busy || !!flight || moving || stop || paying || gone);
+  const sends = [useSend((a) => act(demo!.who[0], a)), useSend((a) => act(demo!.who[1], a))], wrong = note ?? sends[0].error ?? sends[1].error;
 
-  // The card is made in the background as soon as there is enough money. The story tells one
-  // thing after the other: in its first step there is only the pot.
-  const seen: TripView | null = live && step === 1 ? { ...live, fees: 0, pot: live.members.reduce((s, m) => s + m.paid, 0), members: live.members.map((m) => ({ ...m, left: m.paid })), card: { status: 'none', frozen: false, balance: 0, loading: 0 }, notice: null } : live;
-  const guests = live?.members.slice(4) ?? [];
-  const url = code ? `${location.origin}/t/${code}` : null;
-  const caption = error ?? (telling ? t(STORY[step - 1], { put: short(PUT), cost: money(COSTS), dinner: short(DINNER.cents) }) : ended ? t('That is all. Now try it yourself.') : live ? t('Your turn. Tap any phone.') : t('Four phones, one pot. Tap one to try it.'));
-  const link = url && <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>;
-  const [before, after] = t('Scan the code or open {link}. Then you are part of this group.').split('{link}');
-
+  const phone = (who: 0 | 1) => {
+    const me = shown.members.find((m) => m.name === COMPANIONS[who])!, other = (1 - who) as 0 | 1, own = cardOf(shown, who), theirs = cardOf(shown, other), bill = BILLS[who], turn = step.on === who;
+    return <section key={who} class={`box phone1 ${n === 0 ? 'off' : ''} ${turn ? 'turn' : ''}`} aria-label={t('{of} phone', { of: of(me.name) })}>
+      <h2>{t('{of} phone', { of: of(me.name) })}</h2>
+      {own ? <PCard card={own} title={t('{of} card', { of: of(me.name) })} box={cards[who]} /> : <div class="none">{t('No card yet')}</div>}
+      <ul class="feed">
+        {n === bill.at && <li class="fresh"><b>{t('Bill: {amount}', { amount: usd(bill.cents) })}</b>{bill.where}</li>}
+        {n === bill.at + 1 && <li class="fresh"><b>{t('Hold the phone to the card terminal')}</b></li>}
+        {n === bill.at + 2 && <li class="fresh"><b>{t('Paid: {amount}', { amount: usd(bill.cents) })}</b>{t('for the whole class')}</li>}
+        {end && <li><b>{t('Everything is settled')}</b>{t('What was left is back with the families.')}</li>}
+        {own?.notice && !end && <li>{t(own.notice)}</li>}
+      </ul>
+      {live && theirs && !end && demo && theirs.can.freeze && <OtherCard view={view} me={me} card={theirs} on={sends[who]} brief />}
+      {turn ? <button type="button" class={`btn big ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{moving && step.do?.do === 'load' ? t('The money is on its way') : busy ? t('One moment') : step.go}</button>
+        : n > 0 && !end && !own && <button type="button" class="btn soft" onClick={() => setNote(t('That would work too. In this story Ms Weber goes first, and Mr Klein has his turn later.'))}>{TAKE}</button>}
+    </section>;
+  };
+  const asking = step.on === undefined ? '' : stop ? t('{of} card is frozen. To go on, unfreeze it on {other} phone.', { of: of(COMPANIONS[step.on]), other: of(COMPANIONS[1 - step.on]) }) : t('Tap the yellow button on {of} phone.', { of: of(COMPANIONS[step.on]) });
   return <>
-    <section class="hero" aria-label="Potluck Card">
-      <div class="say">
-        <h1>{t('One card for the whole trip.')}</h1>
-        <p class="lead">{t('Nobody pays for everyone and runs after the money. You all pay in first, pay with the same card on the trip, and get back what is left in the pot.')}</p>
-        <div class="go">
-          <button type="button" class="btn play" onClick={tell} disabled={starting}>{ended ? t('Show it again') : t('Show me how it works')}</button>
-          <button type="button" class="btn plain" onClick={byYourself} disabled={starting}>{starting ? t('One moment') : t('Try it yourself')}</button>
-        </div>
+    <div class="tell">
+      <div aria-live="polite"><small>{t('How it works: {n} of {all}', { n: n + 1, all: STEPS.length })}</small><h2>{step.h}</h2><p>{wrong ?? (slow && (busy || moving || paying) ? t('The test service is slow right now. It goes on by itself.') : step.p)}</p></div>
+      <div class="go1">
+        {gone ? <button type="button" class="btn hint" onClick={onAgain}>{t('Once more from the start')}</button>
+          : end ? <><button type="button" class="btn hint" onClick={onFree}>{t('Try it yourself')}</button><button type="button" class="btn line" onClick={onAgain}>{t('Once more from the start')}</button></>
+          : <>
+            {step.on !== undefined ? <p class="point">{asking}</p> : <button type="button" class={`btn ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{paying ? t('The families are paying in') : busy ? t('One moment') : step.go}</button>}
+            {n > 0 && <button type="button" class="btn line" disabled={busy || waiting || !!flight} onClick={() => { setNote(null); setN(n - 1); }}>{t('Back')}</button>}
+          </>}
       </div>
-      <ol class="three">
-        <li><h2>{t('Before')}</h2><p>{t('Everyone pays into one pot.')}</p><div class="pic"><Pot view={PAID_IN} /></div></li>
-        <li><h2>{t('On the trip')}</h2><p>{t('You all pay with one card. Everyone sees each payment.')}</p><div class="pic"><CardFace view={PAID_IN} plain /><p class="slip"><b>{t(DINNER.merchant)}</b><b>{short(DINNER.cents)}</b><span>{t('Paid by {name}, for everyone', { name: CAST[2] })}</span></p></div></li>
-        <li><h2>{t('Afterwards')}</h2><p>{t('What is left in the pot goes back to everyone.')}</p><div class="pic"><ul class="homeward">{CAST.map((name, seat) => <li key={seat} style={seatStyle(seat)}><b>{name}</b><span>{t('gets back')}</span><strong>{money(BACK[seat])}</strong></li>)}</ul></div></li>
-      </ol>
-      <p class="price">{t('In this example it costs {cost}: {card} for the card and {percent}% for loading {limit} onto it.', { cost: money(COSTS), card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT, limit: short(LIMIT) })}</p>
-    </section>
-    <section class="trip" aria-label={t('Four phones')}>
-      <div class="aside">
-        <div class="words" aria-live="polite">
-          {telling && <p class="count">{t('Step {n} of {all}', { n: step, all: STORY.length })}</p>}
-          <p class="caption">{caption}</p>
-        </div>
-        {live && step !== 1 && <div class={`beside ${step === 2 ? 'look' : ''}`}><CardFace view={live} plain={telling || ended} /></div>}
-        <div class="steer">
-          {telling ? <>
-            <button type="button" class="btn next" disabled={!canGoOn} onClick={() => onNext.current?.()}>{!canGoOn ? t('One moment') : step < STORY.length ? t('Next') : t('Done')}</button>
-            <button type="button" class="btn line" onClick={reset}>{t('End the demo')}</button>
-          </> : ended ? <button type="button" class="btn next" onClick={byYourself} disabled={starting}>{t('Try it yourself')}</button>
-            : live && <button type="button" class="btn soft" onClick={byYourself} disabled={starting}>{t('Start over')}</button>}
-        </div>
-      </div>
-      <div class={`phones ${(code || starting) && !telling && !ended ? 'yours' : ''}`} ref={row}>
-        {CAST.map((name, seat) => (
-          <figure key={seat} class={`${live && !(telling && canGoOn) ? '' : 'example'} ${focus && !focus.includes(seat) ? 'dim' : ''}`} onClick={telling ? () => { if (canGoOn) onNext.current?.(); } : live || starting ? undefined : byYourself}>
-            <figcaption>{t('{name}’s phone', { name })}</figcaption>
-            <div {...(live && !telling ? {} : { inert: true })}>
-              {live ? <Phone key={telling || ended ? 'story' : 'yours'} compact story={telling || ended} view={seen!} me={seen!.members[seat]} start={PUT} asked={shopper === seat} send={(a) => send(seat, a)} hint={hint?.seat === seat ? hint.key : null} />
-                : <Phone key="picture" compact story view={PAID_IN} me={PAID_IN.members[seat]} send={async () => {}} />}
-            </div>
-          </figure>
-        ))}
-      </div>
-    </section>
-    <section class="fifth">
-      {url && <Qr text={url} />}
-      <div>
-        <h2>{guests.length ? t('{names} joined', { names: guests.map((g) => g.name).join(', ') }) : t('Join with your own phone')}</h2>
-        {live?.engine === 'local' && <p>{t('This trip runs with our own copy of the card service.')}</p>}
-        <p>{url ? <>{before}{link}{after}</> : t('Tap “Try it yourself”. Then a code appears here for your phone.')}</p>
-        {live?.potAddress && live.chain === 'devnet' && <p><a href={`https://explorer.solana.com/address/${live.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See this pot on the test network (Solana devnet)')}</a></p>}
-        <p><a class="btn soft" href="/new">{t('Start a trip of your own')}</a></p>
-      </div>
-    </section>
+    </div>
+    <Scene view={shown} before={before} glass={pot}>{phone(0)}{phone(1)}</Scene>
+    {flight && <Flying text={flight.text} from={flight.from} to={flight.to} landing={landing} />}
   </>;
+}
+
+/** The money is seen to go from the pot to the card. */
+function Flying({ text, from, to, landing }: { text: string; from: DOMRect; to: DOMRect; landing: boolean }) {
+  const mid = (r: DOMRect) => [r.left + r.width / 2 - 55, r.top + r.height / 2 - 24], [x, y] = mid(from), [tx, ty] = mid(to);
+  return <div class="fly" aria-hidden="true" style={{ left: `${x}px`, top: `${y}px`, transform: landing ? `translate(${tx - x}px, ${ty - y}px)` : 'none' }}>{text}</div>;
+}
+
+function Scene({ view, before, glass, children }: { view: TripView; before?: Entry[]; glass?: { current: HTMLDivElement | null }; children: ComponentChildren }) {
+  const going = view.members.filter((m) => m.goes).map((m) => said(m.name)), has = view.entries.length > 0, back = view.members.find((m) => m.example)?.back ?? 0;
+  return <div class="scene">
+    <section class="box pot1" aria-label={t('The shared pot')}>
+      <h2>{t('The shared pot')}</h2>
+      <div class="sum"><Amount cents={view.pot} /></div>
+      <Pot view={view} glass={glass} />
+      <Tally view={view} before={before} />
+    </section>
+    {children}
+    <section class={`box phone1 ${has ? '' : 'off'}`} aria-label={t('The families’ phones')}>
+      <h2>{t('The families’ phones')}</h2>
+      <p class="tag">{t('Example families')}</p>
+      {has && !view.settled && <p class="live">{t('In the pot:')} <b>{usd(view.pot)}</b></p>}
+      {view.settled && <p class="home"><span>{t('Back')}</span><strong>{usd(back)}</strong></p>}
+      <List view={view} before={before} />
+      {!view.settled && view.cards.map((c) => { const text = cardNews(view, c); return text && <p key={c.id} class={`news ${c.frozen ? 'cold' : ''}`}>{text}</p>; })}
+      {has && !view.settled && <p class="quiet">{t('You see every payment. Only {names} can pay from the pot.', { names: list(going) })}</p>}
+    </section>
+  </div>;
+}
+
+// ---- free play ---------------------------------------------------------------------
+
+function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(): void }) {
+  const [error, setError] = useState<string | null>(null), before = useBefore(view), ready = !!demo && view.entries.length > 0;
+  const start = () => { setError(null); startDemo().then(setDemo, (e) => setError(failure(e))); };
+  useEffect(start, []);
+  const others = view.members.filter((m) => !m.example && !COMPANIONS.includes(m.name)).map((m) => said(m.name));
+  return <>
+    <div class="tell">
+      <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This trip has ended.') : view.settled ? t('The trip is over.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
+        <p>{error ?? (view.settled ? t('What was left is back with the families. Do you want to try something else?') : ready ? t('Take a card, fetch the money for a bill and pay it. Freeze a card, or report it as lost. The families see everything.') : t('One moment, then it is your turn.'))}</p></div>
+      <div class="go1">
+        {error || gone || view.settled ? <button type="button" class="btn hint" onClick={error && !demo ? start : onAgain}>{error && !demo ? t('Try again') : t('Start over')}</button> : null}
+        <button type="button" class="btn line" onClick={onStory}>{t('Show me again how it works')}</button>
+      </div>
+    </div>
+    <Scene view={view} before={before}>
+      {([0, 1] as const).map((who) => {
+        const me = view.members.find((m) => m.name === COMPANIONS[who])!;
+        return <section key={`${demo?.code}${who}`} class={`box phone1 ${ready ? '' : 'off'}`} aria-label={t('{of} phone', { of: of(me.name) })}>
+          <h2>{t('{of} phone', { of: of(me.name) })}</h2>
+          {!ready ? <div class="none">{t('No card yet')}</div>
+            : view.settled ? <Settled view={view} me={me} />
+            : <Companion view={view} me={me} send={(a) => act(demo!.who[who], a)} label={t('{of} card', { of: of(me.name) })} />}
+        </section>;
+      })}
+    </Scene>
+    {ready && !view.settled && <div class="join">
+      <h2>{t('Join with real phones')}</h2>
+      <p>{t('Scan a code with the camera of a phone. It then belongs to this trip, and everything you do shows up there and here.')}{others.length > 0 && <b> {t('{names} joined.', { names: list(others) })}</b>}</p>
+      <div class="invites"><FamilyInvite url={familyLink(demo!.code)} /><CompanionInvite url={companionLink(demo!.code, demo!.key)} /></div>
+    </div>}
+  </>;
+}
+
+function Settled({ view, me }: { view: TripView; me: PublicMember }) {
+  const own = ownCard(view, me.id), left = own && leftover(view, own, me.id);
+  return <>{own ? <PCard card={own} title={t('{of} card', { of: of(me.name) })} /> : <div class="none">{t('No card')}</div>}<ul class="feed"><li><b>{t('Everything is settled')}</b>{t('What was left is back with the families.')}</li></ul>{left && <p class="news">{left}</p>}</>;
 }

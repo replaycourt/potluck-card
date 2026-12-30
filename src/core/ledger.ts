@@ -168,6 +168,14 @@ export function toLoad(card: Pick<Card, 'status' | 'balance' | 'loading'>, bill:
   return gap > 0 ? Math.max(gap, card.status === 'active' ? MIN_LOAD : MIN_FIRST_LOAD) : 0;
 }
 
+/** The most that a pot can put on a card, its fee included. */
+export function mostToLoad(pot: number): number {
+  let cents = Math.floor((pot * 100) / (100 + LOAD_FEE_PERCENT));
+  while (loadCost(cents + 1) <= pot) cents++;
+  while (cents > 0 && loadCost(cents) > pot) cents--;
+  return cents;
+}
+
 /** Fetches the money for a bill onto a card. Returns what goes there: 0 when there is enough on it. */
 export function load(l: Ledger, card: string, bill: number): number {
   open(l);

@@ -2,116 +2,122 @@ import '@fontsource-variable/parkinsans/index.css';
 import './style.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Joined, Status } from '../../src/core/protocol.ts';
-import { EACH_OF_FOUR, LIMIT } from '../../src/core/example.ts';
-import { CARD_PRICE, loadFee, startCost, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
-import { act, ApiFailure, createTrip, joinTrip, readStatus, recall, remember, useTrip } from './api.ts';
-import { lang, money, short, t } from './i18n.ts';
-import { Mark, Qr } from './parts.tsx';
+import { COSTS, EACH, FAMILIES } from '../../src/core/example.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
+import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
+import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
+import { lang, list, said, t, usd } from './i18n.ts';
+import { CompanionInvite, FamilyInvite, Mark } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { Stage } from './stage.tsx';
 
 /** Reloads the page in the other language; it stays that way on this device. */
-const Switch = () => <a class="lang" href={`?lang=${lang === 'de' ? 'en' : 'de'}`} hreflang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
+const Switch = () => <a class="lang" href={`?lang=${lang === 'de' ? 'en' : 'de'}${location.hash}`} hreflang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
 
-function Shell({ children, small }: { children: ComponentChildren; small?: boolean }) {
+function Shell({ children }: { children: ComponentChildren }) {
   return <>
-    <header class={`top ${small ? 'small' : ''}`}><a href="/" class="brand"><Mark />Potluck Card</a><span class="right"><Switch /><span class="test">{t('Demo with test money')}</span></span></header>
+    <header class="top"><a href="/" class="brand"><Mark />Potluck Card</a><span class="right"><Switch /><span class="test">{t('Demo with test money')}</span></span></header>
     <main>{children}</main>
   </>;
 }
 
-/** Says only what this server is really connected to. */
-function RealPart() {
-  const [status, setStatus] = useState<Status | null>(null);
-  useEffect(() => { readStatus().then(setStatus, () => {}); }, []);
-  if (!status) return null;
-  return <>
-    <h2>{t('What is real in this demo')}</h2>
-    <p class="real">{status.engine === 'sandbox' ? t('The card is a test card from Vibed, a service that makes payment cards for other apps. It is made, loaded, used and frozen through the same calls as a real one (Vibed Cards API, sandbox).') + ' ' + t('When their test service is full, our own server plays the card, and the trip says so.') : t('Right now our own server plays the card, with the same steps as Vibed, a service that makes payment cards for other apps.')} {status.chain === 'devnet' ? t('The pot is an account on the test network of Solana, a network for sending digital money. Paying in and paying back are transfers there, in Circle’s test USDC on devnet, at one thousandth of the amount shown.') : t('Right now no money is sent anywhere, not even test money.')} {t('No real card, no real money. The names are made up.')}</p>
-    <p class="real">{t('With a live card, topping up usually takes a few minutes instead of seconds.')}</p>
-  </>;
-}
-
 const Home = () => <Shell>
+  <div class="hero">
+    <h1>{t('One pot for the class trip, and everybody sees what it is spent on.')}</h1>
+    <p>{t('All families pay in before the trip. The teachers pay from it on the way, with a card on their phone. What is left goes back to everyone.')}</p>
+  </div>
   <Stage />
   <section class="facts" aria-label={t('Good questions')}>
-    <h2>{t('Good questions')}</h2>
     <div class="qa">
-      <article><h3>{t('We all have the same card. Who paid?')}</h3><p>{t('After each payment the phones ask. One tap is enough. What is shared is split evenly between everyone who has paid in.')}</p></article>
-      <article><h3>{t('What if someone spends everything?')}</h3><p>{t('Everyone sees each payment at once, and anyone can freeze the card. Only a small amount is on it, for example {limit}. More is loaded only once someone has said who paid.', { limit: short(LIMIT) })}</p></article>
-      <article><h3>{t('Why not just pay and split later?')}</h3><p>{t('Because then one of you pays for everyone and has to ask for the money. Here nobody owes anybody anything.')}</p></article>
-      <article><h3>{t('What does it cost?')}</h3><p>{t('The card costs {card}, once. Loading it costs {percent}%. Four people who load {load} pay about {each} each in total. The card’s bank may add small fees on some payments, such as abroad.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT, load: short(24_000), each: money(EACH_OF_FOUR) })}</p></article>
+      <article><h3>{t('Who can pay?')}</h3><p>{t('Only who goes along and takes a card. The families pay in and see every payment.')}</p></article>
+      <article><h3>{t('Where does a card come from?')}</h3><p>{t('You tap “I take a card”. The page then gets it from the card service Vibed and pays for it from the pot, {card} once for each card.', { card: usd(CARD_PRICE) })}</p></article>
+      <article><h3>{t('How does money get onto it?')}</h3><p>{t('You fetch it from the pot, as much as the bill is. The card service takes {percent}% for that, also from the pot. After paying, the card is empty again.', { percent: LOAD_FEE_PERCENT })}</p></article>
+      <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
+      <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. In the example above that is {costs} for each family, of {each}. The bank behind the card may add a small fee on some payments, such as abroad.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH) })}</p></article>
     </div>
-    <RealPart />
+    <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links to send: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href="/new">{t('Start a trip')}</a></div>
+    <h2>{t('What is real here, and what is acted out')}</h2>
+    <div class="real">
+      <div><h3>{t('Real')}</h3><ul>
+        <li>{t('The trip itself: every tap happens on our server, and every phone on the trip sees it.')}</li>
+        <li>{t('The calls to the card service. The cards are test cards from Vibed, a service that makes payment cards for other apps. They are made, loaded, used and frozen in the same way as cards with real money (Vibed Cards API, sandbox). If there is no room for a card there, our own server plays it, and the page says so.')}</li>
+        <li>{t('The way of the money into the pot and back. These are transfers on the test network of Solana, a network for digital money: Circle’s test USDC on devnet, one thousandth of the amount shown.')}</li>
+      </ul></div>
+      <div><h3>{t('Acted out')}</h3><ul>
+        <li>{t('The money. It is test money and worth nothing.')}</li>
+        <li>{t('The card terminal at the till. Here one tap on “Pay now” is enough.')}</li>
+        <li>{t('The {n} example families, Ms Weber and Mr Klein. Nobody is behind these names.', { n: FAMILIES })}</li>
+        <li>{t('The waiting. With a real card it takes about a minute until fetched money is there.')}</li>
+      </ul></div>
+    </div>
+    <p class="also">{t('It works just the same for friends on holiday, for clubs or for a joint present. Then everyone who pays in can take a card.')}</p>
   </section>
 </Shell>;
 
 function NewTrip() {
-  const [name, setName] = useState('');
-  const [suggested, setSuggested] = useState(10000);
-  const [limit, setLimit] = useState(6000);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState(''), [who, setWho] = useState(''), [suggested, setSuggested] = useState(EACH), [everyone, setEveryone] = useState(false);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const go = async (e: Event) => {
     e.preventDefault(); setBusy(true); setError(null);
-    try { const t = await createTrip({ name, suggested, limit }); location.href = `/t/${t.code}`; } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Try again.')); setBusy(false); }
+    try {
+      const { code, key } = await createTrip({ name, suggested, everyonePays: everyone });
+      remember(await joinTrip(code, who, everyone ? undefined : key));
+      location.href = `/t/${code}`;
+    } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Something went wrong. Try again.')); setBusy(false); }
   };
-  return <Shell small><form class="form" onSubmit={go}>
+  return <Shell><form class="form" onSubmit={go}>
     <h1>{t('Start a trip')}</h1>
-    <label>{t('Where are you going?')}<input value={name} maxLength={28} placeholder={t('Lisbon')} onInput={(e) => setName(e.currentTarget.value)} /></label>
-    <label>{t('Each of you pays in about')} <b>{short(suggested)}</b><input type="range" min={2000} max={30000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
-    <label>{t('Kept on the card')} <b>{short(limit)}</b><input type="range" min={2000} max={30000} step={1000} value={limit} onInput={(e) => setLimit(Number(e.currentTarget.value))} /></label>
-    <p class="note">{t('The rest stays in the pot. If something costs more, one tap loads what is missing. You get the card when {total} is in the pot: {card} for the card, {limit} on it, {load} for loading.', { total: money(startCost(limit)), card: money(CARD_PRICE), limit: money(limit), load: money(loadFee(limit)) })}</p>
-    {error && <p class="error" role="alert">{error}</p>}
-    <button class="btn" disabled={busy}>{busy ? t('One moment') : t('Create the trip')}</button>
+    <label class="field"><span>{t('What is the trip called?')}</span><input value={name} maxLength={TRIP_MAX} autocomplete="off" placeholder={said('Class 7b at the sea')} onInput={(e) => setName(e.currentTarget.value)} /></label>
+    <label class="field"><span>{everyone ? t('How much does each person pay in?') : t('How much does each family pay in?')} <b>{usd(suggested)}</b></span><input type="range" min={1000} max={50000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
+    <label class="check"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.currentTarget.checked)} /><span><b>{t('Everyone who pays in may also pay')}</b>{t('For friends. For a class trip leave this off: then only those who go along can pay.')}</span></label>
+    <label class="field"><span>{t('What shall we call you?')}</span><input value={who} maxLength={NAME_MAX} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setWho(e.currentTarget.value)} /></label>
+    <p class="note">{everyone ? t('You are the first one on the trip. On the next page there is a link for the others.') : t('You are the first one who goes along. On the next page there are two links: one for the families, one for others who go along.')}</p>
+    <p class="note">{t('A made-up name is best. We never ask for your real name, phone number or email.')}</p>
+    {error && <p class="problem" role="alert">{error}</p>}
+    <button class="btn big" disabled={busy || !name.trim() || !who.trim()}>{busy ? t('One moment') : t('Create the trip')}</button>
+  </form></Shell>;
+}
+
+function Join({ view, known, onJoin, onStay }: { view: TripView; /** Who this phone is on the trip already, as a family. */ known?: string; onJoin(j: Joined): void; onStay(): void }) {
+  const [name, setName] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const key = view.everyonePays ? undefined : keyInLink(), going = view.members.filter((m) => m.goes).map((m) => said(m.name));
+  const join = async (e: Event) => {
+    e.preventDefault(); setBusy(true); setError(null);
+    try { onJoin(await joinTrip(view.code, name, key)); } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Something went wrong. Try again.')); } finally { setBusy(false); }
+  };
+  return <Shell><form class="form" onSubmit={join}>
+    <h1>{said(view.name)}</h1>
+    {view.settled ? <p class="lead">{t('This trip is already settled.')}</p> : <>
+      <p class="lead">{key ? t('This is the link for those who go along: you can take a card and pay from the shared pot.') : view.everyonePays ? t('Everyone pays into one pot, and everyone can pay from it. What is left goes back to everyone.') : going.length ? t('All families pay into one pot and see every payment. Only {names} can pay from it. What is left goes back to everyone.', { names: list(going) }) : t('All families pay into one pot and see every payment. What is left goes back to everyone.')}</p>
+      {known && <p class="news">{t('On this phone you are already on the trip as {name}. Now you join once more, as somebody who goes along.', { name: known })}</p>}
+      <label class="field"><span>{t('What shall we call you?')}</span><input value={name} maxLength={NAME_MAX} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setName(e.currentTarget.value)} /></label>
+      <p class="note">{t('A made-up name is best. We never ask for your real name, phone number or email.')}</p>
+      {error && <p class="problem" role="alert">{error}</p>}
+      <button class="btn big" disabled={busy || !name.trim()}>{busy ? t('One moment') : t('Join the trip')}</button>
+      {known && <button type="button" class="btn line" onClick={onStay}>{t('Go on as {name}', { name: known })}</button>}
+    </>}
   </form></Shell>;
 }
 
 function TripPage({ code }: { code: string }) {
   const { view, online, gone } = useTrip(code);
-  const [who, setWho] = useState<Joined | null>(() => recall(code));
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [inviting, setInviting] = useState(false);
-  if (gone) return <Shell small><div class="form"><h1>{t('This trip has ended.')}</h1><p class="lead">{t('Trips in this demo are deleted after a while.')}</p><a class="btn" href="/new">{t('Start a new trip')}</a></div></Shell>;
-  if (!view) return <Shell small><p class="form lead">{online ? t('Opening the trip.') : t('No connection. Trying again.')}</p></Shell>;
-  const me = who && view.members.find((m) => m.id === who.member);
-  if (!me) {
-    const join = async (e: Event) => {
-      e.preventDefault(); setBusy(true); setError(null);
-      try { const j = await joinTrip(code, name); remember(j); setWho(j); } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Try again.')); } finally { setBusy(false); }
-    };
-    return <Shell small><form class="form" onSubmit={join}>
-      <h1>{t(view.name)}</h1>
-      <p class="lead">{view.members.length ? t(view.members.length === 1 ? '{names} is in.' : '{names} are in.', { names: view.members.map((m) => m.name).join(', ') }) : t('You are the first one here.')} {view.settled ? t('This trip is already settled.') : t('Everyone pays in first. Then you all pay with the same card. What is left goes back to everyone.')}</p>
-      {!view.settled && <><label>{t('What shall we call you?')}<input value={name} maxLength={16} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setName(e.currentTarget.value)} /></label>
-        <p class="note">{t('A made-up name is best. We never ask for your real name, phone number or email.')}</p>
-        {error && <p class="error" role="alert">{error}</p>}
-        <button class="btn" disabled={busy || !name.trim()}>{busy ? t('One moment') : t('Join the trip')}</button></>}
-    </form></Shell>;
-  }
-  const url = `${location.origin}/t/${code}`;
-  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* the link stands above, it can be selected */ } };
+  const [who, setWho] = useState<Joined | null>(() => recall(code)), [stay, setStay] = useState(false), [inviting, setInviting] = useState<boolean | null>(null);
+  const me = who && view?.members.find((m) => m.id === who.member), asCompanion = !!keyInLink() && !!me && !me.goes && !view?.everyonePays && !view?.settled && !stay;
+  // Once somebody is on the trip the key has done its work: it does not stay in the address.
+  useEffect(() => { if (me && !asCompanion && location.hash) history.replaceState(null, '', location.pathname + location.search); }, [me?.id, asCompanion]);
+  if (gone) return <Shell><div class="form"><h1>{t('This trip has ended.')}</h1><p class="lead">{t('Trips in this demo are deleted after a while.')}</p><a class="btn" href="/new">{t('Start a new trip')}</a></div></Shell>;
+  if (!view) return <Shell><p class="form lead">{online ? t('Opening the trip.') : t('No connection. Trying again.')}</p></Shell>;
+  if (!me || asCompanion) return <Join view={view} known={me ? said(me.name) : undefined} onStay={() => setStay(true)} onJoin={(j) => { remember(j); setWho(j); }} />;
+  const open = !view.settled && (inviting ?? view.members.length === 1), everyone = view.everyonePays;
   return <div class="solo">
-    <div class="strip"><span>{t(view.name)}</span><button type="button" aria-expanded={inviting} onClick={() => setInviting(!inviting)}>{t('Invite')}</button><Switch /><span class="test">{t('Test money')}</span></div>
-    {inviting && <section class="invite" aria-label={t('Invite someone')}>
-      <Qr text={url} />
-      <div>
-        <p>{t('Scan this, or open the link:')}</p>
-        <p class="url">{url.replace(/^https?:\/\//, '')}</p>
-        <div class="two">
-          <button type="button" class="btn soft" onClick={copy}>{copied ? t('Copied') : t('Copy')}</button>
-          {'share' in navigator && <button type="button" class="btn soft" onClick={() => navigator.share({ title: `Potluck Card: ${view.name}`, url }).catch(() => {})}>{t('Send')}</button>}
-        </div>
-        <button type="button" class="btn line" onClick={() => setInviting(false)}>{t('Close')}</button>
-      </div>
-    </section>}
-    {view.engine === 'local' && <p class="offline">{t('This trip runs with our own copy of the card service.')}</p>}
-    {!online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
-    <Phone view={view} me={me} send={(a) => act(who, a)} />
+    <p class="demo">{t('Demo with test money')}</p>
+    <header class="strip"><div><h1>{said(view.name)}</h1><p>{said(me.name)}</p></div>{!view.settled && <button type="button" aria-expanded={open} onClick={() => setInviting(!open)}>{open ? t('Close') : t('Invite')}</button>}</header>
+    <main class="screen">
+      {!online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
+      {open && <div class="invites"><FamilyInvite url={familyLink(code)} everyone={everyone} />{!everyone && who.key && <CompanionInvite url={companionLink(code, who.key)} />}</div>}
+      <Phone view={view} me={me} send={(a) => act(who, a)} />
+      <footer>{view.engine === 'local' && <p class="note">{t('Right now our own copy of the card service plays the cards.')}</p>}<Switch /></footer>
+    </main>
   </div>;
 }
 

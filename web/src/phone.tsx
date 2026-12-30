@@ -1,213 +1,195 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_PAY, MIN_LOAD, partSoFar, payFirst, type Purchase } from '../../src/core/ledger.ts';
-import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_BILL, MAX_CARDS, MAX_PAY, mayAct, MIN_BILL, MIN_LOAD, mostToLoad, ownCard, partSoFar, toLoad, whereItWent } from '../../src/core/ledger.ts';
+import { SHOPS } from '../../src/core/example.ts';
+import { offered, type Action, type PublicCard, type PublicMember, type Receipt, type TripView } from '../../src/core/protocol.ts';
+import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
-import { money, short, t } from './i18n.ts';
-import { Amount, CardLine, leftOf, OwnPot, Pot, seatStyle } from './parts.tsx';
+import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
+import { Amount, cardNews, holderOf, leftover, List, paidIn, PCard, Pot, useBefore } from './parts.tsx';
 
-export const SHOPS = [{ merchant: 'Dinner', cents: 4820 }, { merchant: 'Tram tickets', cents: 1240 }, { merchant: 'Surf lesson', cents: 8500 }];
-const STEP = 1000; // ten dollars
-const link = (r?: Receipt) => r?.signature ? `https://explorer.solana.com/tx/${r.signature}?cluster=devnet` : null;
+type Send = (action: Action) => Promise<unknown>;
 
-function ReceiptLine({ receipt }: { receipt?: Receipt }) {
-  if (!receipt) return <span class="receipt">{t('The pot was empty at the end')}</span>;
-  const url = link(receipt);
-  if (url) return <a class="receipt" href={url} target="_blank" rel="noreferrer">{t('See the receipt')}</a>;
+/** One thing at a time, and what went wrong stands next to the buttons. */
+export function useSend(send: Send) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const run = async (action: Action): Promise<boolean> => {
+    setBusy(true); setError(null);
+    try { await send(action); return true; } catch (e) { setError(e instanceof ApiFailure ? e.message : t('Something went wrong. Try again.')); return false; } finally { setBusy(false); }
+  };
+  return { busy, error, run };
+}
+type Run = ReturnType<typeof useSend>;
+
+const Problem = ({ text }: { text: string | null }) => (text ? <p class="problem" role="alert">{text}</p> : null);
+const Money = ({ id, label, value, onInput }: { id: string; label: string; value: string; onInput(text: string): void }) =>
+  <label class="field money" for={id}><span>{label}</span><span class="in"><input id={id} value={value} inputMode="decimal" autocomplete="off" maxLength={10} placeholder={lang === 'de' ? '0,00' : '0.00'} onInput={(e) => onInput(e.currentTarget.value)} /><i>$</i></span></label>;
+
+// ---- a companion -------------------------------------------------------------------
+
+/** Their own card: take one, fetch the money for a bill, pay it. `label`: what stands on the card. */
+export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMember; on: Run; label: string }) {
+  const card = ownCard(view, me.id), can = offered(view, me.id), old = view.cards.filter((c) => c.holder === me.id && c.closed);
+  return <div class="own">
+    {old.map((c) => <p key={c.id} class="news cold">{cardNews(view, c, me.id)}</p>)}
+    {card ? <><PCard card={card} title={label} /><Bill key={card.id} view={view} me={me} card={card} on={on} /></>
+      : <>
+        <div class="none">{t('No card yet')}</div>
+        {can.take ? <><button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'take' })}>{t('I take a card')}</button><p class="price">{t('It costs {card} once, paid from the pot.', { card: usd(CARD_PRICE) })}</p></>
+          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A trip has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? t('For a card, {amount} more has to come into the pot first.', { amount: usd(view.needed) }) : !me.goes && !me.paid ? t('Pay in first, then you can take a card.') : null}</p>}
+      </>}
+  </div>;
+}
+
+/** One field for the bill, and one button: it fetches what is missing on the card, and then it pays. */
+function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: PublicCard; on: Run }) {
+  const [sum, setSum] = useState(card.balance ? plain(card.balance) : ''), [what, setWhat] = useState('');
+  const mine = view.purchases.filter((p) => p.card === card.id), last = mine.at(-1), known = useRef(mine.length), [told, setTold] = useState(false);
+  useEffect(() => { if (mine.length === known.current) return; known.current = mine.length; setTold(true); if (last?.approved) { setSum(''); setWhat(''); } }, [mine.length]);
+  const cents = readAmount(sum), ok = cents !== null && cents >= MIN_BILL && cents <= MAX_BILL, need = ok ? toLoad(card, cents) : 0, enough = ok && !need;
+  const most = mostToLoad(view.pot), moving = card.loading > 0, waiting = moving || card.checking;
+  const news = cardNews(view, card, me.id);
+  // Somebody else froze it because this phone was gone: whoever holds it now cannot undo that.
+  const mineToUndo = !card.frozen || !card.frozenBy || card.frozenBy === me.id;
+  const pay = (look: string, text: string) => <button type="button" class={`btn ${look}`} disabled={on.busy || !card.can.shop} onClick={() => on.run({ do: 'shop', merchant: unsaid(what.trim()) || 'Bill', cents: cents! })}>{text}</button>;
+  return <>
+    {news && <p class={`news ${card.frozen ? 'cold' : ''}`} role="status">{news}</p>}
+    {told && last && !on.busy && <p class={`news ${last.approved ? 'fresh' : ''}`} role="status">{last.approved ? t('Paid: {amount} for {what}.', { amount: usd(last.cents), what: said(last.merchant) }) : last.reason === 'frozen' ? t('Not paid: the card is frozen. No money has gone.') : last.reason === 'limit' ? t('Not paid: there is not enough on the card. No money has gone.') : t('Not paid: the card service said no. No money has gone.')}</p>}
+    {moving ? <p class="news fresh" role="status">{t(card.status === 'issuing' ? 'Your card is being made, and {amount} is on its way to it.' : '{amount} is on its way to your card.', { amount: usd(card.loading) })}</p> : <form class="bill" onSubmit={(e) => e.preventDefault()}>
+      <Money id={`sum-${card.id}`} label={t('How much is the bill?')} value={sum} onInput={(v) => { setSum(v); setTold(false); }} />
+      <label class="field" for={`what-${card.id}`}><span>{t('What is it for?')}</span><input id={`what-${card.id}`} value={what} maxLength={24} autocomplete="off" onInput={(e) => setWhat(e.currentTarget.value)} /></label>
+      <div class="chips">{SHOPS.map((s) => <button type="button" key={s.merchant} aria-pressed={said(s.merchant) === what} onClick={() => { setWhat(said(s.merchant)); setTold(false); if (view.demo) setSum(plain(s.cents)); }}>{said(s.merchant)}</button>)}</div>
+      {sum.trim() !== '' && !ok ? <p class="note">{t('Pick an amount between $0.50 and $5,000.')}</p>
+        : card.frozen ? enough && pay('soft', t('Try to pay all the same'))
+        : enough ? <><p class="note">{t('Now hold your phone to the card terminal.')}</p>{pay('big', t('Pay {amount} now', { amount: usd(cents) }))}</>
+        : need > 0 && loadCost(need) > view.pot ? <p class="note">{most >= MIN_LOAD ? t('That is more than there is in the pot. It is enough for a bill of up to {amount}.', { amount: usd(card.balance + most) }) : t('There is too little left in the pot to fetch money for that.')}</p>
+        : <>
+          <button type="button" class="btn big" disabled={on.busy || !need || !card.can.load} onClick={() => on.run({ do: 'load', cents: cents! })}>{need ? t('Fetch {amount} onto the card', { amount: usd(need) }) : t('Fetch the money from the pot')}</button>
+          <p class="price">{need ? t('The card service takes {percent}% for that: {fee}, also from the pot.', { percent: LOAD_FEE_PERCENT, fee: usd(loadFee(need)) }) : t('The card service takes {percent}% for that, also from the pot.', { percent: LOAD_FEE_PERCENT })}</p>
+          {need > cents! - card.balance && <p class="note">{t('Less than {amount} cannot be fetched. What is left over stays on the card for the next bill.', { amount: usd(need) })}</p>}
+        </>}
+    </form>}
+    {card.frozen && !mineToUndo && <p class="note">{t('Only the others can unfreeze it.')}</p>}
+    {!waiting && card.can.freeze && mineToUndo && <button type="button" class="btn line" disabled={on.busy} onClick={() => on.run({ do: 'freeze', card: card.id, on: !card.frozen })}>{card.frozen ? t('Unfreeze my card') : t('Freeze my card')}</button>}
+  </>;
+}
+
+/** The card of somebody else: it can be frozen when its phone is lost, and given up for good. */
+export function OtherCard({ view, me, card, on, brief }: { view: TripView; me: PublicMember; card: PublicCard; on: Run; /** In the story: only freeze and unfreeze. */ brief?: boolean }) {
+  const [sure, setSure] = useState(false);
+  const name = holderOf(view, card).name, news = cardNews(view, card, me.id), may = mayAct(view, me), freeze = may && card.can.freeze, lose = may && card.can.lose && !brief;
+  const tap = (text: string, action: Action) => <button type="button" class="btn line" disabled={on.busy} onClick={() => on.run(action)}>{text}</button>;
+  return <div class="lost">
+    {!brief && <p class="row"><b>{t('{of} card', { of: of(name) })}</b><b>{usd(card.closed ? card.left : card.balance)}</b></p>}
+    {!brief && card.loading > 0 && <p>{t('{amount} is on its way to it.', { amount: usd(card.loading) })}</p>}
+    {news && !(brief && card.frozen) && <p>{news}</p>}
+    {sure && lose ? <>
+      <p>{card.balance ? t('Is the card really lost? Then it is closed for good, and the {amount} on it is lost for everyone.', { amount: usd(card.left) }) : t('Is the card really lost? Then it is closed for good.')}</p>
+      <div class="two"><button type="button" class="btn soft" disabled={on.busy} onClick={async () => { await on.run({ do: 'lose', card: card.id }); setSure(false); }}>{t('Yes, it is lost')}</button><button type="button" class="btn soft" onClick={() => setSure(false)}>{t('No')}</button></div>
+    </> : !freeze ? null : !card.frozen ? <><p>{t('If {name} loses the phone:', { name: said(name) })}</p>{tap(t('Freeze the card'), { do: 'freeze', card: card.id, on: true })}</>
+      : <><p>{t('Is the phone back?')}</p>{tap(t('Unfreeze the card'), { do: 'freeze', card: card.id, on: false })}{lose && <><p>{t('Is it gone for good?')}</p><button type="button" class="btn line" onClick={() => setSure(true)}>{t('Report the card as lost')}</button></>}</>}
+  </div>;
+}
+
+/** Why the trip cannot be settled right now: the same reasons, in the same order, as on the server. */
+const whyNotOver = (view: TripView): string => view.receipts.some((r) => r.kind === 'pay' && r.state === 'sending') ? t('A payment is still on its way into the pot. Try again in a moment.')
+  : view.cards.some((c) => !c.closed && c.loading) ? t('Money is still on its way to a card. Try again in a moment.')
+  : view.cards.some((c) => c.checking) ? t('We are still checking the last purchase. Try again in a moment.')
+  : t('There is money on a frozen card. Unfreeze it, or say that the card is lost.');
+
+/** The end of the trip: first what will happen, then the button that does it. */
+export function Settle({ view, me, on }: { view: TripView; me: PublicMember; on: Run }) {
+  const [open, setOpen] = useState(false);
+  if (!mayAct(view, me) || !view.members.some((m) => m.paid)) return null;
+  const parts = [...new Set(view.members.filter((m) => m.paid).map((m) => m.back))].sort((a, b) => a - b), least = usd(parts[0]), most = usd(parts.at(-1)!);
+  return !open ? <button type="button" class="btn soft over" onClick={() => setOpen(true)}>{t('The trip is over: pay back the rest')}</button> : <div class="settle">
+    <h3>{t('Pay back the rest?')}</h3>
+    <p>{!view.back ? t('Nothing is left in the pot.') : parts.length === 1 ? (view.everyonePays ? t('{amount} is paid back, {each} to each person.', { amount: usd(view.back), each: most }) : t('{amount} is paid back, {each} to each family.', { amount: usd(view.back), each: most })) : t('{amount} is paid back, between {least} and {most} each.', { amount: usd(view.back), least, most })} {t('After that nobody can pay from the pot any more.')}</p>
+    {view.cards.map((c) => { const text = leftover(view, c, me.id); return text && <p key={c.id} class="news">{text}</p>; })}
+    {view.can.settle ? <button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'settle' })}>{view.back ? t('Pay back {amount} now', { amount: usd(view.back) }) : t('End the trip')}</button> : <p class="note" role="status">{whyNotOver(view)}</p>}
+    <button type="button" class="btn line" onClick={() => setOpen(false)}>{t('Not yet')}</button>
+  </div>;
+}
+
+/** Everything a companion does, one below the other. On the start page two of them stand side by side. */
+export function Companion({ view, me, send, label }: { view: TripView; me: PublicMember; send: Send; label: string }) {
+  const on = useSend(send), others = view.cards.filter((c) => c.holder !== me.id);
+  return <>
+    <OwnCard view={view} me={me} on={on} label={label} />
+    <Problem text={on.error} />
+    {others.length > 0 && <div class="others"><h3>{others.length === 1 ? t('The other card') : t('The other cards')}</h3>{others.map((c) => <OtherCard key={c.id} view={view} me={me} card={c} on={on} />)}</div>}
+    <Settle view={view} me={me} on={on} />
+  </>;
+}
+
+// ---- paying in, and what comes back ------------------------------------------------
+
+function ReceiptLink({ receipt }: { receipt?: Receipt }) {
+  if (!receipt) return null;
+  if (receipt.signature) return <a class="receipt" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See the receipt')}</a>;
   return <span class="receipt">{receipt.state === 'sending' ? t('On its way') : t('Test money: nothing was really sent')}</span>;
 }
 
-type MakeButton = (key: string, label: string, action: Action, look?: string, off?: boolean) => ComponentChildren;
-
-export interface PhoneProps {
-  view: TripView;
-  me: PublicMember;
-  send(action: Action): Promise<unknown>;
-  hint?: string | null;
-  /** The amount the phone suggests first. */
-  start?: number;
-  /** One of four on the stage: smaller, and the price stands beside the phones instead. */
-  compact?: boolean;
-  /** This phone paid last, so it gets the question in full. */
-  asked?: boolean;
-  /** Part of the story: shows only what the current step is about, and only the button it uses. */
-  story?: boolean;
+function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Send }) {
+  const on = useSend(send), room = MAX_PAY - me.paid, [open, setOpen] = useState(false), [text, setText] = useState('');
+  const mine = view.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === me.id), last = mine.at(-1), sending = last?.state === 'sending';
+  const first = !me.paid && !me.goes, typed = readAmount(text), cents = open ? typed : Math.min(view.suggested, room), ok = cents !== null && cents >= 100 && cents <= room;
+  // Who has nothing left, or never paid in, first shares what was paid before.
+  const has = view.members.reduce((s, m) => s + m.left, 0), sofar = ok && !me.left && has < paidIn(view) ? partSoFar(view, has, me.id, cents) : 0;
+  const pay = async () => { if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } };
+  return <section class="payin">
+    {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={last} />}</p>}
+    {sending ? <p class="news fresh" role="status">{t('Your {amount} is on its way into the pot.', { amount: usd(last!.cents) })}</p>
+      : !offered(view, me.id).pay || room < 100 ? null
+      : <>
+        {first && <h2>{t('Pay in your part')}</h2>}
+        {open && <Money id="payin" label={t('How much do you pay in?')} value={text} onInput={setText} />}
+        {open && text.trim() !== '' && !ok && <p class="note">{typed !== null && typed < 100 ? t('Chip in at least $1.') : t('At most $500 per person in this demo.')}</p>}
+        {(first || open) && <button type="button" class="btn big" disabled={on.busy || !ok} onClick={pay}>{ok ? t('Pay in {amount} of test money', { amount: usd(cents) }) : t('Pay in')}</button>}
+        {sofar > 0 && <p class="note">{t('{amount} of that goes to what has been paid so far.', { amount: usd(sofar) })}</p>}
+        {first && <p class="note">{t('The pot also pays the costs: {card} for each card, and {percent}% when money is fetched. What is left at the end comes back to you.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>}
+        <button type="button" class="btn line" onClick={() => { setOpen(!open); setText(''); }}>{open ? t('Not now') : first ? t('Another amount') : me.paid ? t('Pay in more') : t('Pay something in myself')}</button>
+      </>}
+    <Problem text={on.error} />
+    {me.paid > 0 && !sending && <p class="note">{t('If the trip were over now, you would get {amount} back.', { amount: usd(me.back) })}</p>}
+  </section>;
 }
 
-/** One person's screen. The same component runs on a real phone and four times on the stage. */
-export function Phone({ view, me, send, hint, start, compact, asked, story }: PhoneProps) {
-  const [sheet, setSheet] = useState<'pay' | 'first' | 'shop' | 'settle' | null>(null); // first: pay in what is missing for the open purchase
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [mine, setMine] = useState(false); // this phone pressed "pay", or its owner said "It was me"
-  const [notMe, setNotMe] = useState<string | null>(null);
-  const [later, setLater] = useState(false); // joined, but wants to look around before paying
-  const canAdd = view.can.pay && MAX_PAY - me.paid >= STEP;
-  const card = view.card, ready = card.status === 'active', { checking, notice, can } = view;
-  const open = !view.settled ? view.purchases.find((p) => p.approved && !p.claimedBy) : undefined;
-  const paying = view.receipts.some((r) => r.kind === 'pay' && r.member === me.id && r.state === 'sending');
-  useEffect(() => { if (view.settled) setSheet(null); }, [view.settled]);
-  useEffect(() => { if (open) setSheet(null); else { setMine(false); setSheet((now) => (now === 'first' ? null : now)); } }, [open?.id]);
-
-  const latest = view.purchases.at(-1);
-  // Declined, or given up after checking because it never arrived: there is nothing to ask.
-  useEffect(() => { if (latest && !latest.approved) setMine(false); }, [latest?.id]);
-  const wasChecking = useRef(false);
-  useEffect(() => { if (wasChecking.current && !checking && !open) setMine(false); wasChecking.current = checking; }, [checking]);
-
-  const run = async (key: string, action: Action) => {
-    setBusy(key); setError(null);
-    const from = sheet;
-    if (action.do === 'shop') { setMine(true); setNotMe(null); }
-    try { await send(action); setSheet((now) => (now === from ? null : now)); } // not one that was opened meanwhile
-    catch (e) { setError(e instanceof ApiFailure ? e.message : t('Something went wrong. Try again.')); if (action.do === 'shop') setMine(false); } finally { setBusy(null); }
-  };
-  const button: MakeButton = (key, label, action, look = '', off = false) =>
-    <button type="button" class={`btn ${look} ${hint === key ? 'hint' : ''}`} disabled={busy !== null || off} onClick={() => run(key, action)}>{busy === key ? t('One moment') : t(label)}</button>;
-  const back = <button type="button" class="btn line" onClick={() => setSheet(null)}>{t('Back')}</button>;
-
-  /** What becomes of the money the pot does not have any more. `onCard` is the text for a card that works. */
-  const stays = (onCard: string) => t(!ready ? '{amount} is on its way to a card that may never come. It cannot be paid back.' : view.cardGone ? '{amount} was on the card and is gone with it.' : onCard, { amount: short(view.onCardAtEnd) });
-
-  const lacks = open ? payFirst(view, me.id, open.cents, STEP) : 0; // what this person lacks to take it for themselves
-  const first = sheet === 'first' && lacks > 0; // somebody else paying in can make it enough
-
-  let body: ComponentChildren;
-  if (view.settled) {
-    body = <>
-      <div class="big"><Amount cents={me.back} /></div>
-      <p class="cap">{view.settling ? t('on its way back to you') : me.paid ? t('back to you, of the {paid} you paid in', { paid: short(me.paid) }) : t('back to you')}</p>
-      {me.paid > 0 ? <OwnPot view={view} me={me} stays={ready && !view.cardGone ? t('Still on the card') : t('Not paid back')} /> : <p class="note">{t('You did not pay in, so nothing comes back.')}</p>}
-      {view.onCardAtEnd > 0 && <p class="note">{stays('{amount} is still on the card and cannot be paid out. With a real card you could go on paying with it.')}</p>}
-      <div class="end">{!(story && view.chain === 'off') && <ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} />}</div>
-    </>;
-  } else if (open && can.claim && (asked || mine) && notMe !== open.id && !first) {
-    body = <>
-      <div class="big">{short(open.cents)}</div>
-      <p class="cap">{t('{what}, just now', { what: t(open.merchant) })}</p>
-      <h2>{t('Who paid?')}</h2>
-      <Pot view={view} me={me} names={story && view.fees > 0} />
-      <div class="end">
-        {button('claim', 'I did, for all of us', { do: 'claim', purchase: open.id, scope: 'everyone' })}
-        {!story && (!lacks ? button('self', 'I did, just for me', { do: 'claim', purchase: open.id, scope: 'self' }, 'soft')
-          : paying ? <button type="button" class="btn soft" disabled>{t('Your money is on its way')}</button>
-          : lacks <= MAX_PAY - me.paid ? <button type="button" class="btn soft" onClick={() => setSheet('first')}>{t('Just for me: pay in {amount} first', { amount: short(lacks) })}</button>
-          : <p class="note">{t('Your share is too small to take it just for yourself.')}</p>)}
-        {!story && <button type="button" class="btn soft" onClick={() => setNotMe(open.id)}>{t('It was not me')}</button>}
-      </div>
-    </>;
-  } else if (canAdd && (sheet === 'pay' || first || (!me.paid && !paying && !open && !later))) {
-    body = <PaySheet view={view} me={me} start={first ? lacks : start} own={first ? open : undefined} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
-  } else if (sheet === 'shop') {
-    body = <>
-      <h2>{t('What are you paying for?')}</h2>
-      <p class="cap">{compact ? t('Just pretend') : t('Just pretend. In real life you would hold your phone to the till.')}</p>
-      <CardLine view={view} />
-      <div class="end">
-        {SHOPS.map((s) => <button type="button" key={s.merchant} class="btn soft wide" disabled={busy !== null || !can.shop} onClick={() => run(s.merchant, { do: 'shop', ...s })}><span>{t(s.merchant)}</span><span>{money(s.cents)}</span></button>)}
-        {back}
-      </div>
-    </>;
-  } else if (sheet === 'settle') {
-    body = <>
-      <h2>{ready ? t('Finish the trip') : t('Get the money back')}</h2>
-      <ul class="people">{view.members.map((m) => <li key={m.id}><i style={seatStyle(m.seat)} /><span>{m.id === me.id ? t('You') : m.name}</span><b>{money(m.back)}</b></li>)}</ul>
-      <p class="note">{view.back ? t('Everyone gets back what is left in the pot.') : t('Nothing is left in the pot.')}</p>
-      {view.onCardAtEnd > 0 && <div class="line dark">
-        {stays('{amount} stays on the card. You can still pay with it, but it cannot be paid out.')}
-        {can.freeze && !view.lastDay && button('lastday', 'Use it up first', { do: 'lastday', on: true })}
-      </div>}
-      <div class="end">
-        {button('settle', view.back ? t('Send {amount} back', { amount: money(view.back) }) : 'Close the trip', { do: 'settle' }, '', !can.settle)}
-        {back}
-      </div>
-    </>;
-  } else {
-    body = <>
-      <div class="big"><Amount cents={leftOf(view)} /></div>
-      <p class="cap">{ready ? (view.pot || view.cardGone ? t('left for all of you') : t('left for all of you, all of it on the card')) : card.status === 'issuing' && !view.cardGone ? t('in the pot. The card is being made.') : paying ? t('in the pot. Your money is on its way.') : view.needed > 0 && !story ? t('in the pot. {amount} more and you get the card.', { amount: money(view.needed) }) : t('in the pot')}</p>
-      {ready && can.freeze && !(story && !card.frozen) && <CardLine view={view} part={view.pot > 0} />}
-      {ready && view.lastDay && !open && !story && <p class="cap">{t('Last day: the card is not topped up by itself any more.')}</p>}
-      {checking ? <p class="line dark" role="status">{t('Checking the last payment')}</p>
-        : open ? <AskLine open={open} quiet={story} onMe={() => { setMine(true); setNotMe(null); }} />
-        : <LastLine view={view} me={me} story={story} button={button} />}
-      <Pot view={view} me={me} names={story && view.fees > 0} />
-      <div class="end">
-        {story && hint === 'shop' && button('shop', 'Pay', { do: 'shop', ...SHOPS[0] })}
-        {story && hint === 'freeze' && button('freeze', 'Freeze the card', { do: 'freeze', on: true })}
-        {story && hint === 'settle' && button('settle', 'Finish', { do: 'settle' })}
-        {!story && ready && <>
-          {can.freeze && <div class="two">
-            {button('freeze', card.frozen ? 'Unfreeze' : 'Freeze the card', { do: 'freeze', on: !card.frozen }, card.frozen ? '' : 'soft')}
-            {!card.frozen && !open && <button type="button" class={`btn ${hint === 'shop' ? 'hint' : ''}`} disabled={!can.shop} onClick={() => setSheet('shop')}>{t('Pay')}</button>}
-          </div>}
-          {!(compact && open) && <div class="mini">
-            {canAdd && <button type="button" onClick={() => setSheet('pay')}>{t('Pay in')}</button>}
-            <button type="button" aria-pressed={view.lastDay} disabled={busy !== null || !can.lastday} onClick={() => run('lastday', { do: 'lastday', on: !view.lastDay })}>{t('Last day')}</button>
-            <button type="button" class={hint === 'settle' ? 'hint' : ''} onClick={() => setSheet('settle')}>{t('Finish')}</button>
-          </div>}
-        </>}
-        {!story && card.status === 'none' && !paying && canAdd && <button type="button" class="btn soft" onClick={() => setSheet('pay')}>{me.paid ? t('Pay in more') : t('Pay in')}</button>}
-        {!story && !ready && can.settle && <button type="button" class="btn line" onClick={() => setSheet('settle')}>{t('Get the money back')}</button>}
-      </div>
-    </>;
-  }
-  return (
-    <section class={`phone ${compact ? 'compact' : 'full'} ${card.frozen && !view.settled ? 'is-frozen' : ''}`} style={seatStyle(me.seat)} aria-label={t('{name}’s phone', { name: me.name })}>
-      <div class="screen">
-        <header><i /><strong>{me.name}</strong></header>
-        {notice && <p class="line dark" role="status">{t(notice)}</p>}
-        {body}
-        {error && <p class="line error" role="alert">{error}</p>}
-      </div>
-    </section>
-  );
+/** What became of what somebody paid in. The lines add up to what comes back. */
+function Back({ view, me }: { view: TripView; me: PublicMember }) {
+  if (!me.paid) return <p class="news">{t('The trip is over, and everything is settled.')}</p>;
+  const { spent, costs, carried } = whereItWent(view, me.id), receipt = view.receipts.find((r) => r.kind === 'back' && r.members?.includes(me.id));
+  const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid on the trip'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
+  return <section class="payin">
+    <p class="home"><span>{receipt?.state === 'sending' ? t('On its way back to you') : t('Back to you')}</span><strong><Amount cents={me.back} /></strong></p>
+    <div class="tally sum-back">{rows.filter(([, c]) => c).map(([text, c]) => <div key={text}><span>{text}</span><span>{signed(c)}</span></div>)}<div class="now"><span>{t('Back to you')}</span><span>{usd(me.back)}</span></div></div>
+    <ReceiptLink receipt={receipt} />
+  </section>;
 }
 
-/** Short form on the phones that did not pay. "Not me" leads back here, so it can be changed. */
-const AskLine = ({ open, onMe, quiet }: { open: Purchase; onMe(): void; quiet?: boolean }) =>
-  <div class="line ask" aria-live="polite"><p><b>{t(open.merchant)}</b><b>−{short(open.cents)}</b></p>{!quiet && <><span>{t('Was it you?')}</span><button type="button" onClick={onMe}>{t('It was me')}</button></>}</div>;
-
-/** Why a purchase did not go through and, when the pot has the money, the way out of it. */
-function TooMuch({ view, last, button }: { view: TripView; last: Purchase; button: MakeButton }) {
-  const { card, can } = view;
-  if (view.cardGone) return <>{t('Not paid')}</>;
-  if (card.balance >= last.cents) return <>{t('Now there is enough on the card.')}{button('again', 'Pay now', { do: 'shop', merchant: last.merchant, cents: last.cents }, '', !can.shop || card.frozen)}</>;
-  if (card.loading) return <>{t('The card is being topped up.')}</>;
-  if (leftOf(view) < last.cents) return <>{t('Not paid: what you have left is not enough for that.')}</>;
-  if (!view.missing) return <>{t('Not paid: only {amount} is on the card. Loading more starts at {least} and costs {percent}%. The pot is too small for that.', { amount: short(card.balance), least: short(MIN_LOAD), percent: LOAD_FEE_PERCENT })}</>;
-  return <>{t('Not paid: only {amount} is on the card. The rest is safe in the pot. Loading more costs {fee}.', { amount: short(card.balance), fee: short(loadFee(view.missing)) })}{button('load', t('Load {amount} more', { amount: short(view.missing) }), { do: 'load', purchase: last.id }, '', !can.load)}</>;
+function People({ view, me }: { view: TripView; me: PublicMember }) {
+  const people = view.members.filter((m) => !m.example), examples = view.members.filter((m) => m.example), paid = view.members.filter((m) => m.paid).length;
+  const row = (key: string, name: string, cents: number) => <li key={key}><span>{name}</span><span>{cents ? usd(cents) : t('not yet')}</span></li>;
+  return <details class="people"><summary>{t('Who has paid in: {n}', { n: paid })}</summary><ul>
+    {people.filter((m) => !m.goes || m.paid || view.everyonePays).map((m) => row(m.id, m.id === me.id ? t('You') : said(m.name), m.paid))}
+    {examples.length > 0 && row('examples', t('{n} example families', { n: examples.length }), examples.reduce((s, m) => s + m.paid, 0))}
+  </ul></details>;
 }
 
-function LastLine({ view, me, story, button }: { view: TripView; me: PublicMember; story?: boolean; button: MakeButton }) {
-  const last = view.purchases.at(-1);
-  if (!last) return null;
-  if (!last.approved) return <div class="line dark" aria-live="polite"><b>{t(last.merchant)} {short(last.cents)}</b><br />{last.reason === 'limit' ? <TooMuch view={view} last={last} button={button} /> : last.reason === 'frozen' ? t('Not paid: the card is frozen') : t('Not paid')}</div>;
-  const who = view.members.find((m) => m.id === last.claimedBy);
-  if (!who) return null;
-  return <p class="line" aria-live="polite"><b>{t(last.merchant)} −{short(last.cents)}</b><br />{who.id === me.id ? (last.scope === 'self' ? t('Paid by you, just for you') : t('Paid by you, for everyone')) : last.scope === 'self' ? t('Paid by {name}, just for {name}', { name: who.name }) : t('Paid by {name}, for everyone', { name: who.name })}{!story && !view.lastDay && !view.cardGone && !view.card.frozen && view.pot >= loadCost(view.limit) && view.card.balance <= view.limit && <><br />{t('The card fills up to {amount} again by itself. Loading costs {percent}%.', { amount: short(view.limit), percent: LOAD_FEE_PERCENT })}</>}</p>;
-}
-
-function PaySheet({ view, me, start = view.suggested, own, compact, story, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; /** The open purchase they are about to take for themselves. */ own?: Purchase; compact?: boolean; story?: boolean; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {
-  const room = MAX_PAY - me.paid;
-  const picks = [...new Set([5000, start, 15000])].filter((c) => c <= room).sort((a, b) => a - b);
-  const [cents, setCents] = useState(start <= room ? start : picks[0] ?? STEP);
-  // With nothing left, or never paid in: part of this goes to what was bought before.
-  const sofar = !me.left && view.purchases.some((p) => p.approved && p.scope !== 'self' && p.id !== own?.id) ? partSoFar(view, leftOf(view) + (own?.cents ?? 0), me.id, cents) : 0;
+/** The whole screen of one person on a real phone, in the order in which they need it. */
+export function Phone({ view, me, send }: { view: TripView; me: PublicMember; send: Send }) {
+  const before = useBefore(view), may = mayAct(view, me), acts = may && !view.settled;
+  const going = view.members.filter((m) => m.goes).map((m) => said(m.name));
+  const pot = <section class="potpart"><h2>{t('In the pot: {amount}', { amount: usd(view.pot) })}</h2>{view.entries.length > 0 && <Pot view={view} />}</section>;
+  const left: ComponentChildren = view.settled && view.cards.map((c) => { const text = leftover(view, c, me.id); return text && <p key={c.id} class="news">{text}</p>; });
   return <>
-    <h2>{me.paid ? t('Pay in more') : t('How much do you pay in?')}</h2>
-    {story ? <div class="big">{short(cents)}</div> : <div class="big stepper">
-      <button type="button" aria-label={t('Ten dollars less')} disabled={cents <= STEP} onClick={() => setCents((c) => Math.max(STEP, c - STEP))}>−</button>
-      <output>{short(cents)}</output>
-      <button type="button" aria-label={t('Ten dollars more')} disabled={cents + STEP > room} onClick={() => setCents((c) => Math.min(room, c + STEP))}>+</button>
-    </div>}
-    {!compact && <div class="picks">{picks.map((c) => <button type="button" key={c} aria-pressed={c === cents} onClick={() => setCents(c)}>{short(c)}</button>)}</div>}
-    <Pot view={view} me={me} draft={cents} />
-    {sofar > 0 && <p class="note">{t('{amount} of this goes to what you have shared so far.', { amount: money(sofar) })}</p>}
-    {!compact && <p class="note">{t('The card costs {card} once and {percent}% on what is loaded. You share that. What is left at the end comes back to you.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>}
-    <div class="end">
-      <button type="button" class={`btn ${hint === 'pay' ? 'hint' : ''}`} disabled={busy !== null} onClick={() => onPay(cents)}>{busy === 'pay' ? t('One moment') : t(compact ? 'Pay in {amount}' : 'Pay in {amount} of test money', { amount: short(cents) })}</button>
-      {onBack && <button type="button" class="btn line" onClick={onBack}>{me.paid ? t('Back') : t('Not now')}</button>}
-    </div>
+    {view.notice && <p class="news" role="status">{t(view.notice)}</p>}
+    {acts ? <><h2>{t('In the pot: {amount}', { amount: usd(view.pot) })}</h2><Companion view={view} me={me} send={send} label={t('Your card')} /><PayIn view={view} me={me} send={send} /></>
+      : view.settled ? <><Back view={view} me={me} />{left}{pot}</>
+      : me.paid ? <>{pot}<PayIn view={view} me={me} send={send} /></> : <><PayIn view={view} me={me} send={send} />{pot}</>}
+    {!acts && !view.settled && view.cards.map((c) => { const text = cardNews(view, c, me.id); return text && <p key={c.id} class={`news ${c.frozen ? 'cold' : ''}`}>{text}</p>; })}
+    {view.entries.length > 0 && <section class="all"><h2>{t('All payments')}</h2><List view={view} before={before} total /></section>}
+    {!may && !view.settled && <p class="quiet">{view.everyonePays ? t('Pay in first, then you can take a card.') : going.length ? t(going.length === 1 ? 'You see every payment. Only {name} can pay from the pot.' : 'You see every payment. Only {names} can pay from the pot.', { name: going[0], names: list(going) }) : t('You see every payment. Only the people who go along can pay from the pot.')}</p>}
+    {may && <People view={view} me={me} />}
   </>;
 }

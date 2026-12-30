@@ -1,16 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Ref } from 'preact';
 import qrcode from 'qrcode-generator';
-import { whereItWent } from '../../src/core/ledger.ts';
-import type { PublicMember, TripView } from '../../src/core/protocol.ts';
-import { money, short, t } from './i18n.ts';
+import { LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
+import type { Entry, PublicCard, PublicMember, TripView } from '../../src/core/protocol.ts';
+import { of, said, signed, t, to, usd } from './i18n.ts';
 
-/** One colour per person, with the text colour that reads on it. */
-const LIGHT = '#fff', INK = '#10302B';
-export const SEATS: [string, string][] = [
-  ['#8C2451', LIGHT], ['#F26B4C', INK], ['#F0B429', INK], ['#86B86B', INK], ['#2F5D8C', LIGHT], ['#F3A9B5', INK],
-  ['#26706E', LIGHT], ['#E2C9A1', INK], ['#5B4A8A', LIGHT], ['#C9D36A', INK], ['#A3461F', LIGHT], ['#9CC9D6', INK],
-];
-export const seatStyle = (seat: number) => { const [bg, fg] = SEATS[seat % SEATS.length]; return { '--seat': bg, '--on-seat': fg }; };
+const INK = '#10302B';
 
 /** Counts from the old amount to the new one, so a change is seen as a change. */
 export function Amount({ cents }: { cents: number }) {
@@ -21,8 +16,8 @@ export function Amount({ cents }: { cents: number }) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { from.current = cents; setShown(cents); return; }
     const start = from.current, t0 = performance.now();
     let id = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 600), eased = 1 - (1 - k) ** 3;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 700), eased = 1 - (1 - k) ** 3;
       from.current = Math.round(start + (cents - start) * eased);
       setShown(from.current);
       if (k < 1) id = requestAnimationFrame(step);
@@ -30,111 +25,165 @@ export function Amount({ cents }: { cents: number }) {
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
   }, [cents]);
-  return <span class="amount">{money(shown)}</span>;
+  return <>{usd(shown)}</>;
 }
 
-export const freezerOf = (v: TripView) => v.members.find((m) => m.id === v.card.frozenBy);
-/** What the group still has: exactly what the layers add up to. */
-export const leftOf = (v: TripView) => v.members.reduce((s, m) => s + m.left, 0);
+// ---- who ---------------------------------------------------------------------------
 
-interface PotProps {
-  view: TripView;
-  /** Whose phone this is on; that layer is marked "You". */
-  me?: PublicMember;
-  /** An amount someone is about to pay in. */
-  draft?: number;
-  /** Only names on the layers: in the story their thickness says enough. */
-  names?: boolean;
+export const holderOf = (view: TripView, card: PublicCard): PublicMember => view.members.find((m) => m.id === card.holder)!;
+export const nameOf = (view: TripView, id?: string) => view.members.find((m) => m.id === id)?.name ?? '';
+export const paidIn = (view: TripView) => view.members.reduce((s, m) => s + m.paid, 0);
+
+function payers(view: TripView, e: Entry): string {
+  const paid = view.members.filter((m) => m.paid > 0), n = e.people ?? 0, examples = paid.filter((m) => m.example).length;
+  const who = examples ? (examples === n ? t('{n} example families', { n }) : t('{n} people, {examples} of them example families', { n, examples }))
+    : view.everyonePays || paid.some((m) => m.goes) ? (n === 1 ? t('1 person') : t('{n} people', { n }))
+    : n === 1 ? t('1 family') : t('{n} families', { n });
+  return e.each && n > 1 ? t('{who}, {each} each', { who, each: usd(e.each) }) : who;
 }
 
-/**
- * The pot: a glass with one layer per person. Heights are money, on one scale: layers are what
- * is left, the empty strips above them what is gone, and the whole glass what was paid in.
- */
-export function Pot({ view, me, draft = 0, names }: PotProps) {
-  const layers = view.members;
-  const paid = view.members.reduce((s, m) => s + m.paid, 0);
-  const bought = view.purchases.filter((p) => p.approved);
-  const last = bought.at(-1);
-  const before = bought.slice(0, -1).reduce((s, p) => s + p.cents, 0);
-  const waiting = view.card.status === 'none' && !view.settled;
-  const room = waiting ? Math.max(0, Math.max(1, view.members.length) * view.suggested - paid - draft) : 0;
-  const absent = waiting && !draft ? view.members.filter((m) => !m.paid) : [];
-  // After settling the layers stay as pale traces: this is what went back to whom.
-  const size = (m: PublicMember) => (view.settled ? m.back : m.left);
-  const text = view.settled ? t('The pot is empty. {parts}.', { parts: layers.map((m) => t('{amount} went back to {name}', { amount: money(m.back), name: m.name })).join(', ') }) : t('{amount} left. {parts}.', { amount: money(leftOf(view)), parts: layers.filter((m) => m.left > 0).map((m) => `${m.id === me?.id ? t('You') : m.name} ${money(m.left)}`).join(', ') });
-  return (
-    <div class="pot" role="img" aria-label={text}><div class="pot-in" style={{ '--rows': layers.length + 4 }}>
-      {layers.map((m) => (
-        <div key={m.id} class={`layer ${m.id === me?.id ? 'own' : ''} ${size(m) > 0 ? '' : 'none'} ${view.settled ? 'went' : ''}`} style={{ ...seatStyle(m.seat), flexGrow: size(m) }}>
-          <span><b>{m.id === me?.id ? t('You') : m.name}</b>{!names && <em>{view.settled ? '−' : ''}{short(size(m))}</em>}</span>
-        </div>
-      ))}
-      {draft > 0 && me && <div key="draft" class="layer own draft" style={{ ...seatStyle(me.seat), flexGrow: draft }}><span><b>{me.paid ? t('More') : t('You')}</b><em>{short(draft)}</em></span></div>}
-      {last && <div key={last.id} class={`gone ${last.claimedBy ? '' : 'new'}`} style={{ flexGrow: last.cents }}><span><b>{t(last.merchant)}</b><em>−{short(last.cents)}</em></span></div>}
-      {before > 0 && <div key="before" class="gone" style={{ flexGrow: before }}><span><b>{bought.length > 2 ? t('Earlier') : t(bought[0].merchant)}</b><em>−{short(before)}</em></span></div>}
-      {view.fees > 0 && <div key="fees" class="gone" style={{ flexGrow: view.fees }}><span><b>{t('Costs')}</b><em>−{short(view.fees)}</em></span></div>}
-      {view.settled && view.onCardAtEnd > 0 && <div key="stays" class="gone" style={{ flexGrow: view.onCardAtEnd }}><span><b>{t('Still on the card')}</b><em>−{short(view.onCardAtEnd)}</em></span></div>}
-      {room > 0 && <div key="room" class="gone room" style={{ flexGrow: room }}><span><b>{absent.length ? t('{names}: not yet', { names: absent.map((m) => m.id === me?.id ? t('You') : m.name).join(', ') }) : ''}</b></span></div>}
-    </div></div>
-  );
+// ---- the pot -----------------------------------------------------------------------
+
+/** What is still there and what is not, on one scale, and how much that is for each family. */
+export function Pot({ view, glass }: { view: TripView; glass?: Ref<HTMLDivElement> }) {
+  const paid = paidIn(view), away = paid - view.pot, n = view.members.filter((m) => m.paid > 0).length;
+  const part = view.pot / Math.max(1, n), step = part >= 1000 ? 100 : 1, each = Math.round(part / step) * step, about = each !== part;
+  const onCards = view.cards.some((c) => !c.closed && c.left > 0);
+  const per = view.everyonePays ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
+  return <div class="glass" ref={glass}>
+    {!paid ? <div class="away" style={{ flexGrow: 1 }}><b>{t('Still empty')}</b></div>
+      : view.settled ? <div class="away" style={{ flexGrow: 1 }}><b>{view.settling ? t('Empty: what was left is on its way back.') : view.everyonePays ? t('Empty: what was left is back with everyone.') : t('Empty: what was left is back with the families.')}</b></div>
+      : <>
+        {view.pot > 0 && <div class="here" style={{ flexGrow: view.pot }}><b>{t('Left: {amount}', { amount: usd(view.pot) })}</b><span>{per}</span></div>}
+        {away > 0 && <div class="away" style={{ flexGrow: away }}><b>{t(onCards ? 'Not in the pot any more: {amount}' : 'Spent: {amount}', { amount: usd(away) })}</b></div>}
+      </>}
+  </div>;
 }
 
-/** At the end, on one phone: the own money only, from what was paid in to what comes back. */
-export function OwnPot({ view, me, stays }: { view: TripView; me: PublicMember; /** What to call the part that is neither spent nor back. */ stays: string }) {
-  const { spent, carried, costs } = whereItWent(view, me.id);
-  // Money from the others has no height of its own: it is part of what was spent.
-  const parts = ([[stays, me.left, me.left], [t('Spent'), spent, spent + Math.min(0, carried)], [t(carried > 0 ? 'For others' : 'From the others'), carried, Math.max(0, carried)], [t('Costs'), costs, costs]] as [name: string, cents: number, height: number][]).filter(([, cents]) => cents);
-  const signed = (cents: number) => `${cents < 0 ? '+' : '−'}${money(Math.abs(cents))}`;
-  return (
-    <div class="pot" role="img" aria-label={`${t('You paid in {paid}, {back} comes back.', { paid: money(me.paid), back: money(me.back) })} ${parts.map(([name, c]) => `${name} ${signed(c)}`).join(', ')}`}><div class="pot-in">
-      {me.back > 0 && <div class="layer own" style={{ ...seatStyle(me.seat), flexGrow: me.back }}><span><b>{t('Back to you')}</b><em>{money(me.back)}</em></span></div>}
-      {parts.map(([name, cents, height]) => <div key={name} class="gone row" style={{ flexGrow: height }}><span><b>{name}</b><em>{signed(cents)}</em></span></div>)}
-    </div></div>
-  );
+/** What one entry says. `by` is the small line below it. */
+function say(view: TripView, e: Entry): { text: string; by?: string } {
+  const card = view.cards.find((c) => c.id === e.card), name = card ? holderOf(view, card).name : '';
+  switch (e.kind) {
+    case 'in': return { text: t('Paid in'), by: payers(view, e) };
+    case 'card': return { text: t('Card for {name}', { name: to(name) }) };
+    case 'bill': return { text: said(e.merchant!), by: t('paid by {name}', { name: to(name) }) };
+    case 'load': return { text: t(!e.cents ? 'Money fetched onto {of} card' : card?.loading ? 'On its way to {of} card' : 'On {of} card', { of: of(name) }) };
+    case 'lost': return { text: t(card?.closed ? 'Lost with {of} card' : 'Never arrived on {of} card', { of: of(name) }) };
+    case 'over': return { text: t('Not paid from the pot') };
+    case 'back': return { text: t('Back to everyone'), by: e.each ? (view.everyonePays ? t('{each} per person', { each: usd(e.each) }) : t('{each} per family', { each: usd(e.each) })) : undefined };
+  }
+}
+const same = (a: Entry, b: Entry) => JSON.stringify(a) === JSON.stringify(b);
+const isNew = (e: Entry, before?: Entry[]) => !!before && !before.some((x) => same(x, e));
+
+/** The entries before the last change, so that what is new can be marked. */
+export function useBefore(view: TripView): Entry[] | undefined {
+  const known = useRef<{ now: Entry[]; before?: Entry[] }>({ now: view.entries });
+  const { now } = known.current;
+  if (now !== view.entries && (now.length !== view.entries.length || !view.entries.every((e, i) => same(e, now[i])))) known.current = { now: view.entries, before: now };
+  return known.current.before;
 }
 
-const cardState = (v: TripView) => v.card.status === 'none' ? 'empty' : v.card.status === 'issuing' ? 'making' : v.card.frozen ? 'frozen' : 'on';
-
-/** The virtual card, filled from the same layers up to the small amount it carries. */
-export function CardFace({ view, plain }: { view: TripView; /** A picture of the card, without its amount. */ plain?: boolean }) {
-  const { card } = view, state = cardState(view), by = freezerOf(view);
-  const live = state === 'on' || state === 'frozen';
-  const says = state === 'frozen' ? (by ? t('Frozen by {name}', { name: by.name }) : t('Frozen')) : state === 'on' ? (card.loading > 0 ? t('Topping up') : t('Virtual card')) : state === 'making' ? t('Being made') : '';
-  return (
-    <div class={`card ${state}`} role="img" aria-label={t('Virtual card for {name}. {says}', { name: t(view.name), says: live && !plain ? `${money(card.balance)}. ${says}` : says })}>
-      <div class="card-row"><b>{t(view.name)}</b><Waves /></div>
-      <div class="card-sum">{plain ? '' : live ? <Amount cents={card.balance} /> : state === 'making' ? t('One moment') : t('No card yet')}</div>
-      <MiniLayers view={view} full={plain} />
-      <div class="card-row"><span>{card.last4 && !card.frozen && !plain ? `•••• ${card.last4}` : ''}</span><span class="says">{says || t('Virtual card')}</span></div>
-    </div>
-  );
+/** The sum beside the pot: every amount that made it what it is, in as few lines as possible. */
+export function Tally({ view, before }: { view: TripView; before?: Entry[] }) {
+  const list = view.entries, cards = list.filter((e) => e.kind === 'card'), bills = list.filter((e) => e.kind === 'bill'), many = bills.length > 3;
+  const add = (all: Entry[], what: 'cents' | 'fee') => all.reduce((s, e) => s + e[what], 0);
+  const row = (key: string, text: string, cents: number, fresh: boolean) => <div key={key} class={fresh ? 'fresh' : ''}><span>{text}</span><span>{signed(cents)}</span></div>;
+  const two = (e: Entry, i: number) => [
+    e.cents !== 0 && row(`${i}`, say(view, e).text, e.cents, isNew(e, before)),
+    e.fee !== 0 && row(`${i}f`, t('Fee for that, {percent}%', { percent: LOAD_FEE_PERCENT }), e.fee, isNew(e, before)),
+  ];
+  return <div class="tally">
+    {!list.length && row('none', t('paid in'), 0, false)}
+    {list.filter((e) => e.kind === 'in').map((e) => row('in', payers(view, e), e.cents, isNew(e, before)))}
+    {cards.length > 0 && row('cards', cards.length === 1 ? t('1 card') : t('{n} cards', { n: cards.length }), add(cards, 'cents'), cards.some((e) => isNew(e, before)))}
+    {many && [row('bills', t('{n} payments', { n: bills.length }), add(bills, 'cents'), bills.some((e) => isNew(e, before))), row('fees', t('Fees for that, {percent}%', { percent: LOAD_FEE_PERCENT }), add(bills, 'fee'), bills.some((e) => isNew(e, before)))]}
+    {list.map((e, i) => (e.kind === 'in' || e.kind === 'card' || e.kind === 'back' || (many && e.kind === 'bill') ? null : two(e, i)))}
+    {list.filter((e) => e.kind === 'back').map((e) => row('back', t('back to everyone'), e.cents, isNew(e, before)))}
+    {list.length > 1 && <div class="now"><span>{t('in the pot')}</span><span>{usd(view.pot)}</span></div>}
+  </div>;
 }
 
-function MiniLayers({ view, full }: { view: TripView; /** A picture of a card that is not made yet. */ full?: boolean }) {
-  const share = view.card.status === 'active' ? Math.min(1, view.card.balance / view.limit) : full ? 1 : 0;
-  return <div class="card-fill"><div style={{ '--level': share }}>{view.members.map((m) => <i key={m.id} style={{ ...seatStyle(m.seat), flexGrow: m.paid }} />)}</div></div>;
+/** The list on the phones: every amount in the order in which it happened, each with its fee. */
+export function List({ view, before, total }: { view: TripView; before?: Entry[]; /** Ends with what is in the pot. */ total?: boolean }) {
+  return <>
+    <ul class="feed list">
+      {view.entries.map((e, i) => { const { text, by } = say(view, e); return <li key={i} class={isNew(e, before) ? 'fresh' : ''}>
+        <p><span>{text}</span>{e.cents !== 0 && <span>{signed(e.cents)}</span>}</p>
+        {by && <small>{by}</small>}
+        {e.fee !== 0 && <p class="fee"><span>{t('Fee, {percent}%', { percent: LOAD_FEE_PERCENT })}</span><span>{signed(e.fee)}</span></p>}
+      </li>; })}
+    </ul>
+    {total && view.entries.length > 1 && <p class="total"><span>{t('In the pot now')}</span><span>{usd(view.pot)}</span></p>}
+  </>;
 }
 
-/** The card as one line on a phone. */
-export function CardLine({ view, part }: { view: TripView; /** Below an amount that holds the card's money too: says so. */ part?: boolean }) {
-  const by = freezerOf(view), { card } = view;
-  return (
-    <div class={`card-line ${card.frozen ? 'frozen' : ''}`}>
-      <span class="tiny-card" aria-hidden="true"><MiniLayers view={view} /></span>
-      <span>{card.frozen ? (by ? t('Frozen by {name}', { name: by.name }) : t('Frozen')) : t(card.loading > 0 ? '{amount} on it, topping up' : part ? '{amount} of it on the card' : '{amount} on the card', { amount: short(card.balance) })}</span>
-    </div>
-  );
+// ---- the cards ---------------------------------------------------------------------
+
+const word = (c: PublicCard) => (c.closed === 'lost' ? t('lost') : c.closed ? t('gone') : c.frozen ? t('frozen') : c.checking ? t('being checked') : c.loading ? t('{amount} is on its way', { amount: usd(c.loading) }) : c.balance ? t('ready to pay') : t('empty'));
+
+/** The card as it stands on a phone. */
+export function PCard({ card, title, box }: { card: PublicCard; title: string; box?: Ref<HTMLDivElement> }) {
+  const full = !card.closed && !card.frozen && card.balance > 0;
+  return <div ref={box} class={`pcard ${full ? 'full' : ''} ${card.frozen || card.closed ? 'ice' : ''}`}><div class="fill" /><b>{title}</b><strong>{usd(card.closed ? card.left : card.balance)}</strong><small>{word(card)}</small></div>;
 }
 
-const Waves = () => <svg class="waves" viewBox="0 0 18 22" aria-hidden="true"><path d="M2 8a7 7 0 0 1 0 6M6.500 5a12 12 0 0 1 0 12M11 2a18 18 0 0 1 0 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>;
+/** What everyone should know about a card, in one sentence, or null when there is nothing to say. `me`: who reads it. */
+export function cardNews(view: TripView, card: PublicCard, me?: string): string | null {
+  const own = card.holder === me, whose = own ? t('your') : of(holderOf(view, card).name), amount = usd(card.left);
+  if (card.closed) {
+    const by = said(nameOf(view, card.lostBy)), what = card.closed === 'gone' ? (own ? t('Your card does not work any more.') : t('{of} card does not work any more.', { of: whose }))
+      : own ? t('{by} reported your card as lost. It is closed for good.', { by }) : card.lostBy === me ? t('You reported {of} card as lost. It is closed for good.', { of: whose }) : t('{by} reported {of} card as lost. It is closed for good.', { by, of: whose });
+    return [what, card.notice && t(card.notice), card.left ? t('The {amount} on it is lost for everyone.', { amount }) : t('There was no money on it.')].filter(Boolean).join(' ');
+  }
+  if (card.checking) return own ? t('We are asking the card service about your card. Until the answer is there, nobody can pay with it.') : t('We are asking the card service about {of} card. Until the answer is there, nobody can pay with it.', { of: whose });
+  if (card.frozen) {
+    const by = said(nameOf(view, card.frozenBy));
+    if (own) return card.frozenBy === me ? t('You froze your card. Nobody can pay with it.') : by ? t('{by} froze your card. Nobody can pay with it.', { by }) : t('Your card is frozen. Nobody can pay with it.');
+    return card.frozenBy === me ? t('You froze {of} card. Nobody can pay with it.', { of: whose }) : by ? t('{by} froze {of} card. Nobody can pay with it.', { by, of: whose }) : t('{of} card is frozen. Nobody can pay with it.', { of: whose });
+  }
+  return card.notice ? t(card.notice) : null;
+}
 
-export function Qr({ text }: { text: string }) {
+/** Whose the money is that is still on a card when the trip ends. It cannot go back into the pot. */
+export function leftover(view: TripView, card: PublicCard, me?: string): string | null {
+  if (card.closed || !card.left) return null;
+  const own = card.holder === me, name = said(holderOf(view, card).name), values = { amount: usd(card.left), of: own ? t('your') : of(name), name, owes: usd(card.owes) };
+  if (card.owes >= card.left) return t('{amount} is still on {of} card. It cannot go back into the pot, but it belongs to everyone who paid in.', values);
+  if (card.owes) return t('{amount} is still on {of} card and cannot go back into the pot. {owes} of it belongs to the others.', values);
+  return own ? t('{amount} is still on your card and cannot go back into the pot. It is part of what you get back.', values) : t('{amount} is still on {of} card and cannot go back into the pot. It is part of what {name} gets back.', values);
+}
+
+// ---- small things ------------------------------------------------------------------
+
+export function Qr({ text, label }: { text: string; label: string }) {
   const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
   const n = qr.getModuleCount();
   let d = '';
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
-  return <svg class="qr" viewBox={`-2 -2 ${n + 4} ${n + 4}`} role="img" aria-label={t('QR code with the link to this trip')}><rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#fff" /><path d={d} fill={INK} /></svg>;
+  return <svg class="qr" viewBox={`-2 -2 ${n + 4} ${n + 4}`} role="img" aria-label={label}><rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#fff" /><path d={d} fill={INK} /></svg>;
 }
 
-export const Mark = () => <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="#fff" /><path d="M5 11h22v5H5z" fill="#F0B429" /><path d="M5 16h22v6H5z" fill="#F26B4C" /><path d="M5 22h22v1a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z" fill="#8C2451" /><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="none" stroke={INK} stroke-width="3" stroke-linecap="round" /></svg>;
+/** One link to pass on: what it is for, a code to scan, and buttons to copy or send it. */
+export function Invite({ title, text, url, hidden }: { title: string; text: string; url: string; /** The link lets people spend money: it is not written out. */ hidden?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { prompt(title, url); } };
+  return <section class="invite">
+    <Qr text={url} label={t('Code to scan: {title}', { title })} />
+    <div>
+      <h3>{title}</h3>
+      <p>{text}</p>
+      {!hidden && <p class="url">{url.replace(/^https?:\/\//, '')}</p>}
+      <div class="two">
+        <button type="button" class="btn soft" onClick={copy}>{copied ? t('Copied') : t('Copy the link')}</button>
+        {'share' in navigator && <button type="button" class="btn soft" onClick={() => navigator.share({ title: 'Potluck Card', url }).catch(() => {})}>{t('Send')}</button>}
+      </div>
+    </div>
+  </section>;
+}
+export const FamilyInvite = ({ url, everyone }: { url: string; /** Friends: there is only this one link. */ everyone?: boolean }) => everyone
+  ? <Invite title={t('Link for everyone')} text={t('Whoever has it pays in, sees everything and can then pay from the pot as well.')} url={url} />
+  : <Invite title={t('Link for the families')} text={t('Whoever has it pays in and sees every payment, but cannot spend anything.')} url={url} />;
+export const CompanionInvite = ({ url }: { url: string }) => <Invite title={t('Link for those who go along')} text={t('Whoever has it can take a card and spend the money in the pot. Give it only to people who go along.')} url={url} hidden />;
+
+export const Mark = () => <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="#fff" /><path d="M5 14h22v9a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z" fill="#86B86B" /><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="none" stroke={INK} stroke-width="3" stroke-linecap="round" /></svg>;

@@ -1,5 +1,6 @@
 // English is written in the code, German comes from de.ts. The page starts in English, and in
 // German where the browser is German; the link at the top changes it for good.
+import { WORDS } from '../../src/core/example.ts';
 import { de } from './de.ts';
 
 export type Lang = 'en' | 'de';
@@ -15,17 +16,30 @@ const pick = (): Lang => {
 export const lang: Lang = pick();
 document.documentElement.lang = lang;
 
-/** Unknown texts, such as a shop name someone typed, stay as they are. */
 export function t(text: string, values: Record<string, string | number> = {}): string {
   const said = lang === 'de' && Object.hasOwn(de, text) ? de[text] : text;
   return said.replace(/\{(\w+)\}/g, (all, name) => (name in values ? String(values[name]) : all));
 }
 
+/** Names and shops: those of the demo in the language of the page, what somebody typed as it is. */
+export const said = (word: string) => (WORDS.includes(word) ? t(word) : word);
+/** The other way round: what goes to the server is the same in both languages. */
+export const unsaid = (word: string) => WORDS.find((w) => t(w) === word) ?? word;
+/** After "by" and "for" German says "Herrn Klein". */
+export const to = (name: string) => (lang === 'de' ? said(name).replace(/^Herr (?=\S)/, 'Herrn ') : said(name));
+/** Whose: "Ms Weber’s", "Frau Webers", "Herrn Kleins", "Jonas’". */
+export const of = (name: string) => to(name) + (lang === 'en' ? '’s' : /[sßxz]$/i.test(name) ? '’' : 's');
+export const list = (names: string[]) => new Intl.ListFormat(lang === 'de' ? 'de-DE' : 'en-US').format(names);
+
 const format = (dollars: number, digits: number) => {
   const n = dollars.toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return lang === 'de' ? `${n}\u00A0$` : `$${n}`;
 };
-export const money = (cents: number) => format(cents / 100, 2);
-export const short = (cents: number) => format(cents / 100, cents % 100 ? 2 : 0);
+/** Exact, whole dollars without cents. */
+export const usd = (cents: number) => format(cents / 100, cents % 100 ? 2 : 0);
+/** As it stands in a list: with a minus when it went out of the pot. */
+export const signed = (cents: number) => (cents < 0 ? `−${usd(-cents)}` : usd(cents));
+/** As somebody would type it. */
+export const plain = (cents: number) => (cents / 100).toFixed(cents % 100 ? 2 : 0).replace('.', lang === 'de' ? ',' : '.');
 
-document.title = `Potluck Card: ${t('One card for the whole trip.')}`;
+document.title = `Potluck Card: ${t('One pot for the class trip')}`;

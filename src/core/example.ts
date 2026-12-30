@@ -3,6 +3,7 @@
 // costs, and the two people who go along pay from it.
 import * as L from './ledger.ts';
 
+export const TRIP = 'Class 7b at the sea';
 export const FAMILIES = 24;
 export const EACH = 15_000;
 /** The two who go along, in the order in which they take their card. */
@@ -10,6 +11,10 @@ export const COMPANIONS = ['Ms Weber', 'Mr Klein'];
 /** Who pays which of the two bills: the first one the accommodation, the second one the bus. */
 export const HOTEL = { merchant: 'Accommodation', cents: 228_000 };
 export const BUS = { merchant: 'Bus', cents: 90_000 };
+/** What a companion can pick while trying it out, with an amount to go with it. */
+export const SHOPS = [HOTEL, BUS, { merchant: 'Museum', cents: 14_400 }, { merchant: 'Ice cream', cents: 6_240 }];
+/** The names that the page and the server give by themselves. The page shows them in its own language; what somebody typed stays as it is. */
+export const WORDS = [TRIP, ...COMPANIONS, ...SHOPS.map((s) => s.merchant), 'Bill', 'Shop'];
 
 function play() {
   const l = L.newLedger();
