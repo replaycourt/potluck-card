@@ -98,7 +98,7 @@ function TripPage({ code }: { code: string }) {
         <p>Scan this, or open the link:</p>
         <p class="url">{url.replace(/^https?:\/\//, '')}</p>
         <div class="two">
-          <button type="button" class="btn soft" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
+          <button type="button" class="btn soft" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
           {'share' in navigator && <button type="button" class="btn soft" onClick={() => navigator.share({ title: `Potluck Card: ${view.name}`, url }).catch(() => {})}>Send</button>}
         </div>
         <button type="button" class="btn line" onClick={() => setInviting(false)}>Close</button>

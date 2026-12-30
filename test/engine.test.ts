@@ -239,12 +239,13 @@ test('a trip ends on time, whatever is still open, and writes nothing afterwards
   };
   for (const [name, make] of Object.entries(open)) {
     down = false;
-    const { restart, ring, clock, store, over } = await make();
+    const { who, restart, ring, clock, store, over } = await make();
     const again = restart(); // the object slept or moved meanwhile
     let rings = 0;
     while (!over.removed) { assert.ok(++rings < 20_000, `${name}: never ends`); await ring(again); }
     assert.ok(clock.t >= 48 * 3_600_000 && clock.t < 48.1 * 3_600_000, `${name}: ended at ${clock.t / 3_600_000} h`);
     await again.step();
+    await again.act(who[0], { do: 'lastday', on: true }); // someone taps at the last moment
     assert.equal(store.json, '', `${name}: wrote after the end`);
   }
 });
