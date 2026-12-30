@@ -56,3 +56,8 @@ test('no call to Solana waits without end', async () => {
   assert.ok(Date.now() - t0 < 3000);
   silent.closeAllConnections(); silent.close();
 });
+
+test('an answer that does not say what happened counts as lost', async () => {
+  for (const body of [{}, { transaction: { id: 't' } }, { balance_usd: 1 }]) await assert.rejects(new Vibed('vbd_test_x', undefined, answer(body)).simulatePurchase('c', 100, 'X'), (e) => e instanceof VibedError && e.temporary);
+  await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ id: 'c' })).freeze('c', true, 'k'), (e) => e instanceof VibedError && e.temporary);
+});

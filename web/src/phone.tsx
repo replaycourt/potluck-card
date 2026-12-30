@@ -45,6 +45,9 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
   useEffect(() => { if (view.settled) setSheet(null); }, [view.settled]);
   useEffect(() => { if (open) setSheet(null); else setMine(false); }, [open?.id]);
 
+  const latest = view.purchases.at(-1);
+  useEffect(() => { if (latest && !latest.approved) setMine(false); }, [latest?.id]); // declined: there is nothing to ask
+
   const run = async (key: string, action: Action) => {
     setBusy(key); setError(null);
     if (action.do === 'shop') { setMine(true); setNotMe(null); }

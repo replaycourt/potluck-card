@@ -26,6 +26,7 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 | Money rules, whole cents, no network | `src/core/ledger.ts` |
 | One trip: actions, and what is due next, all of it saved | `src/worker/engine.ts` |
 | The only loop, and the only place that ends a trip | `src/worker/driver.ts` |
+| All calls to Vibed, one at a time for the whole server | `src/worker/line.ts` |
 | Vibed Cards API client, refuses live keys and live answers | `src/worker/vibed.ts` |
 | Solana devnet transfers, refuses any other network | `src/worker/solana.ts` |
 | API, one Durable Object per trip, WebSockets | `src/worker/index.ts` |
@@ -35,12 +36,15 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 
 **When an answer gets lost:** balance, purchases and whether the card is frozen are only ever read from the Cards API, never worked out on our side. After every command the server looks what happened, and until it could look, nobody can pay. Money that may have reached the card service comes back into the pot only when the service reports that it failed.
 
+**One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So every call goes through one queue (`line.ts`); never call Vibed directly, always go through the queue.
+
 **On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one hundredth of the amount shown ($1 on the page moves 0.01 test USDC). If devnet is down, the trip goes on and the page says that a step is not on chain.
 
 ## Known limits
 
 - A purchase the card service reports only after a trip was settled is not shared out any more.
 - Twelve people, $500 each and 100 purchases per trip. Trips are deleted after 48 hours, or 6 hours after settling.
+- A payment waits for a call to the card that is already running. With very many visitors at once it stays on "sending" a little longer; nothing gets lost.
 - One visitor can start 20 trips per hour.
 
 ## Run it

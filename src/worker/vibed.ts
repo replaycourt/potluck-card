@@ -61,7 +61,11 @@ export class Vibed {
     if (list.stale) throw new VibedError(503, 'STALE', 'Only an old list is available');
     return list.data;
   }
-  freeze(id: string, on: boolean, key: string) { return this.call<{ id: string; status: string }>('POST', `/cards/${encodeURIComponent(id)}/${on ? 'freeze' : 'unfreeze'}`, undefined, key); }
+  async freeze(id: string, on: boolean, key: string) {
+    const answer = await this.call<{ id: string; status: string }>('POST', `/cards/${encodeURIComponent(id)}/${on ? 'freeze' : 'unfreeze'}`, undefined, key);
+    if (answer.status !== 'frozen' && answer.status !== 'active') throw new VibedError(502, 'BAD_ANSWER', 'The answer does not say what happened');
+    return answer;
+  }
 
   // Sandbox only: what the outside world would do.
   simulatePaid(id: string, key: string) { return this.call<VibedPayment>('POST', `/sandbox/payments/${encodeURIComponent(id)}/pay`, undefined, key); }
@@ -71,8 +75,10 @@ export class Vibed {
    * frozen card and a purchase above the balance. It does not honour an Idempotency-Key here,
    * so after a lost answer look at transactions() instead of asking again.
    */
-  simulatePurchase(id: string, amount: number, merchant: string) {
-    return this.call<{ transaction: VibedTx; balance_usd: number }>('POST', `/sandbox/cards/${encodeURIComponent(id)}/transactions`, { amount_usd: usd(amount), merchant, outcome: 'approved' });
+  async simulatePurchase(id: string, amount: number, merchant: string) {
+    const answer = await this.call<{ transaction: VibedTx; balance_usd: number }>('POST', `/sandbox/cards/${encodeURIComponent(id)}/transactions`, { amount_usd: usd(amount), merchant, outcome: 'approved' });
+    if (!answer.transaction?.id || typeof answer.balance_usd !== 'number') throw new VibedError(502, 'BAD_ANSWER', 'The answer does not say what happened');
+    return answer;
   }
 }
 

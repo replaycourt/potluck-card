@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Line } from '../src/worker/line.ts';
+import { Line, passOn } from '../src/worker/line.ts';
 
 const tick = () => new Promise<void>((r) => setImmediate(r));
 
@@ -24,4 +24,26 @@ test('who waited too long, or finds the line full, was never started', async () 
   assert.deepEqual(await Promise.all([line.run(work), line.run(work), line.run(work)]), ['done', null, null]);
   assert.equal(started, 1);
   assert.equal(await line.run(work), 'done', 'and the line goes on');
+});
+
+const ask = (body?: unknown) => new Request('https://vibed.cards/api/v1/x', { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer k', 'Idempotency-Key': 'i' }, body: body ? JSON.stringify(body) : undefined });
+
+test('a call is passed on as it is, and the answer comes back with its waiting time', async () => {
+  let seen: any;
+  const out = (async (url: string, init: RequestInit) => { seen = { url, method: init.method, body: init.body, key: new Headers(init.headers).get('Idempotency-Key') }; return new Response('{"error":{}}', { status: 503, headers: { 'Retry-After': '7', 'Set-Cookie': 'no' } }); }) as unknown as typeof fetch;
+  const r = await passOn(new Line(() => 0), ask({ a: 1 }), out);
+  assert.deepEqual(seen, { url: 'https://vibed.cards/api/v1/x', method: 'POST', body: '{"a":1}', key: 'i' });
+  assert.deepEqual([r.status, r.headers.get('Retry-After'), r.headers.get('Set-Cookie'), await r.text()], [503, '7', null, '{"error":{}}']);
+});
+
+test('a call without an answer is given up, a full line says so without sending', async () => {
+  const silent = ((_: string, init: RequestInit) => new Promise((_ok, no) => { init.signal!.addEventListener('abort', () => no(init.signal!.reason)); })) as unknown as typeof fetch;
+  const line = new Line(() => 0, 1000, 1);
+  const alive = setTimeout(() => {}, 2000); // the time limit alone does not keep node running
+  const first = passOn(line, ask(), silent, 60);
+  const second = await passOn(line, ask(), silent, 60); // comes while the first still waits for its start
+  assert.equal(second.status, 503);
+  assert.equal((await second.json() as any).error.code, 'LINE_FULL');
+  await assert.rejects(first);
+  clearTimeout(alive);
 });

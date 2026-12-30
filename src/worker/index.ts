@@ -6,7 +6,7 @@ import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { Devnet, type Party } from './solana.ts';
-import { Line, MAX_CALL } from './line.ts';
+import { Line, passOn } from './line.ts';
 import { validSignature, Vibed, VibedError } from './vibed.ts';
 
 export interface Env {
@@ -120,7 +120,7 @@ export class Trip extends DurableObject<Env> {
   }
 
   /** The card service says something happened on this trip's card. */
-  async sync(event: string): Promise<void> { try { await this.engine?.sync(event); } finally { this.work(); } }
+  async sync(data: unknown): Promise<void> { try { await this.engine?.sync(data); } finally { this.work(); } }
 
   override async fetch(_request: Request): Promise<Response> {
     if (!this.engine) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');
@@ -137,14 +137,7 @@ export class Trip extends DurableObject<Env> {
 /** All calls to the card service, one after the other for the whole server. See line.ts. */
 export class Queue extends DurableObject<Env> {
   private line = new Line(() => Date.now());
-  override async fetch(request: Request): Promise<Response> {
-    const body = request.body ? await request.text() : undefined;
-    const answer = await this.line.run(async () => {
-      const r = await fetch(request.url, { method: request.method, headers: request.headers, body, signal: AbortSignal.timeout(MAX_CALL) });
-      return new Response(await r.text(), { status: r.status, headers: r.headers.has('Retry-After') ? { 'Retry-After': r.headers.get('Retry-After')! } : {} });
-    });
-    return answer ?? fail(503, 'LINE_FULL', 'Too many calls are waiting.');
-  }
+  override fetch(request: Request): Promise<Response> { return passOn(this.line, request, (...a) => fetch(...a)); }
 }
 
 /** Counts new trips, so nobody uses up the sandbox for everybody else. Keeps counters only. */
@@ -182,7 +175,7 @@ export default {
       if (!env.VIBED_WEBHOOK_SECRET || !(await validSignature(env.VIBED_WEBHOOK_SECRET, raw, request.headers.get('x-vibed-signature')))) return fail(401, 'BAD_SIGNATURE', 'Bad signature.');
       let event: any; try { event = JSON.parse(raw); } catch { return fail(400, 'BAD_JSON', 'Bad body.'); }
       const code = String(event?.data?.client_ref ?? '');
-      if (event?.livemode === false && event?.type === 'card.transaction' && CODE.test(code)) await env.TRIP.get(env.TRIP.idFromName(code)).sync(raw);
+      if (event?.livemode === false && event?.type === 'card.transaction' && CODE.test(code)) await env.TRIP.get(env.TRIP.idFromName(code)).sync(event.data);
       return json({ ok: true });
     }
 

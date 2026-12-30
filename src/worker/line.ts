@@ -22,3 +22,14 @@ export class Line {
 }
 export const MAX_WAIT = 30_000;
 export const MAX_CALL = 12_000;
+
+/** Passes a call on when it is its turn. 503 without an answer from outside means: never sent. */
+export async function passOn(line: Line, request: Request, out: typeof fetch, longest = MAX_CALL): Promise<Response> {
+  const body = request.body ? await request.text() : undefined;
+  const answer = await line.run(async () => {
+    const r = await out(request.url, { method: request.method, headers: request.headers, body, signal: AbortSignal.timeout(longest) });
+    const again = r.headers.get('Retry-After');
+    return new Response(await r.text(), { status: r.status, headers: again ? { 'Retry-After': again } : {} });
+  });
+  return answer ?? Response.json({ error: { code: 'LINE_FULL', message: 'Too many calls are waiting.' } }, { status: 503 });
+}

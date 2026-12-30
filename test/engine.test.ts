@@ -319,8 +319,8 @@ test('a live answer ends all card work of the trip, wherever it comes', async ()
 
 test('a purchase the card service reports by itself appears once', async () => {
   const { e, vibed } = await setup();
-  await vibed.simulatePurchase(cards(vibed)[0].id, 1240, 'Tram tickets');
-  await Promise.all([e.sync(), e.sync()]);
+  const { transaction } = await vibed.simulatePurchase(cards(vibed)[0].id, 1240, 'Tram tickets');
+  await Promise.all([e.sync({ transaction }), e.sync(transaction), e.sync({ card_id: 'x' })]);
   assert.deepEqual(e.view().purchases.map((p) => [p.merchant, p.cents, p.approved]), [['Tram tickets', 1240, true]]);
   agree(e, vibed);
 });
@@ -330,10 +330,12 @@ test('a pending purchase holds money, and what becomes of it is taken over', asy
   const id = cards(vibed)[0].id;
   await vibed.simulatePurchase(id, 1000, 'Hotel');
   vibed.state.txs[id][0].status = 'pending';
-  await e.sync();
+  await e.sync({ transaction: vibed.state.txs[id][0] });
   assert.equal(e.view().purchases[0].approved, true);
   vibed.state.txs[id][0].status = 'declined'; vibed.state.cards[id].balance_usd = 60;
-  await e.sync();
+  await e.sync({ transaction: { ...vibed.state.txs[id][0], status: 'pending' } });
+  assert.equal(e.view().purchases[0].approved, true, 'the same news again is none');
+  await e.sync({ transaction: vibed.state.txs[id][0] });
   assert.equal(e.view().purchases[0].approved, false);
   agree(e, vibed);
 });
@@ -540,7 +542,9 @@ test('an answered command needs one call, and news about it needs none', async (
   const calls = async (fn: () => Promise<unknown>) => { const before = count.n; await fn(); return count.n - before; };
   assert.equal(count.n, 4, 'a new card');
   assert.equal(await calls(() => e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 4000 })), 1);
-  assert.equal(await calls(() => e.sync(JSON.stringify({ data: { transaction: { id: e.view().purchases[0].id } } }))), 0);
+  const known = Object.values(vibed.state.txs)[0][0];
+  assert.equal(await calls(() => e.sync({ card_id: 'c', transaction: known })), 0);
+  assert.equal(await calls(() => e.sync({ transaction: { id: known.id } })), 2, 'news without a status is looked up');
   assert.equal(await calls(async () => { await e.act(who[0], { do: 'claim', purchase: e.view().purchases[0].id, scope: 'everyone' }); await idle(); }), 3, 'a refill');
   assert.equal(await calls(() => e.act(who[0], { do: 'freeze', on: true })), 1);
   agree(e, vibed);
@@ -615,4 +619,59 @@ test('an alarm that rings during a long step is set again', async () => {
   finish(1e8); await new Promise((r) => setImmediate(r)); finish(1e8);
   await run;
   assert.equal(alarms.at(-1), 1e8);
+});
+
+test('news that cannot be looked up at once is looked up later', async () => {
+  let down = false;
+  const vibed = broken({ transactions: () => (down ? 'before' : undefined) });
+  const { e, idle, ring } = await setup({ vibed });
+  await vibed.simulatePurchase(cards(vibed)[0].id, 900, 'Tram');
+  down = true; await e.sync({}); await idle();
+  assert.equal(e.view().purchases.length, 0);
+  assert.equal(e.view().checking, true);
+  down = false; await ring();
+  assert.equal(e.view().purchases.length, 1);
+});
+
+test('news during a purchase is not lost with its answer', async () => {
+  const vibed = broken({ transactions: (n) => (n === 1 ? 'before' : undefined) }); // and the first look fails
+  const { e, who, idle, store } = await setup({ vibed });
+  let news: Promise<void> | undefined;
+  const real = vibed.simulatePurchase.bind(vibed);
+  vibed.simulatePurchase = async (...a) => { const answer = await real(...a); vibed.simulatePurchase = real; const { transaction } = await real(a[0], 700, 'Tram'); news = e.sync({ transaction }); return answer; };
+  await Engine.prototype.act.call(e, who[0], { do: 'shop', merchant: 'Bar', cents: 900 }); // both run side by side, so the check comes after both
+  await news; await idle();
+  assert.equal(store.json, JSON.stringify(e.s));
+  assert.deepEqual(e.view().purchases.map((p) => p.merchant), ['Bar', 'Tram']);
+  agree(e, vibed);
+});
+
+test('a payment that waited while the card took long still gets its full time on Solana', async () => {
+  const vibed = new FakeVibed(emptyFake());
+  const s = await setup({ vibed, pays: [20000, 0] });
+  await s.e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 4000 });
+  const real = vibed.payForLoad.bind(vibed);
+  let paid: Promise<void> | undefined;
+  vibed.payForLoad = async (...a) => { paid = s.e.act(s.who[1], { do: 'pay', cents: 1000 }); await paid; s.clock.t += 40_000; return real(...a); };
+  await s.e.act(s.who[0], { do: 'claim', purchase: s.e.view().purchases[0].id, scope: 'everyone' });
+  await s.idle();
+  assert.ok(paid);
+  assert.equal(s.e.view().chain, 'devnet');
+  assert.ok(s.e.view().receipts.every((r) => r.state === 'confirmed'));
+  agree(s.e, vibed, s.chain);
+});
+
+test('after a refusal not every tap starts over; paying in does', async () => {
+  const vibed = broken({ payForCard: (n) => (n === 1 ? new VibedError(400, 'NO', 'no') : undefined) });
+  const { e, who, idle } = await setup({ vibed, pays: [20000, 0] });
+  assert.equal(vibed.calls.payForCard, 1);
+  await e.act(who[0], { do: 'freeze', on: true }).catch(() => {});
+  await e.act(who[0], { do: 'pay', cents: 1 }).catch(() => {});
+  await idle();
+  assert.equal(vibed.calls.payForCard, 1);
+  assert.match(e.view().notice!, /back in the pot/);
+  assert.equal(e.view().can.settle, true);
+  await e.act(who[1], { do: 'pay', cents: 1000 });
+  await idle();
+  assert.equal(e.view().card.status, 'active');
 });

@@ -25,7 +25,7 @@ export interface Chain {
 
 /** `since`: when it began. `next`: when to look at it again. */
 interface Timed { since: number; next: number }
-interface ChainJob extends Timed { id: string; kind: Receipt['kind']; cents: number; member?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string; lastValidBlockHeight: string }; sentAt?: number }
+interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; member?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string; lastValidBlockHeight: string }; sentAt?: number }
 interface CardJob extends Timed {
   id: string; kind: 'issue' | 'load'; cents: number;
   payment?: string;
@@ -158,7 +158,8 @@ export class Engine {
     if (this.recent.length >= MAX_ACTIONS) throw new L.RuleError('BUSY', 'That was a lot at once. Wait a few seconds.');
     this.recent.push(now);
     // Saved and told in every case: an action that fails may have changed or learned something too.
-    try { await this.perform(member, a); } finally { this.cardWork(); await this.commit(); }
+    // Only what can make a card or refill due starts one: after a refusal not every tap tries again.
+    try { await this.perform(member, a); } finally { if (['shop', 'claim', 'lastday'].includes(a?.do)) this.cardWork(); await this.commit(); }
   }
 
   private async perform(member: string, a: Action): Promise<void> {
@@ -329,13 +330,23 @@ export class Engine {
     if (!c.frozen) delete c.frozenBy; else if (on) c.frozenBy ??= member;
   }
 
-  /** Called when the card service tells us that something happened on the card. */
-  async sync(event = ''): Promise<void> {
+  /**
+   * Called when the card service sends news about the card. Only news that says exactly what we
+   * already have is none; everything else, also what we cannot read, is looked up.
+   */
+  async sync(data?: unknown): Promise<void> {
     if (!this.s.cardId || this.s.ledger.settled || this.s.halted) return;
-    // News about a purchase we already have is no news.
-    if (this.s.ledger.purchases.some((p) => event.includes(p.id))) return;
-    this.doubt(this.d.now());
-    await this.serial(() => this.tryLook());
+    // After a running command, so its answer is known by then, and cannot close our question.
+    await this.serial(async () => {
+      const d = data as { transaction?: Partial<VibedTx> } & Partial<VibedTx> | undefined, t = d?.transaction ?? d;
+      const known = t?.id && this.s.ledger.purchases.find((p) => p.id === t.id);
+      if (known && typeof t.status === 'string' && typeof t.amount_usd === 'number') {
+        const now = this.purchase({ description: '', type: 'purchase', ...t } as VibedTx);
+        if (now.approved === known.approved && now.cents === known.cents) return;
+      }
+      this.doubt(this.d.now());
+      await this.tryLook();
+    });
     this.cardWork();
     await this.commit();
   }
@@ -355,7 +366,7 @@ export class Engine {
   async step(): Promise<number> {
     // Both halves come to their end before anything else happens, also when one of them fails.
     for (const r of await Promise.allSettled([this.chainStep(), this.cardStep()])) if (r.status === 'rejected') throw r.reason;
-    return Math.min(...this.chainBatch().map((j) => j.next), ...(this.s.halted ? [] : [this.s.question?.next ?? Infinity, this.s.cardJob?.next ?? Infinity]), Infinity);
+    return Math.min(...this.chainBatch().map((j) => j.next), ...(this.s.halted ? [] : [this.s.question, this.s.cardJob].map((t) => t?.next ?? Infinity)), Infinity);
   }
 
   /** When to look again: soon at first, now and then once it takes long. Says so to everyone, once. */
@@ -451,10 +462,10 @@ export class Engine {
 
   // ---- Solana ----------------------------------------------------------------------
 
-  private queueChain(job: Omit<ChainJob, 'id' | keyof Timed>) {
+  private queueChain(job: Omit<ChainJob, 'id' | 'next' | 'since'>) {
     const id = this.id('r');
     // The id keeps two equal payments apart: the same text would be the same transaction.
-    this.s.chain.push({ ...job, since: this.d.now(), next: this.d.now(), id, memo: `Potluck Card ${this.s.ref}/${id}: ${job.memo}` });
+    this.s.chain.push({ ...job, next: this.d.now(), id, memo: `Potluck Card ${this.s.ref}/${id}: ${job.memo}` });
     this.s.receipts.push({ id, kind: job.kind, state: 'sending', cents: job.cents, member: job.member });
   }
 
@@ -469,12 +480,13 @@ export class Engine {
   private async chainJobStep(job: ChainJob): Promise<void> {
     const { chain } = this.d;
     if (!chain || (this.s.chainOff && !job.signed)) return this.chainDone(job, false);
+    const since = job.since ??= this.d.now();
     try {
       if (job.signed) {
         const state = await chain.status(job.signed.signature, job.signed.lastValidBlockHeight);
         if (state === 'confirmed' || state === 'failed') return await this.chainDone(job, state === 'confirmed');
         if (state === 'expired') {
-          if (this.d.now() - job.since >= CHAIN_PATIENCE) return await this.chainDone(job, false); // it can never land now
+          if (this.d.now() - since >= CHAIN_PATIENCE) return await this.chainDone(job, false); // it can never land now
           job.signed = job.sentAt = undefined;
         }
       }
@@ -485,7 +497,7 @@ export class Engine {
       // The same signed transaction can only land once, so sending it again is safe.
       if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) { await chain.send(job.signed.wire); job.sentAt = this.d.now(); }
     } catch (e) { this.d.log?.(`chain ${job.kind} ${job.id}: ${e instanceof Error ? e.message : e}`); }
-    if (this.d.now() - job.since >= CHAIN_PATIENCE) return this.chainDone(job, false);
+    if (this.d.now() - since >= CHAIN_PATIENCE) return this.chainDone(job, false);
     job.next = this.d.now() + 400;
     await this.save();
   }
