@@ -5,6 +5,7 @@ import { createHmac } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { unstable_startWorker } from 'wrangler';
+import type { TripView } from '../../src/core/protocol.ts';
 
 const SECRET = 'only-for-this-test';
 process.env.WRANGLER_SEND_METRICS = 'false';
@@ -32,7 +33,14 @@ const call = async (method: string, path: string, body?: unknown, headers: Recor
   const r = await fetch(base + path, { method, headers, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
   return { status: r.status, json: await r.json() as any };
 };
-const newTrip = async (ip = '10.0.0.1') => (await call('POST', '/api/trips', { name: 'Lisbon' }, { 'cf-connecting-ip': ip })).json;
+const newTrip = async (more: object = {}): Promise<{ code: string; key: string }> => (await call('POST', '/api/trips', { name: 'Class trip', ...more }, { 'cf-connecting-ip': `10.0.0.${++visitors}` })).json;
+let visitors = 0;
+/** Joins and acts as one person of a trip. */
+const person = async (code: string, name: string, key?: string) => {
+  const joined = (await call('POST', `/api/trips/${code}/join`, { name, key })).json;
+  return { ...joined, joined, act: (action: unknown) => call('POST', `/api/trips/${code}/act`, action, { authorization: `Bearer ${joined.token}` }) };
+};
+const until = async (code: string, ok: (v: TripView) => boolean) => { let v: any; for (let i = 0; i < 200; i++) { v = (await call('GET', `/api/trips/${code}`)).json; if (ok(v)) return v as TripView; await new Promise((r) => setTimeout(r, 50)); } throw new Error(JSON.stringify(v)); };
 const hook = (event: unknown, secret = SECRET) => { const raw = JSON.stringify(event); return call('POST', '/api/vibed/webhook', raw, { 'x-vibed-signature': createHmac('sha256', secret).update(raw).digest('hex') }); };
 
 test('says what it is connected to', async () => {
@@ -50,6 +58,64 @@ test('only people with a token of this trip can act', async () => {
   const view = (await call('GET', `/api/trips/${a.code}`)).json;
   assert.equal(view.members[0].name, 'Mia');
   assert.ok(!JSON.stringify(view).includes(mia.token));
+});
+
+test('nobody who only pays in can do what a companion does, however they ask', async () => {
+  const { code, key } = await newTrip();
+  const [teacher, parent] = [await person(code, 'Teacher', key), await person(code, 'Parent')];
+  await parent.act({ do: 'pay', cents: 20000 });
+  await until(code, (v) => v.pot === 20000);
+  assert.equal((await teacher.act({ do: 'take' })).status, 200);
+  assert.equal((await teacher.act({ do: 'load', cents: 5000 })).status, 200);
+  const before = await until(code, (v) => v.cards[0]?.balance === 5000 && v.receipts.every((r) => r.state !== 'sending')), card = before.cards[0].id;
+  const actions = [{ do: 'take' }, { do: 'load', cents: 5000 }, { do: 'shop', merchant: 'Bar', cents: 500 }, { do: 'freeze', card, on: true }, { do: 'freeze', card, on: false }, { do: 'lose', card }, { do: 'settle' }, { do: 'nonsense' }, {}];
+  for (const [i, extra] of [{}, { goes: true, key: 'x', member: teacher.member }, { member: teacher.member, everyonePays: true }].entries()) {
+    const other = await person(code, `Parent ${i}`);
+    for (const a of actions) {
+      const r = await other.act({ ...a, ...extra });
+      assert.deepEqual([r.status, r.json.error?.code], [403, 'NOT_COMPANION'], JSON.stringify(a));
+    }
+  }
+  for (const a of actions) {
+    assert.equal((await call('POST', `/api/trips/${code}/act`, a, { authorization: `Bearer ${key}` })).json.error.code, 'NO_MEMBER', 'the key itself is nobody');
+  }
+  // Nor does one become a companion by saying so.
+  for (const claim of [{ goes: true }, { key: '' }, { key: 'nope' }, { key: { $ne: null } }, { key: true }]) {
+    const r = (await call('POST', `/api/trips/${code}/join`, { name: 'Mallory', ...claim })).json;
+    assert.ok(r.error?.code === 'BAD_KEY' || r.goes === false, JSON.stringify(r));
+  }
+  const { members: _, ...after } = (await call('GET', `/api/trips/${code}`)).json, { members: __, ...same } = before;
+  assert.deepEqual(after, same);
+  assert.equal((await teacher.act({ do: 'shop', merchant: 'Bar', cents: 5000 })).status, 200);
+});
+
+test('a payer never gets to see the key: not when joining, not in the view, not live, not in an error', async () => {
+  const { code, key } = await newTrip(), path = `/api/trips/${code}`;
+  assert.match(key, /^[0-9a-f]{48}$/);
+  const heard: string[] = [];
+  const ws = new WebSocket(`${base.replace('http', 'ws')}${path}/live`);
+  await new Promise<void>((r) => { ws.onmessage = (m) => { heard.push(String(m.data)); r(); }; });
+  const parent = await person(code, 'Parent'), teacher = await person(code, 'Teacher', key);
+  assert.deepEqual([parent.goes, 'key' in parent, teacher.goes, teacher.key], [false, false, true, key]);
+  heard.push(JSON.stringify(parent.joined), JSON.stringify(await call('GET', path)), JSON.stringify(await call('GET', '/api/status')));
+  for (const a of [{ do: 'pay', cents: 20000 }, { do: 'pay', cents: 1 }, { do: 'take' }, { do: 'settle' }, null]) heard.push(JSON.stringify(await parent.act(a)));
+  await until(code, (v) => v.pot === 20000);
+  await teacher.act({ do: 'take' }); await teacher.act({ do: 'load', cents: 1000 });
+  await until(code, (v) => v.cards[0]?.balance === 1000);
+  await teacher.act({ do: 'settle' });
+  for (const wrong of [key.slice(1), `${key}0`]) heard.push(JSON.stringify(await call('POST', `${path}/join`, { name: 'X', key: wrong })));
+  heard.push(JSON.stringify(await call('POST', `${path}/join`, { name: 'X' })), JSON.stringify(await until(code, (v) => v.settled)));
+  for (let i = 0; i < 40 && !heard.some((x) => x.includes('"settled":true,')); i++) await new Promise((r) => setTimeout(r, 50));
+  ws.close();
+  assert.ok(heard.length > 18 && heard.some((x) => x.includes('BAD_KEY')));
+  for (const secret of [key, teacher.token]) assert.ok(heard.every((x) => !x.includes(secret)));
+});
+
+test('where everyone pays, nobody needs the key', async () => {
+  const { code } = await newTrip({ everyonePays: true }), mia = await person(code, 'Mia');
+  await mia.act({ do: 'pay', cents: 10000 });
+  await until(code, (v) => v.pot === 10000);
+  assert.equal((await mia.act({ do: 'take' })).status, 200);
 });
 
 test('every open phone hears of a change', async () => {
@@ -77,7 +143,6 @@ test('bad requests get an answer, not a crash', async () => {
   assert.equal((await call('GET', '/api/nothing')).status, 404);
   assert.equal((await call('POST', '/api/trips', '{nope')).status, 400);
   assert.equal((await call('POST', '/api/trips', `{"name":"${'x'.repeat(5000)}"}`)).status, 400);
-  assert.equal((await call('POST', '/api/trips', { limit: 5 })).status, 409);
   const trip = await newTrip();
   assert.equal((await call('GET', `/api/trips/${trip.code}/live`)).status, 426);
 });

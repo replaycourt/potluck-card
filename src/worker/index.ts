@@ -26,7 +26,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status, head
 const fail = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
 const answer = async (work: () => Promise<unknown>): Promise<Response> => {
   try { return json(await work()); } catch (e) {
-    if (e instanceof RuleError) return fail(e.code === 'NO_MEMBER' ? 403 : e.code === 'NO_TRIP' ? 404 : 409, e.code, e.message);
+    if (e instanceof RuleError) return fail(['NO_MEMBER', 'NOT_COMPANION', 'BAD_KEY'].includes(e.code) ? 403 : e.code === 'NO_TRIP' ? 404 : 409, e.code, e.message);
     if (e instanceof VibedError) { console.error('vibed', e.status, e.code); return fail(502, 'CARD_SERVICE', 'The card service refused that. Try again.'); }
     console.error(e);
     return fail(500, 'INTERNAL', 'Something went wrong. Try again.');
