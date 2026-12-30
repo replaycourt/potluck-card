@@ -54,7 +54,7 @@ interface Work {
 }
 
 export interface TripState {
-  code: string; name: string; suggested: number; createdAt: number; settledAt?: number;
+  code: string; name: string; suggested: number; demo: boolean; createdAt: number; settledAt?: number;
   /** Stands for the trip in public, on Solana. The code opens the trip, so it never leaves here. */
   ref: string;
   /** sha-256 of what makes somebody a companion. */
@@ -92,6 +92,8 @@ const CARD_GONE = 'This card is gone, and what was on it too. The pot is still t
 const ARRIVES_WITHIN = 15_000;
 /** The same, counted from when it was asked: it may have waited in line first. */
 const DONE_WITHIN = MAX_WAIT + MAX_CALL + ARRIVES_WITHIN;
+const PACKET = 10; // people in one refund: twelve is the most that fits into a transaction
+const PAYMENTS_AT_ONCE = 8;
 const MAX_PURCHASES = 100;
 const MAX_ACTIONS = 20; // per person in ten seconds
 
@@ -110,11 +112,11 @@ export class Engine {
   constructor(state: TripState, deps: Deps) { this.s = state; this.d = deps; }
 
   /** The key is given out here and never again: only its hash is kept. */
-  static async create(code: string, input: { name?: unknown; suggested?: unknown; everyonePays?: unknown }, deps: Deps): Promise<{ engine: Engine; created: Created }> {
+  static async create(code: string, input: { name?: unknown; suggested?: unknown; everyonePays?: unknown; demo?: unknown }, deps: Deps): Promise<{ engine: Engine; created: Created }> {
     const suggested = Number.isInteger(input.suggested) && (input.suggested as number) >= 100 && (input.suggested as number) <= L.MAX_PAY ? (input.suggested as number) : 10_000;
     const key = randomHex(24);
     const engine = new Engine({
-      code, name: cleanName(input.name, TRIP_MAX) || 'Our trip', suggested, createdAt: deps.now(), ref: randomHex(4), key: await sha256(key),
+      code, name: cleanName(input.name, TRIP_MAX) || 'Our trip', suggested, demo: input.demo === true, createdAt: deps.now(), ref: randomHex(4), key: await sha256(key),
       ledger: L.newLedger(input.everyonePays === true), tokens: {}, receipts: [], chain: [], cards: [],
       potAddress: deps.chain ? await deps.chain.addressOf(code, 'pot') : null, chainOff: !deps.chain, notice: null, names: {}, n: 0,
     }, deps);
@@ -127,7 +129,7 @@ export class Engine {
     const now = l.end ?? L.outcome(l), left = l.end ? null : L.holdings(l);
     const can = (what: Action['do'], card?: L.Card) => !this.blocked(what, card);
     return {
-      code: this.s.code, name: this.s.name, suggested: this.s.suggested, everyonePays: l.everyonePays,
+      code: this.s.code, name: this.s.name, suggested: this.s.suggested, everyonePays: l.everyonePays, demo: this.s.demo,
       members: l.members.map((m, i) => ({ ...m, seat: i, left: left?.[i] ?? 0, back: now.back[i], keeps: now.keeps[i], lost: now.lost[i] })),
       pot: l.pot, fees: l.fees,
       cards: l.cards.map((c): PublicCard => {
@@ -136,7 +138,7 @@ export class Engine {
       }),
       purchases: l.purchases, entries: L.entries(l), receipts,
       settled: !!l.end, settling: receipts.some((r) => r.kind === 'back' && r.state === 'sending'),
-      notice: this.s.notice, can: { pay: can('pay'), take: can('take'), settle: can('settle') },
+      notice: this.s.notice, can: { pay: can('pay'), take: can('take'), settle: can('settle'), seed: can('seed') },
       needed: l.end || l.cards.length >= L.MAX_CARDS ? 0 : Math.max(0, L.TAKE_COST - l.pot),
       back: now.back.reduce((a, b) => a + b, 0),
       potAddress: this.s.potAddress, engine: !this.d.vibed || this.s.cards.some((w) => w.standIn) ? 'local' : 'sandbox', chain: this.s.chainOff ? 'off' : 'devnet',
@@ -195,7 +197,7 @@ export class Engine {
     const l = this.s.ledger, w = card && this.workOf(card.id);
     switch (a.do) {
       case 'pay': {
-        L.checkPay(l, member, a.cents);
+        L.checkAmount(a.cents, L.memberOf(l, member).paid);
         const own: Party = `member:${member}`, mine = this.s.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === member);
         if (mine.some((r) => r.state === 'sending')) throw new L.RuleError('PAYING', 'Your last payment is still on its way. Try again in a moment.');
         if (mine.length >= L.MAX_PAYMENTS) throw new L.RuleError('FULL', `At most ${L.MAX_PAYMENTS} payments per person in this demo.`);
@@ -220,6 +222,7 @@ export class Engine {
       case 'freeze': await this.serial(w!, () => this.freeze(w!, member, a.on === true)); break;
       case 'lose': await this.serial(w!, () => this.lose(w!, member)); break;
       case 'settle': this.settle(); break;
+      case 'seed': this.seed(a.families, a.cents); break;
     }
   }
 
@@ -241,6 +244,7 @@ export class Engine {
     if (l.end) return no('SETTLED', 'This trip is settled.');
     switch (what) {
       case 'pay': return null;
+      case 'seed': return !this.s.demo ? no('NO_DEMO', 'Only the trip of the demo has example families.') : l.members.some((m) => m.example) ? no('SEEDED', 'The example families are here already.') : null;
       case 'take': return this.s.halted ? no('NO_CARD', 'Cards are switched off for this trip.') : L.noTake(l);
       case 'settle':
         if (this.payments().length) return no('PAYING', 'A payment is still on its way into the pot. Try again in a moment.');
@@ -267,9 +271,32 @@ export class Engine {
     this.s.settledAt = this.d.now();
     for (const w of this.s.cards) { w.job = w.question = undefined; w.notice = null; }
     this.s.notice = null;
-    const moves = l.members.map((m, i): Move => ({ from: 'pot', to: `member:${m.id}`, cents: back[i] })).filter((m) => m.cents > 0);
-    const sum = moves.reduce((s, m) => s + m.cents, 0);
-    if (sum) this.queueChain({ kind: 'back', cents: sum, moves, memo: `${dollars(sum)} back to ${moves.length}` });
+    const due = l.members.map((m, i) => ({ id: m.id, example: m.example, cents: back[i] })).filter((m) => m.cents > 0);
+    const send = (to: typeof due, moves?: Move[]) => {
+      const cents = to.reduce((s, m) => s + m.cents, 0);
+      if (cents) this.queueChain({ kind: 'back', cents, members: to.map((m) => m.id), moves: moves ?? to.map((m) => ({ from: 'pot', to: `member:${m.id}`, cents: m.cents })), memo: `${dollars(cents)} back to ${to.length}` });
+    };
+    const people = due.filter((m) => !m.example), examples = due.filter((m) => m.example);
+    for (let i = 0; i < people.length; i += PACKET) send(people.slice(i, i + PACKET));
+    send(examples, [{ from: 'pot', to: 'bank', cents: examples.reduce((s, m) => s + m.cents, 0) }]);
+  }
+
+  /**
+   * Example families for the demo: people of the trip in every sum, but with nobody behind them.
+   * An account of its own on Solana holds 0.00204 SOL for as long as it exists, and every
+   * signature costs 0.000005 SOL. For 24 families that would be 0.049 SOL held and 54 signatures.
+   * So all of them together are one transfer into the pot and one out of it: 3 signatures.
+   */
+  private seed(families: number, cents: number) {
+    const l = this.s.ledger, names = new Set(l.members.map((m) => m.name.toLowerCase())), members: string[] = [];
+    L.checkRoom(l, families);
+    L.checkAmount(cents);
+    for (let i = 1; members.length < families; i++) {
+      if (names.has(`family ${i}`)) continue; // somebody calls themselves that
+      members.push(this.id('m'));
+      L.addMember(l, members.at(-1)!, `Family ${i}`, { example: true });
+    }
+    this.queueChain({ kind: 'pay', cents: families * cents, members, moves: [{ from: 'bank', to: 'pot', cents: families * cents }], memo: `${families} example families chip in ${dollars(families * cents)}` });
   }
 
   // ---- the cards -------------------------------------------------------------------
@@ -560,8 +587,14 @@ export class Engine {
     this.s.receipts.push({ id, kind: job.kind, state: 'sending', cents: job.cents, ...(job.members ? { members: job.members } : {}), ...(job.card ? { card: job.card } : {}) });
   }
 
-  /** Everyone pays from an own address, so payments may go out side by side. The rest waits its turn. */
-  private chainBatch() { const pays = this.payments(); return pays.length ? pays : this.s.chain.slice(0, 1); }
+  /**
+   * Everyone pays from an own address, so some payments go out side by side. Then the loads, one
+   * after the other, and then all refunds: each on its own, none waits for another.
+   */
+  private chainBatch() {
+    const pays = this.payments(), load = this.s.chain.find((j) => j.kind === 'load');
+    return pays.length ? pays.slice(0, PAYMENTS_AT_ONCE) : load ? [load] : this.s.chain;
+  }
 
   private async chainStep(): Promise<void> {
     for (const r of await Promise.allSettled(this.chainBatch().filter((j) => j.next <= this.d.now()).map((j) => this.chainJobStep(j)))) if (r.status === 'rejected') throw r.reason;
@@ -599,9 +632,10 @@ export class Engine {
     if (!this.s.chain.includes(job)) return;
     const receipt = this.s.receipts.find((r) => r.id === job.id)!;
     if (landed) { receipt.state = 'confirmed'; receipt.signature = job.signed!.signature; }
-    else { receipt.state = 'offline'; this.s.chainOff = true; }
+    // Without a payment or a load the pot there is not ours any more. A refund stands for itself.
+    else { receipt.state = 'offline'; if (job.kind !== 'back') this.s.chainOff = true; }
     this.s.chain = this.s.chain.filter((j) => j !== job);
-    if (job.kind === 'pay') L.pay(this.s.ledger, job.members![0], job.cents);
+    if (job.kind === 'pay') for (const m of job.members!) L.pay(this.s.ledger, m, job.cents / job.members!.length);
     await this.commit();
   }
 }

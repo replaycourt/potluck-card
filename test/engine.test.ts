@@ -14,6 +14,8 @@ class FakeChain implements Chain {
   mode: 'ok' | 'down' | 'send-down' | 'send-fails-once' = 'ok';
   /** When set, preparing waits for it: a payment that is still on its way. */
   hold: Promise<void> | null = null;
+  /** Transfers that never go through. */
+  refuses: (moves: Move[]) => boolean = () => false;
   /** How many looks it takes until a sent transaction shows up as confirmed. */
   looks = 0;
   /** How often the network was asked. */
@@ -31,7 +33,7 @@ class FakeChain implements Chain {
   async send(id: string) {
     this.calls++;
     const w = this.wires[id];
-    if (this.mode === 'send-down') throw new Error('no network');
+    if (this.mode === 'send-down' || this.refuses(w.moves)) throw new Error('no network');
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
     if (w.looks !== undefined) return; // sent again while it is landing
     w.looks = this.looks;
@@ -89,14 +91,14 @@ function watched(e: Engine, store: { json: string; fails: boolean }, told: { jso
  * Everyone pays in, the first one takes a card and fetches $60 onto it, when the pot has that.
  * All of them are companions; `parents` of them, the last ones, only pay in.
  */
-async function setup(over: { vibed?: FakeVibed | null; chain?: FakeChain | null; pays?: number[]; parents?: number; card?: false | 'taken'; everyonePays?: boolean } = {}) {
+async function setup(over: { vibed?: FakeVibed | null; chain?: FakeChain | null; pays?: number[]; parents?: number; card?: false | 'taken'; everyonePays?: boolean; demo?: boolean } = {}) {
   const clock = { t: 0, alarm: 0 }, over_ = { removed: 0 };
   const vibed = over.vibed ?? new FakeVibed(emptyFake());
   const pays = over.pays ?? [12000, 12000, 10000, 6000];
   const chain = over.chain === undefined ? new FakeChain() : over.chain;
   const store = { json: '', fails: false }, told = { json: '' }, logs: string[] = [];
   const deps: Deps = { vibed: over.vibed === null ? null : vibed, chain, save: (s) => { if (store.fails) throw new Error('disk'); store.json = JSON.stringify(s); }, changed: (v) => { told.json = JSON.stringify(v); }, now: () => clock.t, log: (t) => logs.push(t) };
-  const { engine, created: { key } } = await Engine.create('TESTTRIP', { name: 'Lisbon', everyonePays: over.everyonePays }, deps);
+  const { engine, created: { key } } = await Engine.create('TESTTRIP', { name: 'Lisbon', everyonePays: over.everyonePays, demo: over.demo }, deps);
   const e = watched(engine, store, told);
   const who: string[] = [];
   const drivers = new Map<Engine, Driver>();
@@ -202,7 +204,7 @@ test('somebody who only pays in cannot do anything a companion does, and it chan
   await e.act(who[1], { do: 'take' });
   assert.deepEqual(e.view().members.map((m) => m.goes), [true, true, false, false]);
   const before = JSON.stringify(e.s), calls = JSON.stringify(vibed.state), id = card(e).id;
-  const all: Action[] = [{ do: 'take' }, { do: 'load', cents: 900 }, { do: 'shop', merchant: 'Bar', cents: 900 }, { do: 'freeze', card: id, on: true }, { do: 'freeze', card: id, on: false }, { do: 'lose', card: id }, { do: 'settle' }];
+  const all: Action[] = [{ do: 'take' }, { do: 'load', cents: 900 }, { do: 'shop', merchant: 'Bar', cents: 900 }, { do: 'freeze', card: id, on: true }, { do: 'freeze', card: id, on: false }, { do: 'lose', card: id }, { do: 'settle' }, { do: 'seed', families: 2, cents: 1000 }];
   for (const parent of [who[2], who[3]]) {
     assert.deepEqual(Object.entries(offered(e.view(), parent)).filter(([, yes]) => yes), [['pay', true]], 'the page offers nothing else');
     for (const a of [...all, { do: 'nonsense' } as any, null as any]) await assert.rejects(e.act(parent, a), /Only the people who go along/, JSON.stringify(a));
@@ -703,9 +705,12 @@ test('what the page is told matches what the server accepts, in every state and 
     'live answer after paying': [() => setup({ vibed: broken({ card: () => new LiveModeError('x') }) }), 'pay settle'],
     'purchase being checked': [silent, 'pay freeze'],
     'purchase checked for too long': [async () => { const s = await silent(); await s.idle(); return s; }, 'pay freeze lose settle'],
+    'the demo': [() => setup({ demo: true }), `${full} seed`],
+    'the demo with its families': [async () => { const s = await start({ do: 'seed', families: 24, cents: 6000 }, { demo: true }); await s.idle(); return s; }, full],
+    'the demo, families on their way': [() => start({ do: 'seed', families: 24, cents: 6000 }, { demo: true, card: false }), 'pay take'],
     'settled': [async () => { const s = await start({ do: 'settle' }); await s.idle(); return s; }, ''],
   };
-  const actions = (e: Engine): Record<Action['do'], Action> => ({ pay: { do: 'pay', cents: 1000 }, take: { do: 'take' }, load: { do: 'load', cents: 7000 }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, freeze: freeze(e, true), lose: lose(e), settle: { do: 'settle' } });
+  const actions = (e: Engine): Record<Action['do'], Action> => ({ pay: { do: 'pay', cents: 1000 }, take: { do: 'take' }, load: { do: 'load', cents: 7000 }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, freeze: freeze(e, true), lose: lose(e), settle: { do: 'settle' }, seed: { do: 'seed', families: 2, cents: 1000 } });
   for (const [name, [make, can]] of Object.entries(states)) {
     for (const restarted of [false, true]) {
       for (const what of Object.keys(actions((await setup()).e)) as Action['do'][]) {
@@ -1290,6 +1295,99 @@ test('twenty payments per person', async () => {
   assert.equal(offered(e.view(), who[0]).pay, false);
   await assert.rejects(e.act(who[0], { do: 'pay', cents: 100 }), /At most 20 payments/);
   assert.equal(e.view().pot, 2000);
+});
+
+// ---- forty people, and example families
+
+const FORTY = [0, 0, ...Array.from({ length: 38 }, (_, i) => 5000 + 100 * (i % 7))];
+
+test('forty people: refunds go out in packets, and one that fails holds up nobody', async () => {
+  const chain = new FakeChain();
+  const s = await setup({ chain, pays: FORTY, parents: 38, card: false });
+  const { e, who, vibed, clock, idle } = s;
+  assert.ok(e.view().receipts.every((r) => r.state === 'confirmed'), 'all forty payments');
+  await assert.rejects(e.join('One more'), /at most 40/);
+  for (const [i, cents] of [54000, 64800].entries()) {
+    await e.act(who[i], { do: 'take' });
+    await e.act(who[i], { do: 'load', cents });
+    await idle();
+    await e.act(who[i], { do: 'shop', merchant: 'Shop', cents });
+  }
+  agree(e, vibed, chain);
+  const pot = e.view().pot;
+  // The second of four never goes through.
+  chain.refuses = (moves) => moves.length > 1 && moves.some((m) => m.to === `member:${who[15]}`);
+  chain.looks = 3;
+  const began = clock.t;
+  await e.act(who[0], { do: 'settle' });
+  const back = () => e.view().receipts.filter((r) => r.kind === 'back');
+  assert.deepEqual(back().map((r) => r.members!.length), [10, 10, 10, 8]);
+  assert.equal(back().reduce((a, r) => a + r.cents, 0), pot);
+  while (back().filter((r) => r.state === 'confirmed').length < 3) { assert.ok(clock.t - began < 5000, 'the other three do not wait for it'); await e.step(); clock.t += 400; }
+  assert.deepEqual(back().map((r) => r.state), ['confirmed', 'sending', 'confirmed', 'confirmed']);
+  assert.equal(e.view().settling, true);
+  // It keeps its own time, also over a restart, and only it is said to be missing.
+  const again = s.restart();
+  await idle(again);
+  const v = again.view(), refunds = v.receipts.filter((r) => r.kind === 'back');
+  assert.deepEqual(refunds.map((r) => [r.state, !!r.signature]), [['confirmed', true], ['offline', false], ['confirmed', true], ['confirmed', true]]);
+  assert.ok(clock.t - began >= 25_000 && clock.t - began < 60_000, String(clock.t - began));
+  assert.deepEqual([v.settling, v.chain], [false, 'devnet']);
+  v.members.forEach((m) => assert.equal(chain.balance[`member:${m.id}`] ?? 0, refunds[1].members!.includes(m.id) ? 0 : m.back));
+  assert.equal(chain.balance.pot, refunds[1].cents, 'its money is still in the pot there, to the cent');
+  assert.equal(v.members.reduce((a, m) => a + m.back, 0), pot, 'nobody is told less because of it');
+});
+
+test('the time of a refund begins with its first try, not when it was queued', async () => {
+  const chain = new FakeChain();
+  const s = await setup({ chain, pays: [5000, ...Array(14).fill(1000)] });
+  await s.e.act(s.who[0], { do: 'settle' });
+  s.clock.t += 60_000; // the server was away
+  await s.idle(s.restart());
+  assert.equal(chain.balance.pot, 0);
+});
+
+test('at most eight payments go out side by side', async () => {
+  const chain = new FakeChain();
+  const s = await setup({ chain, pays: FORTY.map(() => 0), parents: 38, card: false });
+  let now = 0, most = 0; const real = chain.prepare.bind(chain);
+  chain.prepare = async (...a) => { most = Math.max(most, ++now); await new Promise((r) => setImmediate(r)); try { return await real(...a); } finally { now--; } };
+  await Promise.all(s.who.map((x) => Engine.prototype.act.call(s.e, x, { do: 'pay', cents: 1000 })));
+  await s.idle();
+  assert.deepEqual([most, s.e.view().pot, chain.balance.pot], [8, 40000, 40000]);
+});
+
+test('example families: in every sum like anyone else, but one transfer in and one out', async () => {
+  const s = await setup({ demo: true, pays: [0, 6000], parents: 1, card: false });
+  const { e, who, chain, vibed, idle } = s, before = chain!.sent.length;
+  await e.join('Family 2');
+  for (const a of [{ families: 38, cents: 6000 }, { families: 0, cents: 6000 }, { families: 1.5, cents: 6000 }, { families: 'x', cents: 6000 }]) await assert.rejects(e.act(who[0], { do: 'seed', ...a } as any), /at most 40/);
+  for (const cents of [99, 50_001, 1.5]) await assert.rejects(e.act(who[0], { do: 'seed', families: 5, cents }), /Chip in|At most/);
+  assert.equal(e.view().members.length, 3, 'and nobody was added');
+  await e.act(who[0], { do: 'seed', families: 24, cents: 6000 });
+  await assert.rejects(e.act(who[0], { do: 'seed', families: 2, cents: 6000 }), /here already/);
+  await idle();
+  let v = e.view();
+  const examples = v.members.filter((m) => m.example);
+  assert.deepEqual([examples.length, v.pot, v.members[1].example, new Set(v.members.map((m) => m.name)).size], [24, 25 * 6000, undefined, 27]);
+  assert.ok(examples.every((m) => m.paid === 6000 && !m.goes && m.name.startsWith('Family ') && m.name !== 'Family 2'));
+  assert.equal(chain!.sent.length, before + 1);
+  assert.deepEqual(v.entries, [{ kind: 'in', cents: 150000, fee: 0, people: 25, each: 6000 }]);
+  await e.act(who[0], { do: 'take' });
+  await e.act(who[0], { do: 'load', cents: 54000 });
+  await idle();
+  await e.act(who[0], { do: 'shop', merchant: 'Lunch', cents: 54000 });
+  const sent = chain!.sent.length;
+  await e.act(who[0], { do: 'settle' });
+  await idle();
+  v = e.view();
+  assert.deepEqual(chain!.sent.slice(sent).map((x) => x.moves.map((m) => m.to)), [[`member:${who[1]}`], ['bank']]);
+  assert.equal(v.receipts.at(-1)!.cents, v.members.filter((m) => m.example).reduce((a, m) => a + m.back, 0));
+  assert.ok(Math.max(...v.members.filter((m) => m.paid).map((m) => m.back)) - Math.min(...v.members.filter((m) => m.paid).map((m) => m.back)) <= 1);
+  assert.equal(chain!.balance.pot, 0);
+  agree(e, vibed, chain);
+  const own = await setup();
+  await assert.rejects(own.e.act(own.who[0], { do: 'seed', families: 2, cents: 6000 }), /Only the trip of the demo/);
 });
 
 // ---- all of it at random

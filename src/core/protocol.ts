@@ -37,7 +37,7 @@ export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {
 }
 
 export type ReceiptState = 'sending' | 'confirmed' | 'offline';
-/** One transfer on Solana. `members`: whom it is for, up to ten in a refund. */
+/** One transfer on Solana. `members`: whom it is for: one in a payment, up to ten in a refund, and all example families together in theirs. */
 export interface Receipt { id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string }
 
 /** The same for every phone. Nothing in it opens more than a payer may do. */
@@ -47,6 +47,8 @@ export interface TripView {
   suggested: number;
   /** Friends instead of a class: whoever pays in may do what companions do. */
   everyonePays: boolean;
+  /** The trip of the demo: its companions may bring example families. */
+  demo: boolean;
   members: PublicMember[];
   pot: number;
   fees: number;
@@ -60,7 +62,7 @@ export interface TripView {
   /** Something everyone should know about the whole trip. */
   notice: string | null;
   /** What the server would accept right now from somebody who may do it: see `mayAct`. */
-  can: Record<'pay' | 'take' | 'settle', boolean>;
+  can: Record<'pay' | 'take' | 'settle' | 'seed', boolean>;
   needed: number; // still missing in the pot before somebody can take a card
   back: number;
   potAddress: string | null;
@@ -76,7 +78,8 @@ export type Action =
   | { do: 'shop'; merchant: string; cents: number } // with one's own card
   | { do: 'freeze'; card: string; on: boolean }
   | { do: 'lose'; card: string } // for good
-  | { do: 'settle' };
+  | { do: 'settle' }
+  | { do: 'seed'; families: number; cents: number }; // the demo, once: example families, each of them has paid in `cents`
 
 /**
  * What this person can do right now: exactly what the server accepts from them, up to the amount.
@@ -89,7 +92,7 @@ export function offered(v: TripView, id: string): Record<Action['do'], boolean> 
     pay: v.can.pay && mine.length < MAX_PAYMENTS && !mine.some((r) => r.state === 'sending'),
     take: may && v.can.take && !own && (me.goes || me.paid > 0),
     load: card('load'), shop: card('shop'), freeze: card('freeze'), lose: card('lose'),
-    settle: may && v.can.settle,
+    settle: may && v.can.settle, seed: may && v.can.seed,
   };
 }
 

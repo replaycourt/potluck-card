@@ -89,7 +89,7 @@ export class Trip extends DurableObject<Env> {
   private async sweep(e: Engine) {
     if (!this.env.POTLUCK_DEVNET_KEY) return;
     const chain = new Devnet(this.env.POTLUCK_DEVNET_KEY, this.env.POTLUCK_SOLANA_RPC || undefined);
-    const parties: Party[] = ['pot', ...e.s.ledger.members.map((m): Party => `member:${m.id}`)];
+    const parties: Party[] = ['pot', ...e.s.ledger.members.filter((m) => !m.example).map((m): Party => `member:${m.id}`)];
     for (let i = 0; i < parties.length; i += 4) {
       try {
         const tx = await chain.prepareCleanup(e.s.code, parties.slice(i, i + 4));

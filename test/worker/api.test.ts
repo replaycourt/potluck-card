@@ -61,14 +61,14 @@ test('only people with a token of this trip can act', async () => {
 });
 
 test('nobody who only pays in can do what a companion does, however they ask', async () => {
-  const { code, key } = await newTrip();
+  const { code, key } = await newTrip({ demo: true });
   const [teacher, parent] = [await person(code, 'Teacher', key), await person(code, 'Parent')];
   await parent.act({ do: 'pay', cents: 20000 });
   await until(code, (v) => v.pot === 20000);
   assert.equal((await teacher.act({ do: 'take' })).status, 200);
   assert.equal((await teacher.act({ do: 'load', cents: 5000 })).status, 200);
   const before = await until(code, (v) => v.cards[0]?.balance === 5000 && v.receipts.every((r) => r.state !== 'sending')), card = before.cards[0].id;
-  const actions = [{ do: 'take' }, { do: 'load', cents: 5000 }, { do: 'shop', merchant: 'Bar', cents: 500 }, { do: 'freeze', card, on: true }, { do: 'freeze', card, on: false }, { do: 'lose', card }, { do: 'settle' }, { do: 'nonsense' }, {}];
+  const actions = [{ do: 'take' }, { do: 'load', cents: 5000 }, { do: 'shop', merchant: 'Bar', cents: 500 }, { do: 'freeze', card, on: true }, { do: 'freeze', card, on: false }, { do: 'lose', card }, { do: 'settle' }, { do: 'seed', families: 3, cents: 1000 }, { do: 'nonsense' }, {}];
   for (const [i, extra] of [{}, { goes: true, key: 'x', member: teacher.member }, { member: teacher.member, everyonePays: true }].entries()) {
     const other = await person(code, `Parent ${i}`);
     for (const a of actions) {

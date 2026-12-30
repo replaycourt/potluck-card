@@ -110,22 +110,27 @@ export function mustAct(l: Ledger, id: string): void {
 
 // ---- paying in ---------------------------------------------------------------------
 
+export function checkRoom(l: Ledger, people: number): void {
+  if (!Number.isInteger(people) || people < 1 || l.members.length + people > MAX_MEMBERS) throw new RuleError('FULL', `A trip has at most ${MAX_MEMBERS} people.`);
+}
+
 export function addMember(l: Ledger, id: string, name: string, how: { goes?: boolean; example?: boolean } = {}): void {
   open(l);
-  if (l.members.length >= MAX_MEMBERS) throw new RuleError('FULL', `A trip has at most ${MAX_MEMBERS} people.`);
+  checkRoom(l, 1);
   l.members.push({ id, name, paid: 0, goes: how.goes === true, ...(how.example ? { example: true } : {}) });
 }
 
-export function checkPay(l: Ledger, id: string, cents: number): void {
-  open(l);
-  const m = memberOf(l, id);
+/** `paid`: what this person has paid in before. */
+export function checkAmount(cents: number, paid = 0): void {
   if (!Number.isInteger(cents) || cents < 100) throw new RuleError('BAD_AMOUNT', 'Chip in at least $1.');
-  if (m.paid + cents > MAX_PAY) throw new RuleError('BAD_AMOUNT', 'At most $500 per person in this demo.');
+  if (paid + cents > MAX_PAY) throw new RuleError('BAD_AMOUNT', 'At most $500 per person in this demo.');
 }
 
 export function pay(l: Ledger, id: string, cents: number): void {
-  checkPay(l, id, cents);
-  memberOf(l, id).paid += cents;
+  open(l);
+  const m = memberOf(l, id);
+  checkAmount(cents, m.paid);
+  m.paid += cents;
   l.pot += cents;
 }
 

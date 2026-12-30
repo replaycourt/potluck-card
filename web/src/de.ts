@@ -235,6 +235,8 @@ export const de: Record<string, string> = {
   'This card is closed for good.': 'Diese Karte ist für immer geschlossen.',
   'This card is gone, and what was on it too. The pot is still there.': 'Diese Karte gibt es nicht mehr, und was darauf war, auch nicht. Der Topf ist noch da.',
   'This link for the people who go along is not right. Ask for it again.': 'Dieser Link für die Leute, die mitfahren, stimmt nicht. Lass ihn dir noch einmal schicken.',
+  'Only the trip of the demo has example families.': 'Nur die Reise der Vorführung hat Beispiel-Familien.',
+  'The example families are here already.': 'Die Beispiel-Familien sind schon da.',
   'You already have a card.': 'Du hast schon eine Karte.',
   'You do not have a card.': 'Du hast keine Karte.',
   'Your last payment is still on its way. Try again in a moment.': 'Deine letzte Einzahlung ist noch unterwegs. Versuche es gleich noch einmal.',
