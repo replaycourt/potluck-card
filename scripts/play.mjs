@@ -45,7 +45,7 @@ try {
     await page.getByText('back to you', { exact: true }).waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); await shot('settled');
   } else {
     await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('start');
-    await page.getByRole('button', { name: /Play the trip/ }).click();
+    await page.getByRole('button', { name: /Watch a trip/ }).click();
     await caption('The pot becomes'); await page.waitForTimeout(1500); await shot('card');
     await caption('Ravi pays'); await page.getByRole('heading', { name: 'Who was it?' }).first().waitFor(); await page.waitForTimeout(400); await shot('purchase');
     await caption('Anyone can freeze'); await page.waitForTimeout(1900); await shot('frozen');

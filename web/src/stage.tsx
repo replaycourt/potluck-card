@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Action, Joined, TripView } from '../../src/core/protocol.ts';
-import { act, ApiFailure, createTrip, joinTrip, useTrip } from './api.ts';
+import { act, ApiFailure, createTrip, joinTrip, money, short, useTrip } from './api.ts';
 import { Amount, CardFace, leftOf, Pot, Qr } from './parts.tsx';
 import { Phone } from './phone.tsx';
 
 const CAST = ['Mia', 'Jonas', 'Ravi', 'Lou'];
 const PUTS = [12000, 12000, 10000, 6000];
-const HELLO = 'Four phones, one trip: this is how it goes.';
+const HELLO = 'One trip on four phones.';
 
 /** One trip at four moments: what the page shows before anybody has pressed anything. */
 const moment = (paid: number[], left: number[], over: Partial<TripView>, back = left): TripView => ({
-  code: '', name: 'Lisbon', limit: 6000, suggested: 10000, pot: 0, fees: 0,
+  code: '', name: 'Lisbon trip', limit: 6000, suggested: 10000, pot: 0, fees: 0,
   members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: paid[seat], left: left[seat], back: back[seat] })),
   card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], receipts: [],
   lastDay: false, settled: false, settling: false, notice: null, checking: false, needed: 8190, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet', ...over,
@@ -44,7 +44,7 @@ export function Stage() {
 
   const ensure = useCallback(() => {
     cast.current ??= (async () => {
-      const t = await createTrip({ name: 'Lisbon', limit: 6000, suggested: 10000 });
+      const t = await createTrip({ name: 'Lisbon trip', limit: 6000, suggested: 10000 });
       const joined: Joined[] = [];
       for (const name of CAST) joined.push(await joinTrip(t.code, name));
       setCode(t.code);
@@ -64,7 +64,7 @@ export function Stage() {
     const box = row.current, phone = box?.children[seat] as HTMLElement | undefined;
     if (box && phone && box.scrollWidth > box.clientWidth) box.scrollTo({ left: phone.offsetLeft - (box.clientWidth - phone.offsetWidth) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
-  const toPhones = () => { if (row.current && row.current.getBoundingClientRect().top > innerHeight * 0.6) row.current.closest('.trip')!.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const toPhones = () => row.current?.closest('.trip')!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 
   const stop = () => { round.current++; setPlaying(false); setHint(null); };
   const reset = () => { stop(); cast.current = null; setCode(null); setShopper(null); setEnded(false); setError(null); setCaption(HELLO); };
@@ -124,7 +124,7 @@ export function Stage() {
       setCaption('Home again. What is left goes back to everyone, to the cent.');
       await tap(0, 'settle', { do: 'settle' });
       await until((v) => v.settled && !v.settling);
-      setCaption('That was the whole trip. Now play it yourself.');
+      setCaption('That was the whole trip. Now try it yourself.');
       setPlaying(false); setEnded(true);
     } catch (e) {
       if (e instanceof Stopped) return;
@@ -148,24 +148,29 @@ export function Stage() {
         <h1>Everyone brings something.</h1>
         <p class="lead">One virtual card for the whole trip, filled by all of you.</p>
         <div class="go">
-          <button type="button" class="btn play" onClick={playing ? takeOver : play} disabled={starting}>{playing ? 'Stop and try it yourself' : ended ? 'Play the trip again' : 'Play the trip in 60 seconds'}</button>
-          {!playing && <button type="button" class="plain" onClick={live ? reset : takeOver} disabled={starting}>{live ? 'Start over' : starting ? 'One moment' : 'Try it yourself'}</button>}
+          <button type="button" class="btn play" onClick={playing ? takeOver : play} disabled={starting}>{playing ? 'Stop and try it yourself' : ended ? 'Watch the trip again' : 'Watch a trip in 60 seconds'}</button>
+          {!playing && <button type="button" class="btn plain" onClick={live ? reset : takeOver} disabled={starting}>{live ? 'Start over' : starting ? 'One moment' : 'Try it yourself'}</button>}
         </div>
+        <ul class="terms">
+          <li><b>$20.10 once</b> for the card, 3% to load it. Here: $21.90</li>
+          <li><b>$60 at most</b> on the card, you decide</li>
+          <li><b>Anyone</b> in the group can freeze it</li>
+        </ul>
       </div>
       <div class="show">
         <Pot view={big} />
-        <p class="total"><strong><Amount cents={big.settled ? big.back : leftOf(big)} /></strong>{big.settled ? 'went back to everyone' : big.members.every((m) => !m.paid) ? 'in the pot so far' : 'left for the group'}</p>
-        <CardFace view={big} />
+        <p class="total"><strong><Amount cents={big.settled ? big.back : leftOf(big)} /></strong>{big.settled ? 'went back to everyone' : big.members.every((m) => !m.paid) ? 'in the pot so far' : <>left of the {short(big.members.reduce((s, m) => s + m.paid, 0))} you all paid in</>}</p>
+        <div class="on-card">
+          <CardFace view={big} />
+          {big.card.status === 'active' && !big.settled && <p><b>{money(big.card.balance + big.card.loading)} of it</b> is on the card. It refills once someone says who paid.</p>}
+        </div>
       </div>
     </section>
     <section class="trip" aria-label="Demo with four phones">
       <div class="aside">
         <p class="caption" aria-live="polite">{error ?? caption}</p>
-        <dl class="terms">
-          <div><dt>What it costs</dt><dd>$20.10 once for the virtual card, 3% on what you load.</dd></div>
-          <div><dt>Who is in charge</dt><dd>All of you. Anyone can freeze the card, and it never carries more than you agreed.</dd></div>
-          <div><dt>What comes back</dt><dd>What you paid in, minus your share.</dd></div>
-        </dl>
+        {live && <button type="button" class="btn soft" onClick={playing ? takeOver : ended ? play : reset}>{playing ? 'Stop and try it yourself' : ended ? 'Watch it again' : 'Start over'}</button>}
+        {live && <CardFace view={live} />}
       </div>
       <div class="phones" ref={row}>
         {CAST.map((name, seat) => {

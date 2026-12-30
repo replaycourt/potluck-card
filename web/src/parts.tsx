@@ -69,7 +69,7 @@ export function Pot({ view, me, draft = 0 }: PotProps) {
       {draft > 0 && me && <div key="draft" class="layer own draft" style={{ ...seatStyle(me.seat), flexGrow: draft }}><span><b>{me.paid ? 'More' : 'You'}</b><em>{short(draft)}</em></span></div>}
       {last && <div key={last.id} class={`gone ${last.claimedBy ? '' : 'new'}`} style={{ flexGrow: last.cents }}><span><b>{last.merchant}</b><em>−{money(last.cents)}</em></span></div>}
       {before > 0 && <div key="before" class="gone" style={{ flexGrow: before }}><span><b>{bought.length > 2 ? 'Earlier' : bought[0].merchant}</b><em>−{money(before)}</em></span></div>}
-      {view.fees > 0 && <div key="fees" class="gone" style={{ flexGrow: view.fees }}><span><b>Card costs</b><em>−{money(view.fees)}</em></span></div>}
+      {view.fees > 0 && <div key="fees" class="gone" style={{ flexGrow: view.fees }}><span><b>Costs</b><em>−{money(view.fees)}</em></span></div>}
       {view.settled && view.onCardAtEnd > 0 && <div key="stays" class="gone" style={{ flexGrow: view.onCardAtEnd }}><span><b>Still on the card</b><em>−{money(view.onCardAtEnd)}</em></span></div>}
       {room > 0 && <div key="room" class="gone room" style={{ flexGrow: room }}><span><b>{absent.length ? `${absent.map((m) => m.id === me?.id ? 'You' : m.name).join(', ')}: not yet` : ''}</b></span></div>}
     </div></div>
