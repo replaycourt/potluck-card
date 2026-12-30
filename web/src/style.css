@@ -64,7 +64,7 @@ figure { margin: 0; }
 .gone.new::before { content: ''; position: absolute; inset: calc(var(--ry) * -1) 0 0; border-radius: 50% 50% 0 0 / var(--ry) var(--ry) 0 0; background: rgba(16, 48, 43, .11); }
 .gone.new b, .gone.new em { font-weight: 800; }
 @starting-style { .gone { flex-grow: 0 !important; } }
-.gone.plus { min-height: 24px; }
+.gone.row { min-height: 22px; } /* the final account: every line can be read, however small */
 /* never smaller than readable: a layer too thin for its label goes without */
 @container (height < 21px) { .layer > span, .gone > span { font-size: 14px !important; } }
 @container (height < 14px) { .layer > span, .gone > span { visibility: hidden; } }
@@ -116,7 +116,7 @@ figure { margin: 0; }
 .caption { font-size: clamp(25px, 2.7vw, 46px); line-height: 1.14; font-weight: 800; letter-spacing: -.025em; max-width: 24em; }
 .aside .btn { width: auto; padding: 8px 22px; }
 .aside .beside { width: 200px; flex: none; }
-.phones { --shape: 9 / 17.5; --w: min(calc((100vw - 2 * var(--side) - 3 * clamp(14px, 1.8vw, 34px)) / 4), calc((max(100svh, 720px) - 236px) * var(--shape)), 350px); display: grid; grid-template-columns: repeat(4, var(--w)); justify-content: space-between; }
+.phones { --shape: 9 / 17.5; --least: 720px; --w: min(calc((100vw - 2 * var(--side) - 3 * clamp(14px, 1.8vw, 34px)) / 4), calc((max(100svh, var(--least)) - 236px) * var(--shape)), 350px); display: grid; grid-template-columns: repeat(4, var(--w)); justify-content: space-between; }
 figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; padding-left: 4px; }
 
 /* one person's screen */
@@ -240,8 +240,9 @@ figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; 
 .form input[type=range] { accent-color: var(--ink); height: 32px; }
 .error { font-weight: 700; }
 
-/* Narrower phones are a little taller, so that the glass keeps its room. */
-@media (min-width: 861px) and (max-width: 1400px) { .phones { --shape: 9 / 19; } }
+/* Trying it yourself shows more on each phone than the story does: they are never too low for it, and where they are narrow they are taller. */
+.phones.yours { --least: 830px; }
+@media (min-width: 641px) and (max-width: 1400px), (max-width: 380px) { .phones.yours { --shape: 9 / 19; } }
 @media (max-width: 1160px) {
   .phones { grid-template-columns: repeat(4, 276px); gap: 18px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--side)); padding: 6px var(--side) 14px; position: relative; }
   .phones figure { scroll-snap-align: center; }

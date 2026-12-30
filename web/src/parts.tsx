@@ -90,7 +90,7 @@ export function OwnPot({ view, me, stays }: { view: TripView; me: PublicMember; 
   return (
     <div class="pot" role="img" aria-label={`${t('You paid in {paid}, {back} comes back.', { paid: money(me.paid), back: money(me.back) })} ${parts.map(([name, c]) => `${name} ${signed(c)}`).join(', ')}`}><div class="pot-in">
       {me.back > 0 && <div class="layer own" style={{ ...seatStyle(me.seat), flexGrow: me.back }}><span><b>{t('Back to you')}</b><em>{money(me.back)}</em></span></div>}
-      {parts.map(([name, cents, height]) => <div key={name} class={`gone ${cents < 0 ? 'plus' : ''}`} style={{ flexGrow: height }}><span><b>{name}</b><em>{signed(cents)}</em></span></div>)}
+      {parts.map(([name, cents, height]) => <div key={name} class="gone row" style={{ flexGrow: height }}><span><b>{name}</b><em>{signed(cents)}</em></span></div>)}
     </div></div>
   );
 }

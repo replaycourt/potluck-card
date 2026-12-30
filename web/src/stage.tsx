@@ -165,7 +165,7 @@ export function Stage() {
             : live && <button type="button" class="btn soft" onClick={byYourself} disabled={starting}>{t('Start over')}</button>}
         </div>
       </div>
-      <div class="phones" ref={row}>
+      <div class={`phones ${(code || starting) && !telling && !ended ? 'yours' : ''}`} ref={row}>
         {CAST.map((name, seat) => (
           <figure key={seat} class={`${live && !(telling && canGoOn) ? '' : 'example'} ${focus && !focus.includes(seat) ? 'dim' : ''}`} onClick={telling ? () => { if (canGoOn) onNext.current?.(); } : live || starting ? undefined : byYourself}>
             <figcaption>{t('{name}’s phone', { name })}</figcaption>
