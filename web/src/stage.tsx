@@ -114,7 +114,7 @@ export function Stage() {
       <div class="side">
         <h1>Everyone brings some&shy;thing.</h1>
         <p class="lead">One virtual card for the whole trip. Chip in from your own phone, see every purchase, get back what’s left.</p>
-        <CardFace view={view.code ? view : null} name={view.name} />
+        <CardFace view={view.code ? view : null} name={view.name} preview={PUTS} />
         <p class="caption" aria-live="polite">{error ?? caption}</p>
         <div class="controls">
           {playing ? <button type="button" class="btn" onClick={() => { stop(); setCaption('Paused. Tap any phone to go on yourself.'); }}>Stop and try it yourself</button>
@@ -123,11 +123,11 @@ export function Stage() {
         </div>
       </div>
       <div class="phones">
-        {view.members.slice(0, 4).map((m) => <Phone key={m.seat} view={view} me={m} send={byHand(m.seat)} hint={hint?.seat === m.seat ? hint.key : null} />)}
+        {view.members.slice(0, 4).map((m) => <Phone key={m.seat} view={view} me={m} start={PUTS[m.seat]} send={byHand(m.seat)} hint={hint?.seat === m.seat ? hint.key : null} />)}
       </div>
     </section>
     <section class="fifth">
-      {url ? <Qr text={url} /> : <div class="qr blank" aria-hidden="true" />}
+      {url && <Qr text={url} />}
       <div>
         <h2>{guests.length ? `${guests.map((g) => g.name).join(', ')} joined` : 'Be the fifth phone'}</h2>
         <p>{url ? <>Scan the code or open <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>. Your phone joins this trip, live.</> : 'Play the trip or tap a phone. Then a code appears here, and your own phone can join.'}</p>

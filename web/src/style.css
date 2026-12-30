@@ -31,6 +31,9 @@ ul { list-style: none; padding: 0; }
 .controls { display: grid; gap: 4px; }
 .phones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1vw, 18px); }
 
+.phones .btn { font-size: 16px; padding: 8px 6px; }
+.phones .btn.wide { padding: 8px 12px; }
+
 .card { position: relative; aspect-ratio: 1.586; border-radius: 6.5% / 10.3%; overflow: hidden; background: var(--ink); color: #fff; margin-top: 22px; container-type: inline-size; isolation: isolate; }
 .card i { position: absolute; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); transition: width .7s cubic-bezier(.2, .9, .3, 1.15), filter .3s; z-index: -1; }
 .card b { position: absolute; line-height: 1; }
@@ -76,8 +79,7 @@ ul { list-style: none; padding: 0; }
 
 .fifth { margin: 0 clamp(20px, 3.4vw, 56px); padding: 28px; border-radius: 34px; background: #fff; display: flex; gap: 28px; align-items: center; }
 .qr { width: 168px; height: 168px; flex: none; display: block; border-radius: 12px; }
-.qr.blank { background: var(--ground); }
-.fifth h2, .facts h2 { font-size: clamp(28px, 3vw, 44px); letter-spacing: -.03em; line-height: 1; }
+.fifth h2, .facts h2 { font-size: clamp(28px, 3vw, 44px); letter-spacing: -.015em; line-height: 1; }
 .fifth p { margin-top: 10px; max-width: 40em; }
 .fifth .btn { display: inline-flex; width: auto; }
 

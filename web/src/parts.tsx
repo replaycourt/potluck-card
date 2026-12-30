@@ -30,20 +30,24 @@ export function Amount({ cents }: { cents: number }) {
 // Where each person's disc sits on the card, in percent of its width and height.
 const SPOTS = [[17, 74], [52, 10], [66, 80], [92, 28], [36, 46], [80, 54], [4, 22], [48, 100], [70, 30], [30, 104], [100, 86], [24, 6]];
 
-/** The card is made of what everyone put in: each disc grows with that person's share. */
-export function CardFace({ view, name }: { view: TripView | null; name: string }) {
+/**
+ * The card is made of what everyone put in: each disc grows with that person's share.
+ * Before a trip exists, `preview` holds the amounts it would be made of.
+ */
+export function CardFace({ view, name, preview = [] }: { view: TripView | null; name: string; preview?: number[] }) {
   const card = view?.card;
-  const paid = view?.members.reduce((s, m) => s + m.paid, 0) ?? 0;
+  const parts = view ? view.members.map((m) => ({ seat: m.seat, paid: m.paid })) : preview.map((paid, seat) => ({ seat, paid }));
+  const paid = parts.reduce((s, m) => s + m.paid, 0);
   const state = !card || card.status === 'none' ? 'empty' : card.status === 'issuing' ? 'making' : card.frozen ? 'frozen' : 'on';
   return (
     <div class={`card ${state}`} role="img" aria-label={`Virtual card for ${name}, ${state === 'on' || state === 'frozen' ? `${money(card!.balance)} on it${state === 'frozen' ? ', frozen' : ''}` : 'not ready yet'}`}>
-      {view?.members.map((m) => {
+      {parts.map((m) => {
         const [x, y] = SPOTS[m.seat % SPOTS.length];
         const size = paid && m.paid ? 22 + 62 * Math.sqrt(m.paid / paid) : 0;
-        return <i key={m.id} style={{ left: `${x}%`, top: `${y}%`, width: `${size}%`, background: seatColor(m.seat) }} />;
+        return <i key={m.seat} style={{ left: `${x}%`, top: `${y}%`, width: `${size}%`, background: seatColor(m.seat) }} />;
       })}
       <b class="card-name">{name}</b>
-      <b class="card-sum">{state === 'on' || state === 'frozen' ? <Amount cents={card!.balance} /> : state === 'making' ? 'Making it' : 'No card yet'}</b>
+      <b class="card-sum">{state === 'on' || state === 'frozen' ? <Amount cents={card!.balance} /> : state === 'making' ? 'Making it' : view ? 'No card yet' : 'Your card'}</b>
       <b class="card-end">{state === 'frozen' ? 'Frozen' : card?.last4 ?? ''}</b>
     </div>
   );

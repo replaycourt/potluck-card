@@ -14,10 +14,10 @@ export function ReceiptLine({ receipt }: { receipt?: Receipt }) {
   return <span class="receipt">{receipt.state === 'sending' ? 'Sending on Solana devnet' : 'Not on chain: test network unavailable'}</span>;
 }
 
-export interface PhoneProps { view: TripView; me: PublicMember; send(action: Action): Promise<unknown>; hint?: string | null; invite?: ComponentChildren }
+export interface PhoneProps { view: TripView; me: PublicMember; send(action: Action): Promise<unknown>; hint?: string | null; invite?: ComponentChildren; /** The amount the phone suggests first. */ start?: number }
 
 /** One person's screen. The same component runs on a real phone and four times on the stage. */
-export function Phone({ view, me, send, hint, invite }: PhoneProps) {
+export function Phone({ view, me, send, hint, invite, start }: PhoneProps) {
   const [sheet, setSheet] = useState<'pay' | 'shop' | 'settle' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function Phone({ view, me, send, hint, invite }: PhoneProps) {
       </div>
     </>;
   } else if (sheet === 'pay' || (!me.paid && !paying)) {
-    body = <PaySheet view={view} me={me} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={me.paid ? () => setSheet(null) : undefined} />;
+    body = <PaySheet view={view} me={me} start={start} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={me.paid ? () => setSheet(null) : undefined} />;
   } else if (sheet === 'shop') {
     body = <>
       <h2>Pay with the card</h2>
@@ -120,9 +120,9 @@ export function Phone({ view, me, send, hint, invite }: PhoneProps) {
 const Person = ({ m, me, amount }: { m: PublicMember; me: PublicMember; amount: string }) =>
   <li><i style={{ background: seatColor(m.seat) }} /><span>{m.id === me.id ? 'You' : m.name}</span><b>{amount}</b></li>;
 
-function PaySheet({ view, me, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {
-  const picks = [...new Set([5000, view.suggested, 15000])].filter((c) => c + me.paid <= 50_000).sort((a, b) => a - b);
-  const [cents, setCents] = useState(view.suggested + me.paid <= 50_000 ? view.suggested : picks[0] ?? 1000);
+function PaySheet({ view, me, start = view.suggested, busy, hint, onPay, onBack }: { view: TripView; me: PublicMember; start?: number; busy: string | null; hint?: string | null; onPay(c: number): void; onBack?: () => void }) {
+  const picks = [...new Set([5000, start, 15000])].filter((c) => c + me.paid <= 50_000).sort((a, b) => a - b);
+  const [cents, setCents] = useState(start + me.paid <= 50_000 ? start : picks[0] ?? 1000);
   return <>
     <h2>{me.paid ? 'Add money' : 'Chip in'}</h2>
     <div class="big stepper">
