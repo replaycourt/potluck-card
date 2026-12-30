@@ -217,6 +217,14 @@ export const holdings = (l: Ledger): number[] => shares(l, l.pot + onCard(l));
 export const stayed = (l: Ledger, back: number[]): number[] =>
   shares(l, back.reduce((a, b) => a + b, 0) + onCard(l)).map((all, i) => Math.max(0, all - back[i]));
 
+/** What someone spent once the trip is over: their own purchases and their part of the shared ones. The rest of what is gone are costs. */
+export function spentBy(trip: { members: { id: string; paid: number; back: number; left: number }[]; purchases: Purchase[] }, id: string): number {
+  const i = trip.members.findIndex((m) => m.id === id), me = trip.members[i], bought = trip.purchases.filter((p) => p.approved);
+  const sum = (list: Purchase[]) => list.reduce((s, p) => s + p.cents, 0);
+  const own = sum(bought.filter((p) => p.scope === 'self' && p.claimedBy === id)), shared = sum(bought.filter((p) => p.scope !== 'self'));
+  return Math.min(me.paid - me.back - me.left, own + split(shared, trip.members.map((m) => m.paid))[i]);
+}
+
 function shares(l: Ledger, money: number): number[] {
   const n = l.members.length;
   const out = new Array<number>(n).fill(0);

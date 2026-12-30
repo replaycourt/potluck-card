@@ -38,7 +38,7 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 
 **One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So every call goes through one queue (`line.ts`); never call Vibed directly, always go through the queue.
 
-**On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one hundredth of the amount shown ($1 on the page moves 0.01 test USDC). If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
+**On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one thousandth of the amount shown ($1 on the page moves 0.001 test USDC). If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
 
 ## Two languages
 

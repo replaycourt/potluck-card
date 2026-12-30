@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import qrcode from 'qrcode-generator';
+import { spentBy } from '../../src/core/ledger.ts';
 import type { PublicMember, TripView } from '../../src/core/protocol.ts';
 import { money, short, t, whole } from './i18n.ts';
 
@@ -80,14 +81,13 @@ export function Pot({ view, me, draft = 0, names }: PotProps) {
   );
 }
 
-/** At the end, on one phone: the own money only. What was used, and what comes back. */
-export function OwnPot({ me, stays }: { me: PublicMember; /** What to call the part that is neither spent nor back. */ stays: string }) {
-  const spent = me.paid - me.back - me.left;
+/** At the end, on one phone: the own money only, from what was paid in to what comes back. */
+export function OwnPot({ view, me, stays }: { view: TripView; me: PublicMember; /** What to call the part that is neither spent nor back. */ stays: string }) {
+  const parts = ([[stays, me.left], [t('Spent'), spentBy(view, me.id)], [t('Costs'), me.paid - me.back - me.left - spentBy(view, me.id)]] as [string, number][]).filter(([, cents]) => cents > 0);
   return (
-    <div class="pot" role="img" aria-label={t('You paid in {paid}, your share was {share}, {back} comes back.', { paid: money(me.paid), share: money(spent), back: money(me.back) }) + (me.left ? ` ${stays}: ${money(me.left)}.` : '')}><div class="pot-in">
+    <div class="pot" role="img" aria-label={`${t('You paid in {paid}, {back} comes back.', { paid: money(me.paid), back: money(me.back) })} ${parts.map(([name, c]) => `${name} ${money(c)}`).join(', ')}`}><div class="pot-in">
       <div class="layer own" style={{ ...seatStyle(me.seat), flexGrow: me.back }}><span><b>{t('Back to you')}</b><em>{money(me.back)}</em></span></div>
-      {me.left > 0 && <div class="gone" style={{ flexGrow: me.left }}><span><b>{stays}</b><em>−{money(me.left)}</em></span></div>}
-      <div class="gone" style={{ flexGrow: spent }}><span><b>{t('Spent')}</b><em>−{money(spent)}</em></span></div>
+      {parts.map(([name, cents]) => <div key={name} class="gone" style={{ flexGrow: cents }}><span><b>{name}</b><em>−{money(cents)}</em></span></div>)}
     </div></div>
   );
 }

@@ -11,8 +11,8 @@ import { getAddMemoInstruction } from '@solana-program/memo';
 
 export const USDC: Address = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'); // Circle's test USDC
 const DECIMALS = 6;
-/** $1 in the demo moves 0.01 test USDC: one demo cent is 100 base units. */
-export const UNITS_PER_CENT = 100n;
+/** $1 in the demo moves 0.001 test USDC: one demo cent is 10 base units. */
+export const UNITS_PER_CENT = 10n;
 
 /** The first block names the network: no other one has it, whatever the address of the entry says. */
 const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';

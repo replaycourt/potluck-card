@@ -239,6 +239,8 @@ figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; 
 .form input[type=range] { accent-color: var(--ink); height: 32px; }
 .error { font-weight: 700; }
 
+/* Narrower phones are a little taller, so that the glass keeps its room. */
+@media (min-width: 861px) and (max-width: 1400px) { .phone.compact { aspect-ratio: 9 / 19; } }
 @media (max-width: 1160px) {
   .phones { grid-template-columns: repeat(4, 276px); gap: 18px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--side)); padding: 6px var(--side) 14px; position: relative; }
   .phones figure { scroll-snap-align: center; }

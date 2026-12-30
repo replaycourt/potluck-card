@@ -48,7 +48,7 @@ try {
     await page.reload(); await page.getByRole('button', { name: 'Unfreeze' }).waitFor();
     await page.getByRole('button', { name: 'Finish' }).click(); await shot('settle');
     await page.getByRole('button', { name: /^Send/ }).click();
-    await page.getByText('back to you', { exact: true }).waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); await shot('settled');
+    await page.getByText(/^back to you/).waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); await shot('settled');
   } else {
     await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('start');
     // a tap on an example phone starts a real trip
