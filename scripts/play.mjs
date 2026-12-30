@@ -1,14 +1,14 @@
 // Plays the demo in a silent headless browser and takes pictures on the way.
-// usage: node scripts/play.mjs <base-url> <out-dir> [desktop|phone]
+// usage: node scripts/play.mjs <base-url> <out-dir> [desktop|phone] [desktop width]
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-const [base, out, mode = 'desktop'] = process.argv.slice(2);
+const [base, out, mode = 'desktop', width = '1440'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const phone = mode === 'phone';
-const context = await chromium.launchPersistentContext(resolve(`.tmp/browser-profile${phone ? '-phone' : ''}`), {
+const context = await chromium.launchPersistentContext(resolve(`.tmp/browser-profile${phone ? '-phone' : width === '1440' ? '' : '-narrow'}`), {
   channel: 'msedge', headless: true, args: ['--mute-audio', '--hide-scrollbars'],
-  viewport: phone ? { width: 414, height: 896 } : { width: 1440, height: 900 },
+  viewport: phone ? { width: 414, height: 896 } : { width: Number(width), height: 900 },
   deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone,
 });
 const errors = [];
@@ -16,7 +16,10 @@ const watch = (page) => { page.on('pageerror', (e) => errors.push(e.message)); p
 context.setDefaultTimeout(10_000);
 const page = watch(await context.newPage());
 const t0 = Date.now();
-const shot = async (name, p = page, full = false) => { await p.screenshot({ path: `${out}/${mode}-${name}.png`, fullPage: full }); console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), name); };
+/** Anything that sticks out of its phone. */
+const sticksOut = (p) => p.evaluate(() => [...document.querySelectorAll('.phone')].flatMap((f) => { const r = f.getBoundingClientRect(); return [...f.querySelectorAll('*')].filter((x) => { const b = x.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1 || b.bottom > r.bottom + 1); }).map((x) => `${x.className || x.tagName}: ${x.textContent.slice(0, 24)}`); }).slice(0, 4));
+const shot = async (name, p = page, full = false) => {
+  const out_ = await sticksOut(p); if (out_.length) errors.push(`${name} sticks out: ${out_.join(' | ')}`); await p.screenshot({ path: `${out}/${mode}-${name}.png`, fullPage: full }); console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), name); };
 const caption = (text) => page.waitForFunction((t) => document.querySelector('.caption')?.textContent.includes(t), text, { timeout: 60_000 });
 try {
   if (phone) {

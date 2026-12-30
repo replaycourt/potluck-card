@@ -56,7 +56,7 @@ function NewTrip() {
     <label>Where are you going?<input value={name} maxLength={28} placeholder="Lisbon" onInput={(e) => setName(e.currentTarget.value)} /></label>
     <label>Each of you puts in about <b>{short(suggested)}</b><input type="range" min={2000} max={30000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
     <label>At most on the card at once <b>{short(limit)}</b><input type="range" min={2000} max={30000} step={1000} value={limit} onInput={(e) => setLimit(Number(e.currentTarget.value))} /></label>
-    <p class="note">That is the most a wrong purchase can ever cost you. The card starts once the pot holds {money(start)}: {money(2010)} for the card, {money(limit)} on it, {money(start - 2010 - limit)} for loading.</p>
+    <p class="note">Until someone says “Me”, nobody can spend more than that. The card starts once the pot holds {money(start)}: {money(2010)} for the card, {money(limit)} on it, {money(start - 2010 - limit)} for loading.</p>
     {error && <p class="error" role="alert">{error}</p>}
     <button class="btn" disabled={busy}>{busy ? 'One moment' : 'Create the trip'}</button>
   </form></Shell>;

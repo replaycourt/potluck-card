@@ -99,8 +99,8 @@ export function Phone({ view, me, send, hint, invite }: PhoneProps) {
           {button('freeze', card.frozen ? 'Unfreeze the card' : 'Freeze the card', { do: 'freeze', on: !card.frozen }, card.frozen ? '' : 'soft')}
           {!card.frozen && <button type="button" class={`btn ${hint === 'shop' ? 'hint' : ''}`} onClick={() => setSheet('shop')}>Pay at a shop</button>}
           <div class="mini">
-            <button type="button" onClick={() => setSheet('pay')}>Add money</button>
-            <button type="button" aria-pressed={view.lastDay} disabled={busy !== null} onClick={() => run('lastday', { do: 'lastday', on: !view.lastDay })}>{view.lastDay ? 'Last day: on' : 'Last day'}</button>
+            <button type="button" onClick={() => setSheet('pay')}>Add</button>
+            <button type="button" aria-pressed={view.lastDay} disabled={busy !== null} onClick={() => run('lastday', { do: 'lastday', on: !view.lastDay })}>Last day</button>
             <button type="button" class={hint === 'settle' ? 'hint' : ''} onClick={() => setSheet('settle')}>Settle</button>
           </div>
         </>}
