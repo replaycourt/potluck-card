@@ -14,8 +14,7 @@ const DECIMALS = 6;
 /** $1 in the demo moves 0.01 test USDC: one demo cent is 100 base units. */
 export const UNITS_PER_CENT = 100n;
 
-// The public entry refuses calls from Cloudflare Workers, so the server needs one of its own.
-const DEVNET_HOSTS = new Set(['api.devnet.solana.com', 'devnet.helius-rpc.com', 'localhost', '127.0.0.1']);
+/** The first block names the network: no other one has it, whatever the address of the entry says. */
 const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
 
 export type Party = 'bank' | 'pot' | `member:${string}`;
@@ -28,10 +27,9 @@ export class Devnet {
   private checked: Promise<void> | undefined;
   private signers = new Map<string, Promise<KeyPairSigner>>();
 
-  /** `secret` is the JSON array of a 64-byte keypair file. */
+  /** `secret` is the JSON array of a 64-byte keypair file. The public entry refuses calls from Cloudflare Workers: there the server needs one of its own. */
   constructor(secret: string, url = 'https://api.devnet.solana.com', patience = 12_000) {
     this.patience = patience;
-    if (!DEVNET_HOSTS.has(new URL(url).hostname)) throw new Error('Devnet only.');
     const bytes = JSON.parse(secret) as number[];
     if (!Array.isArray(bytes) || bytes.length !== 64) throw new Error('Bad devnet key.');
     this.seed = Uint8Array.from(bytes.slice(0, 32));
@@ -121,7 +119,7 @@ export class Devnet {
     return 'waiting';
   }
 
-  /** The name of the host is not enough: asks the network itself, once, before the first transfer. */
+  /** Asks the network itself, once, before anything is signed. */
   private async onlyDevnet(): Promise<void> {
     this.checked ??= this.rpc.getGenesisHash().send(this.limit()).then((hash) => { if (hash !== DEVNET_GENESIS) throw new Error('This is not devnet.'); });
     try { await this.checked; } catch (e) { this.checked = undefined; throw e; }

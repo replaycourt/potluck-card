@@ -30,13 +30,6 @@ test('errors say whether another try makes sense', async () => {
   await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ id: 'x', balance_as_of: '2026-01-01' })).card('x'), (e) => e instanceof VibedError && e.temporary);
 });
 
-test('the chain client only talks to devnet', () => {
-  const key = JSON.stringify(Array.from({ length: 64 }, (_, i) => i));
-  for (const url of ['https://api.mainnet-beta.solana.com', 'https://mainnet.notdevnet.example', 'https://api.devnet.solana.com.evil.example']) assert.throws(() => new Devnet(key, url), /Devnet only/);
-  assert.doesNotThrow(() => new Devnet(key));
-  assert.throws(() => new Devnet('[1,2,3]'), /Bad devnet key/);
-});
-
 test('webhook signatures', async () => {
   const good = createHmac('sha256', 's3cret').update('{"a":1}').digest('hex');
   assert.equal(await validSignature('s3cret', '{"a":1}', good), true);
@@ -62,12 +55,57 @@ test('an answer that does not say what happened counts as lost', async () => {
   await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ id: 'c' })).freeze('c', true, 'k'), (e) => e instanceof VibedError && e.temporary);
 });
 
-test('a network that is not devnet gets no transfer, whatever its address says', async () => {
+// ---- Solana: the network itself says which one it is
+
+const DEVNET = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG', MAINNET = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+const KEY = JSON.stringify([...Array(64)].map((_, i) => i + 1));
+const move = (chain: Devnet) => chain.prepare('T', [{ from: 'bank', to: 'pot', cents: 1 }], 'x', false);
+
+/** An entry to a network whose first block is `genesis()`; null means it has no answer right now. */
+async function network(genesis: () => string | null) {
   const asked: string[] = [];
-  const other = createServer((req, res) => { let s = ''; req.on('data', (d) => { s += d; }).on('end', () => { const { id, method } = JSON.parse(s); asked.push(method); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ jsonrpc: '2.0', id, result: '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d' })); }); });
-  await new Promise<void>((r) => other.listen(0, '127.0.0.1', r));
-  const chain = new Devnet(JSON.stringify([...Array(64)].map((_, i) => i + 1)), `http://127.0.0.1:${(other.address() as AddressInfo).port}`, 1000);
-  await assert.rejects(chain.prepare('T', [{ from: 'bank', to: 'pot', cents: 1 }], 'x', false), /not devnet/);
-  assert.deepEqual(asked, ['getGenesisHash']);
-  other.closeAllConnections(); other.close();
+  const server = createServer((req, res) => {
+    let s = '';
+    req.on('data', (d) => { s += d; }).on('end', () => {
+      const { id, method } = JSON.parse(s) as { id: string; method: string };
+      asked.push(method);
+      const result = method === 'getGenesisHash' ? genesis() : { context: { slot: 1 }, value: { blockhash: DEVNET, lastValidBlockHeight: 100 } };
+      res.statusCode = result === null ? 503 : 200;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ jsonrpc: '2.0', id, result }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  return { asked, chain: new Devnet(KEY, `http://127.0.0.1:${(server.address() as AddressInfo).port}`, 1000), close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+test('a network that is not devnet gets no transfer', async () => {
+  const { asked, chain, close } = await network(() => MAINNET);
+  await assert.rejects(move(chain), /not devnet/);
+  await assert.rejects(move(chain), /not devnet/);
+  assert.deepEqual(asked, ['getGenesisHash', 'getGenesisHash'], 'nothing was prepared, let alone sent');
+  close();
+});
+
+test('devnet gets its transfers and is asked only once', async () => {
+  const { asked, chain, close } = await network(() => DEVNET);
+  assert.ok((await move(chain)).signature);
+  assert.ok((await move(chain)).signature);
+  assert.deepEqual(asked, ['getGenesisHash', 'getLatestBlockhash', 'getLatestBlockhash']);
+  close();
+});
+
+test('a network that did not say which one it is gets asked again', async () => {
+  let up = false;
+  const { asked, chain, close } = await network(() => (up ? DEVNET : null));
+  await assert.rejects(move(chain));
+  up = true;
+  assert.ok((await move(chain)).signature);
+  assert.deepEqual(asked, ['getGenesisHash', 'getGenesisHash', 'getLatestBlockhash']);
+  close();
+});
+
+test('a wrong key is refused, a wrong address is a network that does not answer', async () => {
+  assert.throws(() => new Devnet('[1,2,3]'), /Bad devnet key/);
+  for (const url of ['https://nothing.invalid', 'not an address']) await assert.rejects(move(new Devnet(KEY, url, 1000)));
 });

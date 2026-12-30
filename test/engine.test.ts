@@ -370,13 +370,11 @@ test('the test network is down: the trip goes on and says so', async () => {
 });
 
 test('a transaction that could not be sent at first moves the money once', async () => {
-  for (const mode of ['send-fails-once'] as const) {
-    const chain = new FakeChain(); chain.mode = mode;
-    const { e } = await setup({ chain, pays: [5000] });
-    assert.equal(e.view().receipts[0].state, 'confirmed', mode);
-    assert.equal(chain.balance.pot, 5000);
-    assert.equal(chain.sent.length, 1);
-  }
+  const chain = new FakeChain(); chain.mode = 'send-fails-once';
+  const { e } = await setup({ chain, pays: [5000] });
+  assert.equal(e.view().receipts[0].state, 'confirmed');
+  assert.equal(chain.balance.pot, 5000);
+  assert.equal(chain.sent.length, 1);
 });
 
 test('long after a restart a payment that landed counts as confirmed', async () => {

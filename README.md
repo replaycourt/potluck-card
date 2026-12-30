@@ -66,7 +66,7 @@ Without keys a stand-in answers instead of the sandbox, nothing goes on chain, a
 ```
 VIBED_TEST_KEY=vbd_test_...
 POTLUCK_DEVNET_KEY=[...]   # 64-byte devnet keypair as a JSON array, see scripts/new-wallet.mjs
-POTLUCK_SOLANA_RPC=https://devnet.helius-rpc.com/?api-key=...   # needed on Cloudflare: the public devnet entry refuses Workers
+POTLUCK_SOLANA_RPC=https://...   # your own devnet entry; needed on Cloudflare, where the public one refuses Workers
 ```
 
 `node scripts/walk.mjs` walks a whole trip through the running API and checks that four phones see the same. `node scripts/play.mjs http://127.0.0.1:8787 out desktop` does it in a browser.

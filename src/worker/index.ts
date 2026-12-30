@@ -15,7 +15,7 @@ export interface Env {
   VIBED_TEST_KEY?: string;
   VIBED_WEBHOOK_SECRET?: string;
   POTLUCK_DEVNET_KEY?: string;
-  /** An own entry to devnet, with its key in it. Without it the public one is used, which refuses Workers. */
+  /** An own entry to devnet, with its key in it. Without it the public one is used, which refuses Workers. Any other network gets no transfer. */
   POTLUCK_SOLANA_RPC?: string;
 }
 

@@ -65,6 +65,8 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
   const back = <button type="button" class="btn line" onClick={() => setSheet(null)}>{t('Back')}</button>;
 
   const say = story ? whole : money; // in the story the cents only get in the way
+  /** What becomes of the money the pot does not have any more. `onCard` is the text for a card that works. */
+  const stays = (onCard: string) => t(view.cardGone ? '{amount} was on the card and is gone with it.' : ready ? onCard : '{amount} is on its way to a card that may never come. It cannot be paid back.', { amount: say(view.onCardAtEnd) });
 
   let body: ComponentChildren;
   if (view.settled) {
@@ -72,7 +74,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
       <div class="big"><Amount cents={me.back} /></div>
       <p class="cap">{view.settling ? t('on its way back to you') : t('back to you')}</p>
       {me.paid > 0 ? <OwnPot me={me} /> : <p class="note">{t('You did not pay in, so nothing comes back.')}</p>}
-      {view.onCardAtEnd > 0 && <p class="note">{t(view.cardGone ? '{amount} was on the card and is gone with it.' : '{amount} is still on the card.', { amount: say(view.onCardAtEnd) })}</p>}
+      {view.onCardAtEnd > 0 && <p class="note">{stays('{amount} is still on the card.')}</p>}
       <div class="end">{!(story && view.chain === 'off') && <ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} />}</div>
     </>;
   } else if (open && can.claim && (asked || mine) && notMe !== open.id) {
@@ -103,7 +105,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
     body = <>
       <h2>{ready ? t('Finish the trip') : t('Get the money back')}</h2>
       <ul class="people">{view.members.map((m) => <li key={m.id}><i style={seatStyle(m.seat)} /><span>{m.id === me.id ? t('You') : m.name}</span><b>{money(m.back)}</b></li>)}</ul>
-      <p class="note">{view.back ? t('Everyone gets back what is left in the pot.') : t('Nothing is left in the pot.')}{view.onCardAtEnd > 0 && ` ${t(view.cardGone ? '{amount} was on the card and is gone with it.' : ready ? '{amount} is on the card. You can still spend it, but it cannot be paid out.' : '{amount} is on its way to a card that may never come. It cannot be paid back.', { amount: money(view.onCardAtEnd) })}${can.freeze && !view.lastDay ? ` ${t('To use it up first, go back and tap “Last day”. Then the card is not topped up any more.')}` : ''}`}</p>
+      <p class="note">{view.back ? t('Everyone gets back what is left in the pot.') : t('Nothing is left in the pot.')}{view.onCardAtEnd > 0 && ` ${stays('{amount} is on the card. You can still spend it, but it cannot be paid out.')}${can.freeze && !view.lastDay ? ` ${t('To use it up first, go back and tap “Last day”. Then the card is not topped up any more.')}` : ''}`}</p>
       <div class="end">
         {button('settle', view.back ? t('Send {amount} back', { amount: money(view.back) }) : 'Close the trip', { do: 'settle' }, '', !can.settle)}
         {back}
@@ -112,7 +114,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
   } else {
     body = <>
       <div class="big"><Amount cents={leftOf(view)} round={story} /></div>
-      <p class="cap">{ready ? (view.pot ? t('left for all of you') : t('left for all of you, all of it on the card')) : card.status === 'issuing' ? t('in the pot. The card is being made.') : paying ? t('in the pot. Your money is on its way.') : view.needed > 0 && !story ? t('in the pot. {amount} more and you get the card.', { amount: money(view.needed) }) : t('in the pot')}</p>
+      <p class="cap">{ready ? (view.pot || view.cardGone ? t('left for all of you') : t('left for all of you, all of it on the card')) : card.status === 'issuing' ? t('in the pot. The card is being made.') : paying ? t('in the pot. Your money is on its way.') : view.needed > 0 && !story ? t('in the pot. {amount} more and you get the card.', { amount: money(view.needed) }) : t('in the pot')}</p>
       {ready && can.freeze && !(story && !card.frozen) && <CardLine view={view} />}
       {ready && view.lastDay && !open && !story && <p class="cap">{t('Last day: the card is not topped up any more.')}</p>}
       {checking ? <p class="line dark" role="status">{t('Checking the last payment')}</p>
