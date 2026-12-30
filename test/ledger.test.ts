@@ -332,6 +332,28 @@ test('a purchase just for one grows afterwards, or comes back: nobody goes below
   assert.ok(all[5].carried < 0 && all.slice(0, 5).every((w) => w.carried > 0), JSON.stringify(all));
 });
 
+test('an amount raised above what was on the card: what is in the pot still goes back', () => {
+  const l = trip(1000, [5000]);
+  start(l);
+  buy(l, { id: 'p', merchant: 'Shop', cents: 900, approved: true });
+  L.claim(l, 'p', 'm0', 'self');
+  L.observe(l, { balance: 0, frozen: false }, [{ id: 'p', merchant: 'Shop', cents: 5500, approved: true }]);
+  const pot = l.pot;
+  assert.ok(pot > 0);
+  assert.deepEqual(L.settle(l), [pot]);
+  assert.equal(l.pot, 0);
+});
+
+test('who has nothing left and pays in more is told how much of it goes to what was shared', () => {
+  const l = trip(6000, [10000, 10000, 10000, 1000]);
+  start(l);
+  dinner(l, 'a', 6000);
+  const told = L.partSoFar(l, L.holdings(l).reduce((a, b) => a + b, 0), 'm3', 5000);
+  L.pay(l, 'm3', 5000);
+  assert.equal(5000 - L.holdings(l)[3], told);
+  assert.ok(told > 0 && told < 5000);
+});
+
 test('what is missing is not loaded when it must not or cannot be', () => {
   const l = trip();
   start(l);

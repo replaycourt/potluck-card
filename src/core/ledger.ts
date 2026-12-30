@@ -244,7 +244,8 @@ function shares(l: Shares, money: number): number[] {
   // Below zero only when the card service raises an amount afterwards. Then the others bear that too.
   const left = l.members.map((m) => Math.max(0, m.paid - personalOf(l, m.id)));
   let gone = left.reduce((a, b) => a + b, 0) - money;
-  let bear = left.map((_, i) => i).filter((i) => left[i] > 0);
+  // Less gone than nothing: an amount was raised above what was on the card. The pot is still theirs.
+  let bear = left.map((_, i) => i).filter((i) => left[i] > 0 || (gone < 0 && l.members[i].paid > 0));
   while (bear.length) {
     const parts = evenly(gone, bear.length), short = bear.filter((i, k) => left[i] < parts[k]);
     if (!short.length) { bear.forEach((i, k) => { left[i] -= parts[k]; }); break; }

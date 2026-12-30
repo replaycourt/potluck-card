@@ -193,7 +193,7 @@ function PaySheet({ view, me, start = view.suggested, own, compact, story, busy,
   const room = MAX_PAY - me.paid;
   const picks = [...new Set([5000, start, 15000])].filter((c) => c <= room).sort((a, b) => a - b);
   const [cents, setCents] = useState(start <= room ? start : picks[0] ?? STEP);
-  const late = !me.paid && view.purchases.some((p) => p.approved && p.scope !== 'self' && p.id !== own?.id); // whoever pays in now shares what was bought before
+  const late = !me.left && view.purchases.some((p) => p.approved && p.scope !== 'self' && p.id !== own?.id); // with nothing left, or never paid in: part of this goes to what was bought before
   return <>
     <h2>{me.paid ? t('Pay in more') : t('How much do you pay in?')}</h2>
     {story ? <div class="big">{short(cents)}</div> : <div class="big stepper">
@@ -203,7 +203,7 @@ function PaySheet({ view, me, start = view.suggested, own, compact, story, busy,
     </div>}
     {!compact && <div class="picks">{picks.map((c) => <button type="button" key={c} aria-pressed={c === cents} onClick={() => setCents(c)}>{short(c)}</button>)}</div>}
     <Pot view={view} me={me} draft={cents} />
-    {late && <p class="note">{t('Shared so far: your part would be {amount}.', { amount: money(partSoFar(view, leftOf(view) + (own?.cents ?? 0), me.id, cents)) })}</p>}
+    {late && <p class="note">{t('Shared so far: {amount} of this is your part.', { amount: money(partSoFar(view, leftOf(view) + (own?.cents ?? 0), me.id, cents)) })}</p>}
     {!compact && <p class="note">{t('The card costs {card} once and {percent}% on what is loaded. You share that. What is left at the end comes back to you.', { card: money(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>}
     <div class="end">
       <button type="button" class={`btn ${hint === 'pay' ? 'hint' : ''}`} disabled={busy !== null} onClick={() => onPay(cents)}>{busy === 'pay' ? t('One moment') : t(compact ? 'Pay in {amount}' : 'Pay in {amount} of test money', { amount: short(cents) })}</button>
