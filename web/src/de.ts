@@ -223,7 +223,7 @@ export const de: Record<string, string> = {
   'Money is still on its way to a card. Try again in a moment.': 'Es ist noch Geld auf dem Weg zu einer Karte. Versuche es gleich noch einmal.',
   'Only the people who go along can do that.': 'Das können nur die Leute, die mitfahren.',
   'Pay in first, then you can take a card.': 'Zahle zuerst ein, dann kannst du dir eine Karte nehmen.',
-  'Pick an amount between $0.50 and $1,000.': 'Wähle einen Betrag zwischen 0,50 $ und 1.000 $.',
+  'Pick an amount between $0.50 and $5,000.': 'Wähle einen Betrag zwischen 0,50 $ und 5.000 $.',
   'The card is frozen. Unfreeze it first.': 'Die Karte ist gesperrt. Entsperre sie zuerst.',
   'The card service gave an answer we do not accept. The cards of this trip are off.': 'Der Kartendienst hat etwas geantwortet, das wir nicht annehmen. Die Karten dieser Reise sind aus.',
   'The card service gave an answer we do not accept. This card is off.': 'Der Kartendienst hat etwas geantwortet, das wir nicht annehmen. Diese Karte ist aus.',

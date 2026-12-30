@@ -16,7 +16,7 @@ export const MAX_CARDS = 3; // per trip, one per companion: the sandbox holds 50
 export const MAX_PAY = 50_000;
 export const MAX_PAYMENTS = 20; // per person: every one of them is a transfer that everyone sees
 export const MIN_BILL = 50;
-export const MAX_BILL = 100_000;
+export const MAX_BILL = 500_000;
 
 export interface Member {
   id: string;
@@ -159,7 +159,7 @@ export function take(l: Ledger, id: string, card: string): void {
 }
 
 export function checkBill(cents: number): void {
-  if (!Number.isInteger(cents) || cents < MIN_BILL || cents > MAX_BILL) throw new RuleError('BAD_AMOUNT', 'Pick an amount between $0.50 and $1,000.');
+  if (!Number.isInteger(cents) || cents < MIN_BILL || cents > MAX_BILL) throw new RuleError('BAD_AMOUNT', 'Pick an amount between $0.50 and $5,000.');
 }
 
 /** What has to be loaded so that a bill can be paid. What is on the card counts first; the issuer takes no small loads. */

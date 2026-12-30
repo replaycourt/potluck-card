@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BACK, COSTS, EACH, FAMILIES, LUNCH, REST, SHIP, SPENT } from '../src/core/example.ts';
+import { BACK, BUS, COSTS, EACH, FAMILIES, HOTEL, REST, SPENT } from '../src/core/example.ts';
 import { MAX_CARDS, MAX_MEMBERS, MAX_PAYMENTS } from '../src/core/ledger.ts';
 import { de } from '../web/src/de.ts';
 
@@ -43,8 +43,8 @@ test('German texts keep the same gaps, and none is left over', () => {
 });
 
 test('the numbers of the example come from the rules', () => {
-  assert.deepEqual([FAMILIES, EACH, LUNCH.cents, SHIP.cents], [24, 6000, 54000, 64800]);
-  assert.deepEqual([REST, BACK, SPENT, COSTS], [17616, 734, 4950, 316]);
+  assert.deepEqual([FAMILIES, EACH, HOTEL.cents, BUS.cents], [24, 15000, 228000, 90000]);
+  assert.deepEqual([REST, BACK, SPENT, COSTS], [28440, 1185, 13250, 565]);
   assert.equal(BACK + SPENT + COSTS, EACH, 'nothing stays on a card');
   // No amount is written into a text by hand.
   for (const s of Object.keys(de)) assert.ok(!/\$\d/.test(s) || /^(At most \$500|Chip in at least|Pick an amount)/.test(s), s);

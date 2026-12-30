@@ -120,7 +120,7 @@ test('what is on the card counts first, and the issuer takes no small loads', ()
 test('a bill the pot cannot cover changes nothing', () => {
   const l = usual([5000]), before = structuredClone(l);
   for (const cents of [2904, 5000]) assert.throws(() => L.load(l, 'c0', cents), /not enough in the pot for that/);
-  for (const cents of [0, 49, 1.5, NaN, 100_001, '900' as any]) assert.throws(() => L.load(l, 'c0', cents), /Pick an amount/);
+  for (const cents of [0, 49, 1.5, NaN, 500_001, '900' as any]) assert.throws(() => L.load(l, 'c0', cents), /Pick an amount/);
   assert.deepEqual(l, before);
   assert.equal(L.load(l, 'c0', 2903), 2903, 'down to the last cent');
   assert.equal(l.pot, 0);

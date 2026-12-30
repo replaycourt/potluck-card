@@ -1,7 +1,7 @@
 // Walks one whole trip through a running API and checks that every phone sees the same.
 // usage: node scripts/walk.mjs [http://127.0.0.1:8787] [families, 4] [seed: they come as the example families of the demo, at most 37]
 import assert from 'node:assert/strict';
-const base = process.argv[2] ?? 'http://127.0.0.1:8787', families = Number(process.argv[3] ?? 4), seeded = process.argv[4] === 'seed';
+const base = process.argv[2] ?? 'http://127.0.0.1:8787', families = Number(process.argv[3] ?? 4), seeded = process.argv[4] === 'seed', EACH = 15_000, HOTEL = 228_000;
 const t0 = Date.now();
 const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), ...a);
 const post = async (path, body, token) => {
@@ -9,7 +9,7 @@ const post = async (path, body, token) => {
   return { status: r.status, ...(await r.json()) };
 };
 const sum = (list) => list.reduce((a, b) => a + b, 0);
-const trip = await post('/api/trips', { name: 'Class trip', suggested: 6000, demo: seeded });
+const trip = await post('/api/trips', { name: 'Class trip', suggested: EACH, demo: seeded });
 assert.ok(trip.code && trip.key, JSON.stringify(trip));
 log('trip', trip.code);
 const phones = [];
@@ -32,20 +32,21 @@ const until = async (what, ok, ms = 90_000) => {
 try {
   const weber = await join('Ms Weber', trip.key), klein = await join('Mr Klein', trip.key), parents = [];
   for (let i = 1; i <= (seeded ? 1 : families); i++) parents.push(await join(`Parent ${i}`));
-  const [parent] = parents, payers = parents.length + (seeded ? families : 0), paid = payers * 6000;
-  await Promise.all(parents.map((p) => act(p, { do: 'pay', cents: 6000 })));
-  if (seeded) await act(weber, { do: 'seed', families, cents: 6000 });
+  const [parent] = parents, payers = parents.length + (seeded ? families : 0), paid = payers * EACH;
+  await Promise.all(parents.map((p) => act(p, { do: 'pay', cents: EACH })));
+  if (seeded) await act(weber, { do: 'seed', families, cents: EACH });
   await until(`${payers} families have paid in`, (v) => v.pot === paid && v.receipts.every((r) => r.state !== 'sending'));
   await assert.rejects(act(parent, { do: 'take' }), /NOT_COMPANION/);
   await Promise.all([weber, klein].map((p) => act(p, { do: 'take' })));
   await until('two cards are taken', (v) => v.cards.length === 2);
   const card = (v, p) => v.cards.find((c) => c.holder === p.member), id = (p) => card(p.view, p).id;
   let spent = 0;
-  for (; weber.view.pot > 200_000; spent += 90_000) { // no single bill is above $1,000
-    await act(weber, { do: 'load', cents: 90_000 });
-    await until('money for the hotel', (v) => card(v, weber).balance === 90_000);
-    await act(weber, { do: 'shop', merchant: 'Hotel', cents: 90_000 });
+  if (weber.view.pot > 250_000) { // the one big bill of a class trip
+    await act(weber, { do: 'load', cents: HOTEL });
+    await until('money for the hotel', (v) => card(v, weber).balance === HOTEL);
+    await act(weber, { do: 'shop', merchant: 'Hotel', cents: HOTEL });
     await until('the hotel is paid', (v) => card(v, weber).balance === 0);
+    spent = HOTEL;
   }
   // Together a little more than there is: one of the two gets it.
   const most = Math.floor(weber.view.pot / 1.03 / 2) + 100;
