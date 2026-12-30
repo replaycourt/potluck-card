@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { MAX_PAY, type Purchase } from '../../src/core/ledger.ts';
 import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
@@ -46,12 +46,19 @@ export function Phone({ view, me, send, hint, start, compact, asked }: PhoneProp
   useEffect(() => { if (open) setSheet(null); else setMine(false); }, [open?.id]);
 
   const latest = view.purchases.at(-1);
-  useEffect(() => { if (latest && !latest.approved) setMine(false); }, [latest?.id]); // declined: there is nothing to ask
+  // Declined, or given up after checking because it never arrived: there is nothing to ask.
+  const wasChecking = useRef(false);
+  useEffect(() => {
+    if ((latest && !latest.approved) || (wasChecking.current && !checking && !open)) setMine(false);
+    wasChecking.current = checking;
+  }, [checking, latest?.id]);
 
   const run = async (key: string, action: Action) => {
     setBusy(key); setError(null);
+    const from = sheet;
     if (action.do === 'shop') { setMine(true); setNotMe(null); }
-    try { await send(action); setSheet(null); } catch (e) { setError(e instanceof ApiFailure ? e.message : 'Something went wrong. Try again.'); if (action.do === 'shop') setMine(false); } finally { setBusy(null); }
+    try { await send(action); setSheet((now) => (now === from ? null : now)); } // not one that was opened meanwhile
+    catch (e) { setError(e instanceof ApiFailure ? e.message : 'Something went wrong. Try again.'); if (action.do === 'shop') setMine(false); } finally { setBusy(null); }
   };
   const button = (key: string, label: string, action: Action, look = '', off = false) =>
     <button type="button" class={`btn ${look} ${hint === key ? 'hint' : ''}`} disabled={busy !== null || off} onClick={() => run(key, action)}>{busy === key ? 'One moment' : label}</button>;

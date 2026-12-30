@@ -34,7 +34,7 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 
 **Vibed calls used:** payments for a new card and for refills, payment status, card, transactions, freeze and unfreeze, signed webhooks, and the sandbox endpoints that stand in for the outside world (customer pays, card switches on, someone buys something). The sandbox decides whether a purchase goes through.
 
-**When an answer gets lost:** balance, purchases and whether the card is frozen are only ever read from the Cards API, never worked out on our side. After every command the server looks what happened, and until it could look, nobody can pay. Money that may have reached the card service comes back into the pot only when the service reports that it failed.
+**When an answer gets lost:** balance, purchases and whether the card is frozen are only ever taken from the Cards API, never worked out on our side. The answer to a command says what happened. Is it lost, the server looks, and until it could look, nobody can pay. Money that may have reached the card service comes back into the pot only when the service reports that it failed.
 
 **One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So every call goes through one queue (`line.ts`); never call Vibed directly, always go through the queue.
 

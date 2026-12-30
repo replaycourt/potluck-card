@@ -13,7 +13,9 @@ class FakeChain implements Chain {
   mode: 'ok' | 'down' | 'send-down' | 'expire-once' | 'send-fails-once' = 'ok';
   /** When set, preparing waits for it: a payment that is still on its way. */
   hold: Promise<void> | null = null;
-  private wires: Record<string, { moves: Move[]; memo: string; state: 'new' | 'confirmed' | 'expired' }> = {};
+  /** How many looks it takes until a sent transaction shows up as confirmed. */
+  looks = 0;
+  private wires: Record<string, { moves: Move[]; memo: string; state: 'new' | 'confirmed' | 'expired'; looks?: number }> = {};
   async addressOf(_t: string, p: string) { return `addr-${p}`; }
   async prepare(_t: string, moves: Move[], memo: string, _create?: boolean) {
     if (this.hold) await this.hold;
@@ -27,6 +29,8 @@ class FakeChain implements Chain {
     if (this.mode === 'send-down') throw new Error('no network');
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
     if (this.mode === 'expire-once') { w.state = 'expired'; this.mode = 'ok'; return; }
+    if (w.looks !== undefined) return; // sent again while it is landing
+    w.looks = this.looks;
     assert.equal(w.state, 'new', 'a transaction lands once');
     for (const m of w.moves) {
       assert.ok((this.balance[m.from] ?? 0) >= m.cents, `${m.from} has too little on chain`);
@@ -34,7 +38,7 @@ class FakeChain implements Chain {
     }
     w.state = 'confirmed'; this.sent.push(w);
   }
-  async status(id: string) { const s = this.wires[id].state; return s === 'new' ? 'waiting' as const : s; }
+  async status(id: string) { const w = this.wires[id]; if (w.looks) { w.looks--; return 'waiting' as const; } const s = w.state; return s === 'new' ? 'waiting' as const : s; }
 }
 
 const net = () => new VibedError(0, 'NETWORK', 'timeout');
@@ -711,7 +715,7 @@ test('a purchase claimed during a running freeze or unfreeze is made up for', as
 test('a payment sent late in its time still gets a look before it is given up', async () => {
   const chain = new FakeChain();
   const { e, who, clock, idle } = await setup({ chain, pays: [1000] });
-  chain.mode = 'send-fails-once';
+  chain.mode = 'send-fails-once'; chain.looks = 8; // some seconds, as on the real network
   await e.act(who[0], { do: 'pay', cents: 1000 });
   await e.step(); // the first try fails
   clock.t += 40_000; // the card took long
@@ -734,5 +738,26 @@ test('news that comes to its turn after the trip was settled asks nothing any mo
   await s.idle();
   assert.equal(s.e.view().settled, true);
   assert.equal(s.e.view().checking, false);
+  assert.equal(await s.e.step(), Infinity);
+});
+
+test('a transaction that never lands is given up in time', async () => {
+  const chain = new FakeChain(); chain.looks = 1e9;
+  const { e, clock } = await setup({ chain, pays: [1000] });
+  assert.equal(e.view().receipts[0].state, 'offline');
+  assert.ok(clock.t >= 25_000 && clock.t < 40_000, String(clock.t));
+});
+
+test('settled while a freeze is on its way, and its answer is lost: nothing is asked any more', async () => {
+  let down = false;
+  const vibed = broken({ simulatePurchase: () => (down = true, 'after'), transactions: () => (down ? 'before' : undefined) });
+  const s = await setup({ vibed });
+  await s.e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 900 });
+  s.clock.t += 100_000;
+  vibed.freeze = async () => { await s.e.act(s.who[1], { do: 'settle' }); throw net(); };
+  await s.e.act(s.who[0], { do: 'freeze', on: true });
+  assert.equal(s.e.view().settled, true);
+  assert.equal(s.e.view().checking, false);
+  await s.idle();
   assert.equal(await s.e.step(), Infinity);
 });

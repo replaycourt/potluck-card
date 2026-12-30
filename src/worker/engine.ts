@@ -25,7 +25,7 @@ export interface Chain {
 
 /** `since`: when it began. `next`: when to look at it again. */
 interface Timed { since: number; next: number }
-interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; member?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string; lastValidBlockHeight: string }; sentAt?: number }
+interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; member?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string; lastValidBlockHeight: string }; sentAt?: number; /** When this signed transaction first went out. */ outSince?: number }
 interface CardJob extends Timed {
   id: string; kind: 'issue' | 'load'; cents: number;
   payment?: string;
@@ -72,6 +72,7 @@ const HOUR = 3_600_000;
 const KEEP_OPEN = 48 * HOUR; // an unsettled trip
 const KEEP_SETTLED = 6 * HOUR;
 const CHAIN_PATIENCE = 25_000;
+const LANDS_WITHIN = 12_000; // what went out late still gets this long to land
 const CARD_PATIENCE = 90_000; // after that the pot may go home without waiting for the card
 const NOW_AND_THEN = 15_000;
 /** Longer than a request lives after it was given up: what has not shown up by then never arrived. */
@@ -323,6 +324,7 @@ export class Engine {
         if (!open) this.s.question = undefined;
       } catch (e) {
         if (!lost(e)) { if (!open) this.s.question = undefined; throw e; }
+        if (this.ended || this.s.ledger.settled) return; // settled meanwhile: nobody needs to know any more
         this.doubt(this.d.now() + ARRIVES_WITHIN); // it may still arrive: look once more when it cannot any longer
         await this.tryLook();
       }
@@ -483,14 +485,13 @@ export class Engine {
     const { chain } = this.d;
     if (!chain || (this.s.chainOff && !job.signed)) return this.chainDone(job, false);
     const since = job.since ??= this.d.now();
-    let sent = false; // in this very round: then it deserves a look before we give up
     try {
       if (job.signed) {
         const state = await chain.status(job.signed.signature, job.signed.lastValidBlockHeight);
         if (state === 'confirmed' || state === 'failed') return await this.chainDone(job, state === 'confirmed');
         if (state === 'expired') {
           if (this.d.now() - since >= CHAIN_PATIENCE) return await this.chainDone(job, false); // it can never land now
-          job.signed = job.sentAt = undefined;
+          job.signed = job.sentAt = job.outSince = undefined;
         }
       }
       if (!job.signed) {
@@ -498,9 +499,10 @@ export class Engine {
         await this.save(); // the signature is on record before anything is sent
       }
       // The same signed transaction can only land once, so sending it again is safe.
-      if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) { await chain.send(job.signed.wire); job.sentAt = this.d.now(); sent = true; }
+      if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) { await chain.send(job.signed.wire); job.sentAt = this.d.now(); job.outSince ??= job.sentAt; }
     } catch (e) { this.d.log?.(`chain ${job.kind} ${job.id}: ${e instanceof Error ? e.message : e}`); }
-    if (!sent && this.d.now() - since >= CHAIN_PATIENCE) return this.chainDone(job, false);
+    const mayLand = job.outSince !== undefined && this.d.now() - job.outSince < LANDS_WITHIN;
+    if (!mayLand && this.d.now() - since >= CHAIN_PATIENCE) return this.chainDone(job, false);
     job.next = this.d.now() + 400;
     await this.save();
   }

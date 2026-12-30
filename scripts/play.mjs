@@ -39,7 +39,7 @@ try {
     await page.getByRole('button', { name: 'Invite' }).click(); await page.getByText(/\/t\/[A-Z0-9]{8}$/).waitFor(); await shot('invite');
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Last day' }).click(); await page.getByText('Last day: the card is not refilled').waitFor();
-    await page.getByRole('button', { name: 'Last day' }).click(); await page.getByText('Last day: the card is not refilled').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Last day' }).click(); // and at once on, faster than the answer
     await page.getByRole('button', { name: 'Pay', exact: true }).click(); await shot('shop');
     await page.getByRole('button', { name: /Tasca Azul/ }).click();
     await page.getByRole('heading', { name: 'Who was it?' }).waitFor(); await shot('who');
