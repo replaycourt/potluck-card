@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_PAY, MIN_LOAD, type Purchase } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_PAY, MIN_LOAD, payFirst, type Purchase } from '../../src/core/ledger.ts';
 import type { Action, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
 import { ApiFailure } from './api.ts';
 import { money, short, t, whole } from './i18n.ts';
@@ -70,6 +70,8 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
   /** What becomes of the money the pot does not have any more. `onCard` is the text for a card that works. */
   const stays = (onCard: string) => t(!ready ? '{amount} is on its way to a card that may never come. It cannot be paid back.' : view.cardGone ? '{amount} was on the card and is gone with it.' : onCard, { amount: say(view.onCardAtEnd) });
 
+  const lacks = open ? payFirst(view, me.id, open.cents, STEP) : 0; // what this person lacks to take it for themselves
+
   let body: ComponentChildren;
   if (view.settled) {
     body = <>
@@ -79,7 +81,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
       {view.onCardAtEnd > 0 && <p class="note">{stays('{amount} is still on the card and cannot be paid out. With a real card you could go on paying with it.')}</p>}
       <div class="end">{!(story && view.chain === 'off') && <ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} />}</div>
     </>;
-  } else if (open && can.claim && (asked || mine) && notMe !== open.id) {
+  } else if (open && can.claim && (asked || mine) && notMe !== open.id && sheet !== 'pay') {
     body = <>
       <div class="big">{say(open.cents)}</div>
       <p class="cap">{t('{what}, just now', { what: t(open.merchant) })}</p>
@@ -87,12 +89,14 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
       <Pot view={view} me={me} names={story && view.fees > 0} />
       <div class="end">
         {button('claim', 'I did, for all of us', { do: 'claim', purchase: open.id, scope: 'everyone' })}
-        {!story && button('self', 'I did, just for me', { do: 'claim', purchase: open.id, scope: 'self' }, 'soft')}
+        {!story && (!lacks ? button('self', 'I did, just for me', { do: 'claim', purchase: open.id, scope: 'self' }, 'soft')
+          : paying ? <button type="button" class="btn soft" disabled>{t('Your money is on its way')}</button>
+          : lacks <= MAX_PAY - me.paid && <button type="button" class="btn soft" onClick={() => setSheet('pay')}>{t('Just for me: pay in {amount} first', { amount: short(lacks) })}</button>)}
         {!story && <button type="button" class="btn soft" onClick={() => setNotMe(open.id)}>{t('It was not me')}</button>}
       </div>
     </>;
   } else if (canAdd && (sheet === 'pay' || (!me.paid && !paying && !open && !later))) {
-    body = <PaySheet view={view} me={me} start={start} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
+    body = <PaySheet view={view} me={me} start={lacks || start} compact={compact} story={story} busy={busy} hint={hint} onPay={(cents) => run('pay', { do: 'pay', cents })} onBack={!story && (me.paid || !compact || ready) ? () => { setSheet(null); setLater(true); } : undefined} />;
   } else if (sheet === 'shop') {
     body = <>
       <h2>{t('What are you paying for?')}</h2>

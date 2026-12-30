@@ -243,8 +243,16 @@ figcaption { font-weight: 700; font-size: 16px; line-height: 1.2; height: 28px; 
 /* Trying it yourself shows more on each phone than the story does: they are never too low for it, and where they are narrow they are taller. */
 .phones.yours { --least: 830px; }
 @media (min-width: 641px) and (max-width: 1400px), (max-width: 380px) { .phones.yours { --shape: 9 / 19; } }
-@media (max-width: 1160px) {
-  .phones { grid-template-columns: repeat(4, 276px); gap: 18px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--side)); padding: 6px var(--side) 14px; position: relative; }
+/* Just before the phones begin to scroll sideways they are at their narrowest. */
+@media (min-width: 1201px) and (max-width: 1260px) {
+  .phones.yours { --shape: 9 / 20; }
+  .yours .compact .screen { padding-left: 10px; padding-right: 10px; }
+  .yours .compact .line.ask { column-gap: 4px; font-size: 14.5px; } .yours .compact .line.ask button { padding: 0 7px; font-size: 14.5px; }
+  .yours .compact .mini { gap: 2px; } .yours .compact .mini button { letter-spacing: -.03em; }
+  .yours .compact .layer > span, .yours .compact .gone > span { padding-left: 12px; padding-right: 10px; font-size: 14.5px; }
+}
+@media (max-width: 1200px) {
+  .phones { grid-template-columns: repeat(4, 276px); gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--side)); padding: 6px var(--side) 14px; position: relative; }
   .phones figure { scroll-snap-align: center; }
   .aside .beside { display: none; }
 }

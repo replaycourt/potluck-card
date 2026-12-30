@@ -64,10 +64,10 @@ export const loadFee = (cents: number) => Math.round((cents * LOAD_FEE_PERCENT) 
 export const loadCost = (cents: number) => cents + loadFee(cents);
 /** What the pot needs before the card can be made. */
 export const startCost = (limit: number) => CARD_PRICE + loadCost(limit);
-export const totalPaid = (l: Ledger) => l.members.reduce((s, m) => s + m.paid, 0);
+export const totalPaid = (l: { members: { paid: number }[] }) => l.members.reduce((s, m) => s + m.paid, 0);
 
 const open = (l: Ledger) => { if (l.settled) throw new RuleError('SETTLED', 'This trip is settled.'); };
-export const memberOf = (l: Ledger, id: string): Member => {
+export const memberOf = <M extends { id: string }>(l: { members: M[] }, id: string): M => {
   const m = l.members.find((x) => x.id === id);
   if (!m) throw new RuleError('NO_MEMBER', 'You are not part of this trip.');
   return m;
@@ -171,22 +171,30 @@ export function claim(l: Ledger, purchaseId: string, memberId: string, scope: Sc
   const p = l.purchases.find((x) => x.id === purchaseId);
   if (!p || !p.approved) throw new RuleError('NO_PURCHASE', 'That purchase does not exist.');
   if (p.claimedBy) throw new RuleError('CLAIMED', 'Someone already said it was them.');
-  if (scope === 'self' && p.cents > selfRoom(l, memberId, p.cents)) throw new RuleError('OVER_SHARE', 'That is more than your share has left. Take it for everyone instead.');
+  if (scope === 'self' && p.cents > selfRoom(l, memberId, p.cents)) throw new RuleError('OVER_SHARE', 'That is more than your share has left. Pay in more first.');
   l.claims[p.id] = { claimedBy: memberId, scope };
   Object.assign(p, l.claims[p.id]);
 }
 
 /** What a member could still take for themselves, with `cents` of an open purchase no longer shared. */
-function selfRoom(l: Ledger, memberId: string, cents: number): number {
-  const paid = memberOf(l, memberId).paid;
-  const total = totalPaid(l);
+function selfRoom(l: Shares, memberId: string, cents: number, more = 0): number {
+  const paid = memberOf(l, memberId).paid + more;
+  const total = totalPaid(l) + more;
   if (!total) return 0;
-  return Math.floor(((l.pot + personalTotal(l) + cents) * paid) / total) - personalOf(l, memberId);
+  return Math.floor(((l.pot + more + personalTotal(l) + cents) * paid) / total) - personalOf(l, memberId);
+}
+type Shares = Pick<Ledger, 'pot' | 'purchases'> & { members: Pick<Member, 'id' | 'paid'>[] };
+
+/** What someone has to pay in, in whole steps, before a purchase can be just for them. 0: their share is enough. */
+export function payFirst(l: Shares, memberId: string, cents: number, step: number): number {
+  let more = 0;
+  while (cents > selfRoom(l, memberId, cents, more)) more += step;
+  return more;
 }
 
-export const personalOf = (l: Ledger, id: string) =>
+export const personalOf = (l: Pick<Ledger, 'purchases'>, id: string) =>
   l.purchases.reduce((s, p) => s + (p.approved && p.claimedBy === id && p.scope === 'self' ? p.cents : 0), 0);
-const personalTotal = (l: Ledger) => l.members.reduce((s, m) => s + personalOf(l, m.id), 0);
+const personalTotal = (l: Shares) => l.members.reduce((s, m) => s + personalOf(l, m.id), 0);
 
 /** Splits `cents` by weight; the parts always add up exactly (largest remainder, earlier first). */
 export function split(cents: number, weights: number[]): number[] {

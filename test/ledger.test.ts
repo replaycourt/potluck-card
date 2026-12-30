@@ -173,6 +173,20 @@ test('"just for me" stops at what your share has left', () => {
   assert.ok(L.refunds(l).every((x) => x >= 0));
 });
 
+test('who wants more just for themselves than their share has left is told what to pay in first', () => {
+  const l = trip(6000, [10000, 1000]);
+  start(l);
+  buy(l, { id: 'q', merchant: 'Surf shop', cents: 3000, approved: true });
+  assert.equal(L.payFirst(l, 'm0', 3000, 1000), 0);
+  const more = L.payFirst(l, 'm1', 3000, 1000);
+  assert.ok(more > 0 && more % 1000 === 0);
+  L.pay(l, 'm1', more - 1000);
+  assert.throws(() => L.claim(l, 'q', 'm1', 'self'), /Pay in more first/);
+  L.pay(l, 'm1', 1000);
+  L.claim(l, 'q', 'm1', 'self');
+  assert.equal(L.personalOf(l, 'm1'), 3000);
+});
+
 test('on the last day the card is not refilled', () => {
   const l = trip();
   start(l);
