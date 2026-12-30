@@ -151,6 +151,19 @@ test('rules that protect the group', async () => {
   assert.ok(!JSON.stringify(e.s).includes(joined.token), 'only the hash is stored');
 });
 
+test('a trip with an empty pot can still be closed', async () => {
+  const { e, who, idle } = await setup({ pays: [10000] });
+  await e.act(who[0], { do: 'shop', merchant: 'Tasca Azul', cents: 4820 });
+  await e.act(who[0], { do: 'claim', purchase: e.view().purchases[0].id, scope: 'everyone' });
+  await idle();
+  assert.equal(e.view().pot, 0);
+  await e.act(who[0], { do: 'settle' });
+  const v = e.view();
+  assert.ok(v.settled && !v.settling);
+  assert.equal(v.back, 0);
+  assert.ok(!v.receipts.some((r) => r.kind === 'back'));
+});
+
 test('a freeze and a purchase at the same moment never cross', async () => {
   const { e, who } = await setup();
   await Promise.all([e.act(who[0], { do: 'freeze', on: true }), e.act(who[1], { do: 'shop', merchant: 'Bar', cents: 900 })]);

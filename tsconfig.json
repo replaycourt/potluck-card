@@ -4,5 +4,5 @@
     "types": [], "strict": true, "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "jsx": "react-jsx", "jsxImportSource": "preact"
   },
-  "include": ["src/core", "src/web", "src/worker/vibed.ts", "src/worker/fake-vibed.ts", "src/worker/solana.ts", "src/worker/engine.ts"]
+  "include": ["src/core", "web/src", "src/worker/vibed.ts", "src/worker/fake-vibed.ts", "src/worker/solana.ts", "src/worker/engine.ts"]
 }

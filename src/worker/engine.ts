@@ -122,7 +122,7 @@ export class Engine {
         this.s.settledAt = this.d.now();
         this.note({ kind: 'settled', member, cents: result.back });
         const moves = l.members.map((m, i): Move => ({ from: 'pot', to: `member:${m.id}`, cents: result.parts[i] })).filter((m) => m.cents > 0);
-        this.queueChain({ kind: 'back', cents: result.back, moves, memo: `Potluck Card ${this.s.code}: ${dollars(result.back)} back to ${moves.length}` });
+        if (moves.length) this.queueChain({ kind: 'back', cents: result.back, moves, memo: `Potluck Card ${this.s.code}: ${dollars(result.back)} back to ${moves.length}` });
         break;
       }
       default: throw new L.RuleError('BAD_ACTION', 'Unknown action.');

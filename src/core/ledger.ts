@@ -218,7 +218,6 @@ export function settle(l: Ledger): Settlement {
   open(l);
   if (l.card.status === 'issuing' || l.card.loading > 0) throw new RuleError('LOADING', 'Money is still on its way to the card. Try again in a moment.');
   const s = settlement(l);
-  if (s.back <= 0) throw new RuleError('EMPTY', 'There is nothing left in the pot.');
   l.pot -= s.back;
   l.settled = true;
   return s;

@@ -1,0 +1,59 @@
+// Plays the demo in a silent headless browser and takes pictures on the way.
+// usage: node scripts/play.mjs <base-url> <out-dir> [desktop|phone]
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+const [base, out, mode = 'desktop'] = process.argv.slice(2);
+mkdirSync(out, { recursive: true });
+const phone = mode === 'phone';
+const context = await chromium.launchPersistentContext(resolve(`.tmp/browser-profile${phone ? '-phone' : ''}`), {
+  channel: 'msedge', headless: true, args: ['--mute-audio', '--hide-scrollbars'],
+  viewport: phone ? { width: 414, height: 896 } : { width: 1440, height: 900 },
+  deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone,
+});
+const errors = [];
+const watch = (page) => { page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text())); return page; };
+context.setDefaultTimeout(10_000);
+const page = watch(await context.newPage());
+const t0 = Date.now();
+const shot = async (name, p = page, full = false) => { await p.screenshot({ path: `${out}/${mode}-${name}.png`, fullPage: full }); console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), name); };
+const caption = (text) => page.waitForFunction((t) => document.querySelector('.caption')?.textContent.includes(t), text, { timeout: 60_000 });
+try {
+  if (phone) {
+    await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('home', page, true);
+    await page.goto(`${base}/new`); await shot('new');
+    await page.getByRole('textbox').fill('Lisbon'); await page.getByRole('button', { name: 'Create the trip' }).click();
+    await page.waitForURL('**/t/*');
+    await page.getByRole('textbox').fill('Mia'); await shot('join');
+    await page.getByRole('button', { name: 'Join the trip' }).click();
+    await page.getByRole('button', { name: /Pay \$100/ }).waitFor(); await shot('chip-in');
+    await page.getByRole('button', { name: '$150', exact: true }).click();
+    await page.getByRole('button', { name: /Pay \$150/ }).click();
+    await page.getByRole('button', { name: 'Pay at a shop' }).waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); await shot('active');
+    await page.getByRole('button', { name: 'Pay at a shop' }).click(); await shot('shop');
+    await page.getByRole('button', { name: /Tasca Azul/ }).click();
+    await page.getByRole('heading', { name: 'Who was it?' }).waitFor(); await shot('who');
+    await page.getByRole('button', { name: 'Me, for everyone' }).click();
+    await page.getByRole('button', { name: 'Freeze the card' }).click();
+    await page.getByRole('button', { name: 'Unfreeze the card' }).waitFor(); await shot('frozen');
+    await page.reload(); await page.getByRole('button', { name: 'Unfreeze the card' }).waitFor();
+    await page.getByRole('button', { name: 'Settle' }).click(); await shot('settle');
+    await page.getByRole('button', { name: /^Send/ }).click();
+    await page.getByText('back to you', { exact: true }).waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); await shot('settled');
+  } else {
+    await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('start');
+    await page.getByRole('button', { name: /Play the trip/ }).click();
+    await caption('The pot becomes'); await page.waitForTimeout(1500); await shot('card');
+    await caption('Ravi pays'); await page.getByRole('heading', { name: 'Who was it?' }).first().waitFor(); await page.waitForTimeout(400); await shot('purchase');
+    await caption('Anyone can freeze'); await page.waitForTimeout(1900); await shot('frozen');
+    await caption('That was the whole trip'); await page.waitForTimeout(900); await shot('settled'); await shot('full', page, true);
+  }
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const small = await page.evaluate(() => [...document.querySelectorAll('button,a.btn')].filter((b) => b.offsetHeight && b.offsetHeight < 44).map((b) => `${b.textContent} ${b.offsetHeight}`));
+  console.log('overflow', wide, 'small targets', JSON.stringify(small));
+} catch (e) {
+  errors.push(e.message.split('\n')[0]);
+  await page.screenshot({ path: `${out}/${mode}-failure.png` }).catch(() => {});
+} finally { await context.close(); }
+if (errors.length) { console.error('ERRORS', errors.slice(0, 8)); process.exit(1); }
+console.log('OK');

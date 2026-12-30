@@ -26,5 +26,13 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "workerd@1.20261217.1": true
+  },
+  "scripts": {
+    "build": "vite build web --config web/vite.config.ts",
+    "check": "tsc -p . && tsc -p tsconfig.worker.json",
+    "test": "node --test test/*.test.ts",
+    "api": "wrangler dev --port 8787 --ip 127.0.0.1 --persist-to .tmp/wrangler-state",
+    "web": "vite web --config web/vite.config.ts",
+    "local": "wrangler dev -c wrangler.local.jsonc --port 8787 --ip 127.0.0.1 --persist-to .tmp/wrangler-local"
   }
 }

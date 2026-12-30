@@ -1,7 +1,7 @@
 // The API behind the page. One Durable Object per trip holds the money and all open phones.
 import { DurableObject } from 'cloudflare:workers';
 import { RuleError } from '../core/ledger.ts';
-import type { Action, TripView } from '../core/protocol.ts';
+import type { Action, Status, TripView } from '../core/protocol.ts';
 import { Engine, type TripState } from './engine.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { Devnet, type Party } from './solana.ts';
@@ -169,6 +169,8 @@ export default {
       console.log('webhook', event?.type, event?.livemode);
       return json({ ok: true });
     }
+
+    if (path[1] === 'status' && request.method === 'GET') return json({ engine: env.VIBED_TEST_KEY ? 'sandbox' : 'local', chain: env.POTLUCK_DEVNET_KEY ? 'devnet' : 'off' } satisfies Status);
 
     if (path[1] !== 'trips') return fail(404, 'NOT_FOUND', 'Not found.');
     if (path.length === 2 && post) {

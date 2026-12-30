@@ -37,6 +37,8 @@ export type Action =
   | { do: 'lastday'; on: boolean }
   | { do: 'settle' };
 
+/** What this server is connected to, so the page never claims more than is true. */
+export interface Status { engine: TripView['engine']; chain: TripView['chain'] }
 export interface Joined { code: string; member: string; token: string }
 export interface ApiError { error: { code: string; message: string } }
 
