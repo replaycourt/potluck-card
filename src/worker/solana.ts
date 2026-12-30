@@ -14,7 +14,9 @@ const DECIMALS = 6;
 /** $1 in the demo moves 0.01 test USDC: one demo cent is 100 base units. */
 export const UNITS_PER_CENT = 100n;
 
-const DEVNET_HOSTS = new Set(['api.devnet.solana.com', 'localhost', '127.0.0.1']);
+// The public entry refuses calls from Cloudflare Workers, so the server needs one of its own.
+const DEVNET_HOSTS = new Set(['api.devnet.solana.com', 'devnet.helius-rpc.com', 'localhost', '127.0.0.1']);
+const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
 
 export type Party = 'bank' | 'pot' | `member:${string}`;
 export interface Move { from: Party; to: Party; cents: number }
@@ -23,6 +25,7 @@ export class Devnet {
   private seed: Uint8Array;
   private rpc: ReturnType<typeof createSolanaRpc>;
   private patience: number;
+  private checked: Promise<void> | undefined;
   private signers = new Map<string, Promise<KeyPairSigner>>();
 
   /** `secret` is the JSON array of a 64-byte keypair file. */
@@ -60,7 +63,7 @@ export class Devnet {
    * Signs all moves as one transaction. Nothing is sent yet, so the signature can be saved first.
    * `create` also opens the token accounts; without it twelve people still fit into one refund.
    */
-  async prepare(trip: string, moves: Move[], memo: string, create: boolean): Promise<{ signature: string; wire: string; lastValidBlockHeight: string }> {
+  async prepare(trip: string, moves: Move[], memo: string, create: boolean): Promise<{ signature: string; wire: string }> {
     const bank = await this.signer(trip, 'bank');
     const ix: Instruction[] = [];
     const made = new Set<string>();
@@ -96,6 +99,7 @@ export class Devnet {
   }
 
   private async sign(payer: KeyPairSigner, ix: Instruction[]) {
+    await this.onlyDevnet();
     const { value: blockhash } = await this.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(this.limit());
     const tx = await signTransactionMessageWithSigners(pipe(
       createTransactionMessage({ version: 0 }),
@@ -103,20 +107,23 @@ export class Devnet {
       (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
       (m) => appendTransactionMessageInstructions(ix, m),
     ));
-    return { signature: getSignatureFromTransaction(tx) as string, wire: getBase64EncodedWireTransaction(tx) as string, lastValidBlockHeight: String(blockhash.lastValidBlockHeight) };
+    return { signature: getSignatureFromTransaction(tx) as string, wire: getBase64EncodedWireTransaction(tx) as string };
   }
 
   async send(wire: string): Promise<void> {
     await this.rpc.sendTransaction(wire as any, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3n }).send(this.limit());
   }
 
-  /** 'expired' means it can never land any more, so a new one may be signed. */
-  async status(signature: string, lastValidBlockHeight: string): Promise<'confirmed' | 'failed' | 'expired' | 'waiting'> {
+  async status(signature: string): Promise<'confirmed' | 'failed' | 'waiting'> {
     const { value: [s] } = await this.rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send(this.limit());
     if (s?.err) return 'failed';
     if (s?.confirmationStatus === 'confirmed' || s?.confirmationStatus === 'finalized') return 'confirmed';
-    if (s) return 'waiting';
-    const height = await this.rpc.getBlockHeight({ commitment: 'finalized' }).send(this.limit());
-    return height > BigInt(lastValidBlockHeight) ? 'expired' : 'waiting';
+    return 'waiting';
+  }
+
+  /** The name of the host is not enough: asks the network itself, once, before the first transfer. */
+  private async onlyDevnet(): Promise<void> {
+    this.checked ??= this.rpc.getGenesisHash().send(this.limit()).then((hash) => { if (hash !== DEVNET_GENESIS) throw new Error('This is not devnet.'); });
+    try { await this.checked; } catch (e) { this.checked = undefined; throw e; }
   }
 }

@@ -38,7 +38,7 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 
 **One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So every call goes through one queue (`line.ts`); never call Vibed directly, always go through the queue.
 
-**On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one hundredth of the amount shown ($1 on the page moves 0.01 test USDC). If devnet is down, the trip goes on and the page says that a step is not on chain.
+**On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one hundredth of the amount shown ($1 on the page moves 0.01 test USDC). If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
 
 ## Two languages
 
@@ -66,6 +66,7 @@ Without keys a stand-in answers instead of the sandbox, nothing goes on chain, a
 ```
 VIBED_TEST_KEY=vbd_test_...
 POTLUCK_DEVNET_KEY=[...]   # 64-byte devnet keypair as a JSON array, see scripts/new-wallet.mjs
+POTLUCK_SOLANA_RPC=https://devnet.helius-rpc.com/?api-key=...   # needed on Cloudflare: the public devnet entry refuses Workers
 ```
 
 `node scripts/walk.mjs` walks a whole trip through the running API and checks that four phones see the same. `node scripts/play.mjs http://127.0.0.1:8787 out desktop` does it in a browser.

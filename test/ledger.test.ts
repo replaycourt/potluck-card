@@ -17,7 +17,7 @@ const balanced = (l: L.Ledger, back = 0) => {
   assert.equal(L.totalPaid(l), l.pot + l.card.balance + l.card.loading + spent + l.fees + back);
 };
 
-test('the numbers of the example on the page', () => {
+test('card price and loading fee leave the pot', () => {
   const l = trip();
   assert.equal(start(l), 6000);
   assert.equal(l.pot, 31810);

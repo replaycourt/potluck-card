@@ -51,7 +51,7 @@ test('no call to Solana waits without end', async () => {
   const key = JSON.stringify([...Array(64)].map((_, i) => i + 1));
   const chain = new Devnet(key, `http://127.0.0.1:${(silent.address() as AddressInfo).port}`, 150);
   const t0 = Date.now();
-  const calls = [chain.prepare('T', [{ from: 'bank', to: 'pot', cents: 1 }], 'x', true), chain.send('AA=='), chain.status('5'.repeat(88), '1'), chain.prepareCleanup('T', ['pot'])];
+  const calls = [chain.prepare('T', [{ from: 'bank', to: 'pot', cents: 1 }], 'x', true), chain.send('AA=='), chain.status('5'.repeat(88)), chain.prepareCleanup('T', ['pot'])];
   for (const r of await Promise.allSettled(calls)) assert.equal(r.status, 'rejected');
   assert.ok(Date.now() - t0 < 3000);
   silent.closeAllConnections(); silent.close();
@@ -60,4 +60,14 @@ test('no call to Solana waits without end', async () => {
 test('an answer that does not say what happened counts as lost', async () => {
   for (const body of [{}, { transaction: { id: 't' } }, { balance_usd: 1 }]) await assert.rejects(new Vibed('vbd_test_x', undefined, answer(body)).simulatePurchase('c', 100, 'X'), (e) => e instanceof VibedError && e.temporary);
   await assert.rejects(new Vibed('vbd_test_x', undefined, answer({ id: 'c' })).freeze('c', true, 'k'), (e) => e instanceof VibedError && e.temporary);
+});
+
+test('a network that is not devnet gets no transfer, whatever its address says', async () => {
+  const asked: string[] = [];
+  const other = createServer((req, res) => { let s = ''; req.on('data', (d) => { s += d; }).on('end', () => { const { id, method } = JSON.parse(s); asked.push(method); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ jsonrpc: '2.0', id, result: '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d' })); }); });
+  await new Promise<void>((r) => other.listen(0, '127.0.0.1', r));
+  const chain = new Devnet(JSON.stringify([...Array(64)].map((_, i) => i + 1)), `http://127.0.0.1:${(other.address() as AddressInfo).port}`, 1000);
+  await assert.rejects(chain.prepare('T', [{ from: 'bank', to: 'pot', cents: 1 }], 'x', false), /not devnet/);
+  assert.deepEqual(asked, ['getGenesisHash']);
+  other.closeAllConnections(); other.close();
 });

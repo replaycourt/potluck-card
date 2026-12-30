@@ -50,7 +50,7 @@ test('the numbers of the example come from the rules', () => {
   for (const s of Object.keys(de)) assert.ok(!/\$\d/.test(s) || /^(At most \$500|Chip in at least)/.test(s), s);
 });
 
-test('the example on the start page is a state a trip can really be in', () => {
+test('the picture on the start page: everyone has paid in, all of it is in the pot, no card yet', () => {
   const picture = read('web/src/stage.tsx').match(/const PAID_IN[\s\S]*?\n\};/)![0];
   assert.match(picture, /pot: CAST\.length \* PUT, fees: 0/);
   assert.match(picture, /paid: PUT, left: PUT/);

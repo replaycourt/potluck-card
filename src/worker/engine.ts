@@ -19,14 +19,14 @@ import type { Move, Party } from './solana.ts';
 export type CardApi = Pick<Vibed, 'payForCard' | 'payForLoad' | 'payment' | 'card' | 'transactions' | 'freeze' | 'simulatePaid' | 'simulateActivate' | 'simulatePurchase'>;
 export interface Chain {
   addressOf(trip: string, party: Party): Promise<string>;
-  prepare(trip: string, moves: Move[], memo: string, create: boolean): Promise<{ signature: string; wire: string; lastValidBlockHeight: string }>;
+  prepare(trip: string, moves: Move[], memo: string, create: boolean): Promise<{ signature: string; wire: string }>;
   send(wire: string): Promise<void>;
-  status(signature: string, lastValidBlockHeight: string): Promise<'confirmed' | 'failed' | 'expired' | 'waiting'>;
+  status(signature: string): Promise<'confirmed' | 'failed' | 'waiting'>;
 }
 
 /** `since`: when it began. `next`: when to look at it again. */
 interface Timed { since: number; next: number }
-interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; member?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string; lastValidBlockHeight: string }; sentAt?: number; /** When this signed transaction first went out. */ outSince?: number }
+interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; member?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string }; sentAt?: number; /** When this signed transaction first went out. */ outSince?: number; /** Tries in a row that got no answer. */ misses?: number }
 interface CardJob extends Timed {
   id: string; kind: 'issue' | 'load'; cents: number;
   payment?: string;
@@ -114,13 +114,13 @@ export class Engine {
 
   view(): TripView {
     const { ledger: l, receipts } = this.s;
-    const parts = this.s.back ?? L.refunds(l), left = l.settled ? [] : L.holdings(l);
+    const parts = this.s.back ?? L.refunds(l), left = l.settled ? [] : this.s.halted ? L.refunds(l) : L.holdings(l);
     return {
       code: this.s.code, name: this.s.name, limit: l.limit, suggested: this.s.suggested,
       members: l.members.map((m, i) => ({ id: m.id, name: m.name, seat: i, paid: m.paid, back: parts[i] ?? 0, left: left[i] ?? 0 })),
       pot: l.pot, fees: l.fees, card: l.card, purchases: l.purchases, receipts,
       lastDay: l.lastDay, settled: l.settled, settling: receipts.some((r) => r.kind === 'back' && r.state === 'sending'),
-      notice: this.s.notice, checking: !!this.s.question,
+      notice: this.s.notice, checking: !!this.s.question, cardGone: !!this.s.halted,
       can: { pay: !this.blocked('pay'), shop: !this.blocked('shop'), claim: !this.blocked('claim'), freeze: !this.blocked('freeze'), lastday: !this.blocked('lastday'), settle: !this.blocked('settle') },
       needed: l.card.status === 'none' ? Math.max(0, L.startCost(l.limit) - l.pot) : 0,
       onCardAtEnd: this.s.stays ?? L.onCard(l), back: parts.reduce((a, b) => a + b, 0),
@@ -515,12 +515,8 @@ export class Engine {
     const since = job.since ??= this.d.now();
     try {
       if (job.signed) {
-        const state = await chain.status(job.signed.signature, job.signed.lastValidBlockHeight);
+        const state = await chain.status(job.signed.signature);
         if (state === 'confirmed' || state === 'failed') return await this.chainDone(job, state === 'confirmed');
-        if (state === 'expired') {
-          if (this.d.now() - since >= CHAIN_PATIENCE) return await this.chainDone(job, false); // it can never land now
-          job.signed = job.sentAt = job.outSince = undefined;
-        }
       }
       if (!job.signed) {
         job.signed = await chain.prepare(this.s.code, job.moves, job.memo, job.kind === 'pay');
@@ -528,10 +524,15 @@ export class Engine {
       }
       // The same signed transaction can only land once, so sending it again is safe.
       if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) { await chain.send(job.signed.wire); job.sentAt = this.d.now(); job.outSince ??= job.sentAt; }
-    } catch (e) { this.d.log?.(`chain ${job.kind} ${job.id}: ${e instanceof Error ? e.message : e}`); }
+      job.misses = undefined;
+    } catch (e) {
+      job.misses = (job.misses ?? 0) + 1;
+      this.d.log?.(`chain ${job.kind} ${job.id}: ${e instanceof Error ? e.message : e}`);
+    }
     const mayLand = job.outSince !== undefined && this.d.now() - job.outSince < LANDS_WITHIN;
     if (!mayLand && this.d.now() - since >= CHAIN_PATIENCE) return this.chainDone(job, false);
-    job.next = this.d.now() + 400;
+    // A network that does not answer, or says we ask too much, is left alone for longer each time.
+    job.next = this.d.now() + Math.min(400 * 2 ** (job.misses ?? 0), 5000);
     await this.save();
   }
 

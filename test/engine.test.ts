@@ -10,25 +10,28 @@ import type { Move } from '../src/worker/solana.ts';
 class FakeChain implements Chain {
   balance: Record<string, number> = { bank: 10_000_000 };
   sent: { moves: Move[]; memo: string }[] = [];
-  mode: 'ok' | 'down' | 'send-down' | 'expire-once' | 'send-fails-once' = 'ok';
+  mode: 'ok' | 'down' | 'send-down' | 'send-fails-once' = 'ok';
   /** When set, preparing waits for it: a payment that is still on its way. */
   hold: Promise<void> | null = null;
   /** How many looks it takes until a sent transaction shows up as confirmed. */
   looks = 0;
-  private wires: Record<string, { moves: Move[]; memo: string; state: 'new' | 'confirmed' | 'expired'; looks?: number }> = {};
+  /** How often the network was asked. */
+  calls = 0;
+  private wires: Record<string, { moves: Move[]; memo: string; state: 'new' | 'confirmed'; looks?: number }> = {};
   async addressOf(_t: string, p: string) { return `addr-${p}`; }
   async prepare(_t: string, moves: Move[], memo: string, _create?: boolean) {
+    this.calls++;
     if (this.hold) await this.hold;
     if (this.mode === 'down') throw new Error('no network');
     const id = `sig${Object.keys(this.wires).length}`;
     this.wires[id] = { moves, memo, state: 'new' };
-    return { signature: id, wire: id, lastValidBlockHeight: '1' };
+    return { signature: id, wire: id };
   }
   async send(id: string) {
+    this.calls++;
     const w = this.wires[id];
     if (this.mode === 'send-down') throw new Error('no network');
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
-    if (this.mode === 'expire-once') { w.state = 'expired'; this.mode = 'ok'; return; }
     if (w.looks !== undefined) return; // sent again while it is landing
     w.looks = this.looks;
     assert.equal(w.state, 'new', 'a transaction lands once');
@@ -38,7 +41,7 @@ class FakeChain implements Chain {
     }
     w.state = 'confirmed'; this.sent.push(w);
   }
-  async status(id: string) { const w = this.wires[id]; if (w.looks) { w.looks--; return 'waiting' as const; } const s = w.state; return s === 'new' ? 'waiting' as const : s; }
+  async status(id: string) { const w = this.wires[id]; this.calls++; if (w.looks) { w.looks--; return 'waiting' as const; } const s = w.state; return s === 'confirmed' ? s : 'waiting' as const; }
 }
 
 const net = () => new VibedError(0, 'NETWORK', 'timeout');
@@ -87,6 +90,8 @@ async function setup(over: { vibed?: FakeVibed; chain?: FakeChain | null; pays?:
   const idle = async (x = e) => {
     if (!drivers.has(x)) drivers.set(x, new Driver(x, { now: () => clock.t, sleep: async (ms) => { clock.t += ms; }, alarm: (at) => { clock.alarm = at; }, log: (l) => logs.push(l) }, async () => { over_.removed++; store.json = ''; }));
     await drivers.get(x)!.wake();
+    // Pauses of a network that is left alone for some seconds: the alarm goes on with it.
+    while (x.s.chain.length && clock.alarm - clock.t < 10_000) { clock.t = Math.max(clock.t, clock.alarm); await drivers.get(x)!.wake(); }
   };
   /** Lets the time pass until the alarm rings, and answers it. */
   const ring = async (x = e) => { clock.t = Math.max(clock.t, clock.alarm); await idle(x); };
@@ -364,8 +369,8 @@ test('the test network is down: the trip goes on and says so', async () => {
   }
 });
 
-test('a transaction that expired or could not be sent moves the money once', async () => {
-  for (const mode of ['expire-once', 'send-fails-once'] as const) {
+test('a transaction that could not be sent at first moves the money once', async () => {
+  for (const mode of ['send-fails-once'] as const) {
     const chain = new FakeChain(); chain.mode = mode;
     const { e } = await setup({ chain, pays: [5000] });
     assert.equal(e.view().receipts[0].state, 'confirmed', mode);
@@ -832,8 +837,25 @@ test('the card is gone in the middle of a trip: everyone is told, and the pot go
     const v = e.view();
     assert.match(v.notice!, /card is gone/, what);
     assert.equal(v.checking, false, what);
+    assert.equal(v.members.reduce((s, m) => s + m.left, 0), v.pot, 'the lost money is not counted any more');
     assert.deepEqual([v.can.shop, v.can.freeze, v.can.settle, v.pot], [false, false, true, 31810], what);
     await e.act(who[0], { do: 'settle' });
     assert.equal(e.view().back, 31810);
+    assert.equal(e.view().cardGone, true);
   }
+});
+
+test('a network that says we ask too much is asked less and less, and gets its chance again', async () => {
+  const chain = new FakeChain(); chain.mode = 'down';
+  const a = await setup({ chain, pays: [1000] });
+  assert.equal(a.e.view().chain, 'off');
+  assert.ok(chain.calls <= 12, `asked ${chain.calls} times in 25 seconds`);
+  // Busy for some seconds, then back: the payment still goes through.
+  const busy = new FakeChain();
+  const b = await setup({ chain: busy, pays: [0] });
+  const real = busy.prepare.bind(busy);
+  busy.prepare = async (...x) => { if (b.clock.t < 8000) { busy.calls++; throw new Error('429'); } return real(...x); };
+  await b.e.act(b.who[0], { do: 'pay', cents: 1000 });
+  await b.idle();
+  assert.equal(b.e.view().receipts[0].state, 'confirmed');
 });

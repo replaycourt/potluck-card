@@ -15,6 +15,8 @@ export interface Env {
   VIBED_TEST_KEY?: string;
   VIBED_WEBHOOK_SECRET?: string;
   POTLUCK_DEVNET_KEY?: string;
+  /** An own entry to devnet, with its key in it. Without it the public one is used, which refuses Workers. */
+  POTLUCK_SOLANA_RPC?: string;
 }
 
 const HOUR = 3_600_000;
@@ -48,7 +50,7 @@ export class Trip extends DurableObject<Env> {
     const { env, ctx } = this;
     return {
       vibed: !env.VIBED_TEST_KEY ? null : new Vibed(env.VIBED_TEST_KEY, undefined, (url, init) => env.QUEUE.get(env.QUEUE.idFromName('vibed')).fetch(new Request(url as string, init))),
-      chain: env.POTLUCK_DEVNET_KEY ? new Devnet(env.POTLUCK_DEVNET_KEY) : null,
+      chain: env.POTLUCK_DEVNET_KEY ? new Devnet(env.POTLUCK_DEVNET_KEY, env.POTLUCK_SOLANA_RPC || undefined) : null,
       save: async (s: TripState) => { await ctx.storage.put('trip', s); },
       changed: (view: TripView) => this.tell(view),
       now: () => Date.now(),
@@ -86,7 +88,7 @@ export class Trip extends DurableObject<Env> {
   /** Brings the test money of a finished trip home, a few accounts at a time. */
   private async sweep(e: Engine) {
     if (!this.env.POTLUCK_DEVNET_KEY) return;
-    const chain = new Devnet(this.env.POTLUCK_DEVNET_KEY);
+    const chain = new Devnet(this.env.POTLUCK_DEVNET_KEY, this.env.POTLUCK_SOLANA_RPC || undefined);
     const parties: Party[] = ['pot', ...e.s.ledger.members.map((m): Party => `member:${m.id}`)];
     for (let i = 0; i < parties.length; i += 4) {
       try {

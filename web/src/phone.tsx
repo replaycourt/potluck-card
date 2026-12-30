@@ -72,7 +72,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
       <div class="big"><Amount cents={me.back} /></div>
       <p class="cap">{view.settling ? t('on its way back to you') : t('back to you')}</p>
       {me.paid > 0 ? <OwnPot me={me} /> : <p class="note">{t('You did not pay in, so nothing comes back.')}</p>}
-      {view.onCardAtEnd > 0 && <p class="note">{t('{amount} is still on the card.', { amount: say(view.onCardAtEnd) })}</p>}
+      {view.onCardAtEnd > 0 && <p class="note">{t(view.cardGone ? '{amount} was on the card and is gone with it.' : '{amount} is still on the card.', { amount: say(view.onCardAtEnd) })}</p>}
       <div class="end">{!(story && view.chain === 'off') && <ReceiptLine receipt={view.receipts.find((r) => r.kind === 'back')} />}</div>
     </>;
   } else if (open && can.claim && (asked || mine) && notMe !== open.id) {
@@ -103,7 +103,7 @@ export function Phone({ view, me, send, hint, start, compact, asked, story }: Ph
     body = <>
       <h2>{ready ? t('Finish the trip') : t('Get the money back')}</h2>
       <ul class="people">{view.members.map((m) => <li key={m.id}><i style={seatStyle(m.seat)} /><span>{m.id === me.id ? t('You') : m.name}</span><b>{money(m.back)}</b></li>)}</ul>
-      <p class="note">{view.back ? t('Everyone gets back what is left in the pot.') : t('Nothing is left in the pot.')}{view.onCardAtEnd > 0 && ` ${t(can.freeze || !ready ? '{amount} is on the card. You can still spend it, but it cannot be paid out.' : '{amount} was on the card and is gone with it.', { amount: money(view.onCardAtEnd) })}${can.freeze && !view.lastDay ? ` ${t('To use it up first, go back and tap “Last day”. Then the card is not topped up any more.')}` : ''}`}</p>
+      <p class="note">{view.back ? t('Everyone gets back what is left in the pot.') : t('Nothing is left in the pot.')}{view.onCardAtEnd > 0 && ` ${t(view.cardGone ? '{amount} was on the card and is gone with it.' : ready ? '{amount} is on the card. You can still spend it, but it cannot be paid out.' : '{amount} is on its way to a card that may never come. It cannot be paid back.', { amount: money(view.onCardAtEnd) })}${can.freeze && !view.lastDay ? ` ${t('To use it up first, go back and tap “Last day”. Then the card is not topped up any more.')}` : ''}`}</p>
       <div class="end">
         {button('settle', view.back ? t('Send {amount} back', { amount: money(view.back) }) : 'Close the trip', { do: 'settle' }, '', !can.settle)}
         {back}

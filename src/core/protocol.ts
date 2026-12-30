@@ -22,6 +22,8 @@ export interface TripView {
   settling: boolean;
   /** Something everyone should know, such as a card that could not be made. */
   notice: string | null;
+  /** The card is lost, and what was on it with it. The pot is not. */
+  cardGone: boolean;
   /** An answer of the card service is missing. Until it is there, nobody can pay. */
   checking: boolean;
   /** What the server would accept right now. The page offers exactly this. */

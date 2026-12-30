@@ -13,7 +13,7 @@ const PAID_IN: TripView = {
   code: '', name: 'Lisbon trip', limit: LIMIT, suggested: PUT, pot: CAST.length * PUT, fees: 0,
   members: CAST.map((name, seat) => ({ id: `seat${seat}`, name, seat, paid: PUT, left: PUT, back: 0 })),
   card: { status: 'none', frozen: false, balance: 0, loading: 0 }, purchases: [], receipts: [],
-  lastDay: false, settled: false, settling: false, notice: null, checking: false, can: { pay: true, shop: true, claim: true, freeze: true, lastday: true, settle: true },
+  lastDay: false, settled: false, settling: false, notice: null, cardGone: false, checking: false, can: { pay: true, shop: true, claim: true, freeze: true, lastday: true, settle: true },
   needed: 0, onCardAtEnd: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
 };
 
@@ -131,7 +131,7 @@ export function Stage() {
   const url = code ? `${location.origin}/t/${code}` : null;
   const caption = error ?? (telling ? t(STORY[step - 1], { put: short(PUT), cost: whole(COSTS), dinner: short(DINNER.cents) }) : ended ? t('That is all. Now try it yourself.') : live ? t('Your turn. Tap any phone.') : t('Four phones, one pot. Tap one to try it.'));
   const link = url && <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>;
-  const [before, after] = t('Scan the code or open {link}. Then you are the fifth in this group.').split('{link}');
+  const [before, after] = t('Scan the code or open {link}. Then you are part of this group.').split('{link}');
 
   return <>
     <section class="hero" aria-label="Potluck Card">
@@ -169,7 +169,7 @@ export function Stage() {
         {CAST.map((name, seat) => (
           <figure key={seat} class={`${live && !(telling && canGoOn) ? '' : 'example'} ${focus && !focus.includes(seat) ? 'dim' : ''}`} onClick={telling ? () => { if (canGoOn) onNext.current?.(); } : live || starting ? undefined : byYourself}>
             <figcaption>{t('{name}’s phone', { name })}</figcaption>
-            <div {...(live && !telling && !ended ? {} : { inert: true })}>
+            <div {...(live && !telling ? {} : { inert: true })}>
               {live ? <Phone key={telling || ended ? 'story' : 'yours'} compact story={telling || ended} view={seen!} me={seen!.members[seat]} start={PUT} asked={shopper === seat} send={(a) => send(seat, a)} hint={hint?.seat === seat ? hint.key : null} />
                 : <Phone key="picture" compact story view={PAID_IN} me={PAID_IN.members[seat]} send={async () => {}} />}
             </div>
