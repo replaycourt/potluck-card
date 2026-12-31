@@ -33,7 +33,7 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
       <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
       <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. At the end of the example above that is {costs} for each family, of {each}. The bank behind the card may add a small fee on some payments, such as abroad.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH) })}</p></article>
     </div>
-    <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links to send: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href="/new">{t('Start a trip')}</a></div>
+    <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links, each with a QR code to scan: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href="/new">{t('Start a trip')}</a></div>
     <h2>{t('What is real here, and what is acted out')}</h2>
     <div class="real">
       <div><h3>{t('Real')}</h3><ul>
@@ -137,5 +137,10 @@ function TripPage({ code }: { code: string }) {
 
 const trip = location.pathname.match(/^\/t\/([A-Za-z0-9]{8})\/?$/);
 render(<><CardParts />{trip ? <TripPage code={trip[1].toUpperCase()} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, document.getElementById('app')!);
-// The program is there: the tries of the front door (web/public/_worker.js) to load it begin at zero again.
-try { sessionStorage.removeItem('again'); } catch { /* no storage, no tries */ }
+// The program is there: the tries of the front door (web/public/_worker.js) to load it begin at zero again. Only the
+// style sheet can still be missing while a new version is on its way: then the page loads once more, as it does there.
+try {
+  const tries = Number(sessionStorage.getItem('again')) || 0;
+  if (getComputedStyle(document.documentElement).getPropertyValue('--ink')) sessionStorage.removeItem('again');
+  else if (tries < 5) { sessionStorage.setItem('again', String(tries + 1)); setTimeout(() => location.reload(), 800 * (tries + 1)); }
+} catch { /* no storage, no tries */ }

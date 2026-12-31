@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const { default: front } = await import(new URL('../web/public/_worker.js', import.meta.url).href) as { default: { fetch(r: Request, env: unknown): Promise<Response> } };
 const KEEP = { 'cache-control': 'public, max-age=31536000, immutable' }, page = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8', ...KEEP } });
@@ -24,4 +25,9 @@ test('when the program itself is not there yet, the page loads once more, five t
   for (let i = 0; i < 9; i++) run(store, (f: () => void, ms: number) => { waits.push(ms); f(); }, { reload: () => loads++ });
   assert.equal(loads, 5); assert.deepEqual(waits, [800, 1600, 2400, 3200, 4000]);
   run({ getItem: () => { throw new Error('no storage'); } }, () => assert.fail('no endless loop'), {});
+});
+
+test('the folder of the files is the same for the build, for how long they are kept, and for the front door', () => {
+  const read = (f: string) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
+  assert.match(read('vite.config.ts'), /assetsDir: 'files'/); assert.match(read('public/_headers'), /^\/files\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m); assert.match(read('public/_worker.js'), /startsWith\('\/files\/'\)/);
 });
