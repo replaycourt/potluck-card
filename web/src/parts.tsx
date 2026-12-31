@@ -147,7 +147,7 @@ export function cardNews(view: TripView, card: PublicCard, me?: string): string 
   if (card.frozen) {
     const by = nameOf(view, card.frozenBy);
     if (own) return card.frozenBy === me ? t('You froze your card. Nobody can pay with it.') : by ? t('{by} froze your card. Nobody can pay with it.', { by }) : t('Your card is frozen. Nobody can pay with it.');
-    return card.frozenBy === me ? t('You froze {of} card. Nobody can pay with it.', { of: whose }) : card.frozenBy === card.holder ? t('{name} froze their own card. Nobody can pay with it.', { name: by! }) : by ? t('{by} froze {of} card. Nobody can pay with it.', { by, of: whose }) : t('{of} card is frozen. Nobody can pay with it.', { of: whose });
+    return me && card.frozenBy === me ? t('You froze {of} card. Nobody can pay with it.', { of: whose }) : card.frozenBy === card.holder ? t('{name} froze their own card. Nobody can pay with it.', { name: by! }) : by ? t('{by} froze {of} card. Nobody can pay with it.', { by, of: whose }) : t('{of} card is frozen. Nobody can pay with it.', { of: whose });
   }
   return card.notice ? t(card.notice) : null;
 }
@@ -155,11 +155,11 @@ export function cardNews(view: TripView, card: PublicCard, me?: string): string 
 /** Whose the money is that is still on a card when the trip ends, and what can be done with it: there is no way back into the pot. */
 export function leftover(view: TripView, card: PublicCard, me?: string): string | null {
   if (card.closed || !card.left) return null;
-  const own = card.holder === me, name = holderOf(view, card).name, amount = usd(card.left);
+  const own = card.holder === me, { name, back } = holderOf(view, card), amount = usd(card.left), keeps = card.left - card.owes, kept = usd(keeps);
   return [
     own ? t('{amount} is still on your card.', { amount }) : t('{amount} is still on {of} card.', { amount, of: of(name) }),
     t('Money does not go back from a card into the pot.'),
-    card.owes < card.left && (own ? t('It counts as part of what you get back.') : t('It counts as part of what {name} gets back.', { name })),
+    keeps > 0 && (own ? t('You keep {kept} of it, and get that much less from the pot: {back} instead of {full}.', { kept, back: usd(back), full: usd(back + keeps) }) : t('{name} keeps {kept} of it, and gets that much less from the pot.', { name, kept })),
     card.owes > 0 && card.owes < card.left && t('{owes} of it belongs to the others.', { owes: usd(card.owes) }),
     card.owes > 0 && (!own ? t('{name} can still spend it for everyone.', { name }) : view.settled ? t('You can still spend it for everyone.') : t('Better spend it for everyone first.')),
   ].filter(Boolean).join(' ');

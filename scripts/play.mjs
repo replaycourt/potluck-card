@@ -35,6 +35,7 @@ try {
   for (let n = 1; n <= 11; n++) {
     await at(n); await shot(`story-${String(n).padStart(2, '0')}`);
     if (n < 11) forward[n] = await seen();
+    if (n === 1) forward.button = await page.locator('.stage .hint').innerText();
     if (n === 10) { // all the way back and forth again: every step looks as it did
       for (const m of [9, 8, 7, 6, 5, 4, 3, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
         if (m < 10 && !forward.turned) await press('Back', 'Zurück'); else await page.locator('.stage .hint').click();
@@ -60,7 +61,8 @@ try {
   await page.route(calls, async (route) => { if (hold) await new Promise((go) => held.push(go)); await route.continue(); });
   await press('Start over', 'Von vorn anfangen'); await press('Show me again how it works', 'Noch einmal zeigen, wie es geht'); await at(1);
   hold = false; held.forEach((go) => go()); await page.waitForTimeout(3000); await page.unroute(calls);
-  if (await seen() !== forward[1]) errors.push('the trip of free play turned up in the story');
+  // Until the families have paid in, another trip would look the same: but its button would say that they are doing it.
+  if (await seen() !== forward[1] || await page.locator('.stage .tell button').first().innerText() !== forward.button) errors.push('the trip of free play turned up in the story');
   await page.locator('.stage .hint').click(); await at(2); console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), 'away in time');
 } catch (e) { errors.push(e.message.split('\n')[0]); await page.screenshot({ path: `${out}/${mode}-${lang}-error.png`, fullPage: true }).catch(() => {}); }
 await context.close();

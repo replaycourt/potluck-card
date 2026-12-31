@@ -57,18 +57,18 @@ const Home = () => <Shell>
 function NewTrip() {
   const [name, setName] = useState(''), [who, setWho] = useState(''), [suggested, setSuggested] = useState(EACH), [everyone, setEveryone] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
-  const made = useRef<{ as: string; trip: Awaited<ReturnType<typeof createTrip>> } | null>(null);
+  const made = useRef<{ as: string; trip: Awaited<ReturnType<typeof createTrip>>; /** Asked to join under this name, and no answer came. */ asked?: string } | null>(null);
   const go = async (e: Event) => {
     e.preventDefault(); setBusy(true); setError(null);
     try {
       // When joining did not work, the trip is there all the same: the next try joins it instead of making one more.
       const as = JSON.stringify([name, suggested, everyone]);
-      if (made.current?.as !== as) made.current = { as, trip: await createTrip({ name, suggested, everyonePays: everyone }) };
+      if (made.current?.as !== as || (made.current.asked ?? who) !== who) made.current = { as, trip: await createTrip({ name, suggested, everyonePays: everyone }) };
       const join = ({ code, key }: { code: string; key: string }) => joinTrip(code, who, everyone ? undefined : key);
       let joined: Joined;
       try { joined = await join(made.current.trip); } catch (x) {
         // Nobody else knows this trip: that is us, and only the answer got lost. Without it this phone cannot be that person, so it begins anew.
-        if (!(x instanceof ApiFailure && x.code === 'NAME_TAKEN')) throw x;
+        if (!(x instanceof ApiFailure && x.code === 'NAME_TAKEN')) { if (!(x instanceof ApiFailure) || x.code === 'OFFLINE' || x.code === 'HTTP') made.current.asked = who; throw x; }
         made.current = { as, trip: await createTrip({ name, suggested, everyonePays: everyone }) }; joined = await join(made.current.trip);
       }
       remember(joined);
