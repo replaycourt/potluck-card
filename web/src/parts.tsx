@@ -109,10 +109,12 @@ export function Tally({ view, before }: { view: PageView; before?: Entry[] }) {
   </div>;
 }
 
-/** Some people of a trip in a few words: by name, and only counted when they are most of all who have paid in. */
+/** Some people of a trip in a few words: by name, and only counted when they are most of all who have paid in. Once somebody real has joined, it says which of them are examples. */
 export function named(view: TripView, who: PublicMember[]): string {
   if (who.length > 3 && who.length * 2 > view.members.filter((m) => m.paid > 0).length) return areFamilies(view) ? t('{n} families', { n: who.length }) : t('{n} people', { n: who.length });
-  return list(who.map((m) => m.name));
+  const names = (some: PublicMember[]) => list(some.map((m) => m.name)), examples = who.filter((m) => m.example), real = who.filter((m) => !m.example);
+  if (!examples.length || !view.members.some((m) => !m.example && m.seat > 1)) return names(who); // the first two are the companions of the demo itself
+  return list([...real.map((m) => m.name), t(examples.length > 1 ? 'example families {names}' : 'example family {names}', { names: names(examples) })]);
 }
 /** Who is not part of a bill. */
 export const without = (view: TripView, ids: string[]) => t('without {names}', { names: named(view, view.members.filter((m) => ids.includes(m.id))) });

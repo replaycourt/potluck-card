@@ -4,7 +4,6 @@ import './card.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
-import { FIRST_NAMES } from '../../src/core/names.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY, MIN_FIRST_LOAD, MIN_LOAD } from '../../src/core/ledger.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
@@ -51,7 +50,7 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
         <li>{t('The money. It is test money and worth nothing.')}</li>
         <li>{t('Paying in. Here one tap does it. With real money the families would pay in USDC, digital dollars. Paying in and getting money back by bank transfer is not part of it yet.')}</li>
         <li>{t('The card terminal at the till. Here you only press “Pay now”.')}</li>
-        <li>{t('The {n} example families, from {first} to {last}, and Ms Weber and Mr Klein. All these names are made up, and nobody is behind them.', { n: FAMILIES, first: FIRST_NAMES[0], last: FIRST_NAMES[FAMILIES - 1] })}</li>
+        <li>{t('The names of the {n} example families, of Ms Weber and of Mr Klein. Nobody is behind them.', { n: FAMILIES })}</li>
         <li>{t('The waiting. With a real card fetched money is usually there after about a minute, now and then only after an hour, and from {large} on the card service checks it by hand first. So for a large bill it is best fetched well ahead.', { large: usd(80000) })}</li>
       </ul></div>
     </div>
