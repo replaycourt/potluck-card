@@ -6,8 +6,8 @@ import { mayUnfreeze, offered, type Action, type PublicCard, type PublicMember, 
 import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
-import { afterwards, familyName, without, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
-import { areFamilies, billAgain, type Typed, heldUp, mayStayOut, sharedBy, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
+import { afterwards, BackGroups, Who, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
+import { areFamilies, billAgain, type Typed, heldUp, sharedBy, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
 import { tappedPayIn, tookBack } from './wallet.ts';
 
 type Send = (action: Action) => Promise<unknown>;
@@ -23,7 +23,7 @@ export function useSend(send: Send) {
 }
 type Run = ReturnType<typeof useSend>;
 
-const Problem = ({ text }: { text: string | null }) => (text ? <p class="problem" role="alert">{text}</p> : null);
+export const Problem = ({ text }: { text: string | null }) => (text ? <p class="problem" role="alert">{text}</p> : null);
 const Money = ({ id, label, value, onInput }: { id: string; label: string; value: string; onInput(text: string): void }) =>
   <label class="field money" for={id}><span>{label}</span><span class="in"><input id={id} value={value} inputMode="decimal" autocomplete="off" maxLength={10} placeholder={lang === 'de' ? '0,00' : '0.00'} onInput={(e) => onInput(e.currentTarget.value)} /><i>$</i></span></label>;
 
@@ -65,7 +65,7 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
   const cents = readAmount(sum), ok = cents !== null && cents >= MIN_BILL && cents <= MAX_BILL, need = ok ? toLoad(card, cents) : 0, enough = ok && !need;
   const most = mostToLoad(view.pot), moving = card.loading > 0, waiting = moving || card.checking;
   const news = cardNews(view, card, me.id);
-  const people = mayStayOut(view), share = ok ? sharedBy(view, card.id, out, cents, need) : null, nobody = out.length > 0 && !sharedBy(view, card.id, out, 0, 0).n;
+  const share = ok ? sharedBy(view, card.id, out, cents, need) : null, nobody = out.length > 0 && !sharedBy(view, card.id, out, 0, 0).n;
   const pay = (look: string, text: string) => <button type="button" class={`btn ${look}`} disabled={on.busy || !card.can.shop || nobody} onClick={() => on.run({ do: 'shop', merchant: unsaid(what.trim()) || 'Bill', cents: cents!, ...(out.length ? { without: out } : {}) })}>{text}</button>;
   return <>
     {news && <p class={`news ${card.frozen ? 'cold' : ''}`} role="status">{news}</p>}
@@ -74,11 +74,8 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
       <Money id={`sum-${card.id}`} label={t('How much is the bill?')} value={sum} onInput={(v) => { setSum(v); setTyped(v.trim() !== ''); setTold(false); }} />
       <label class="field" for={`what-${card.id}`}><span>{t('What is it for?')}</span><input id={`what-${card.id}`} value={what} maxLength={24} autocomplete="off" onInput={(e) => setWhat(e.currentTarget.value)} /></label>
       <div class="chips">{SHOPS.map((s) => <button type="button" key={s.merchant} aria-pressed={said(s.merchant) === what} onClick={() => { setWhat(said(s.merchant)); setTold(false); if (view.demo && !typed) setSum(plain(s.cents)); /* an amount to play with, never over one that somebody typed */ }}>{said(s.merchant)}</button>)}</div>
-      {people.length > 0 && <details class="who"><summary><span>{out.length ? without(view, out) : t('Everybody is part of it')}</span><b>{t('Change')}</b></summary>
-        <p class="note">{t('Tap who is not part of this bill. The others share it. Once it is paid, that stays as it is.')}</p>
-        <ul>{people.map((m) => <li key={m.id}><label><input type="checkbox" checked={out.includes(m.id)} onChange={(e) => setOut(e.currentTarget.checked ? [...out, m.id] : out.filter((x) => x !== m.id))} /><span>{m.id === me.id ? t('You') : familyName(m)}</span></label></li>)}</ul>
-      </details>}
-      {nobody ? <p class="note">{t('Somebody who has paid in has to be part of it.')}</p> : out.length > 0 && share && <p class="note">{areFamilies(view) ? t('{n} families share it, about {each} each.', { n: share.n, each: usd(share.each) }) : t('{n} people share it, about {each} each.', { n: share.n, each: usd(share.each) })}</p>}
+      <Who view={view} out={out} onOut={setOut} />
+      {nobody ? <p class="note">{t('Somebody who has paid in has to be part of it.')}</p> : out.length > 0 && share && <p class="note">{areFamilies(view) ? t('{n} families share it, about {each} each.', { n: share.n, each: usd(share.each) }) : t('{n} people share it, about {each} each.', { n: share.n, each: usd(share.each) })} {t('Who is not part of it pays nothing.')}</p>}
       {sum.trim() !== '' && !ok ? <p class="note">{cents === null ? t('Please type an amount, such as 25 or 25.50.') : t('Pick an amount between $0.50 and $5,000.')}</p>
         : sum.trim() === '' && card.balance > 0 ? <p class="note">{t('There is {amount} on the card. Type in what the bill is, then you can pay it.', { amount: usd(card.balance) })}</p>
         : enough ? <><p class="note">{t('Now hold your phone to the card terminal.')}</p>{pay('big', t('Pay {amount} now', { amount: usd(cents) }))}</>
@@ -137,15 +134,18 @@ function unusedNote(view: TripView, me: PublicMember, only?: string): string | n
   ].join(' ');
 }
 
+/** Somebody who looks at the trip from outside, and may end it: beside the pot on the start page. */
+export const NOBODY = { id: '', name: '', seat: -1, paid: 0, goes: true, left: 0, back: 0, keeps: 0, lost: 0 } as PublicMember;
 /** The end of the trip: first what will happen, then the button that does it. */
 export function Settle({ view, me, on }: { view: TripView; me: PublicMember; on: Run }) {
   const [open, setOpen] = useState(false);
   if (!mayAct(view, me) || !view.members.some((m) => m.paid)) return null;
   const paid = view.members.filter((m) => m.paid), parts = [...new Set(paid.map((m) => m.back))].sort((a, b) => a - b), least = usd(parts[0]), most = usd(parts.at(-1)!);
   const extra = unusedNote(view, me);
-  return !open ? <button type="button" class="btn soft over" onClick={() => setOpen(true)}>{t('The trip is over: pay back the rest')}</button> : <div class="settle">
+  return !open ? <div class="settle"><h3>{t('Is the trip over?')}</h3><button type="button" class="btn" onClick={() => setOpen(true)}>{t('End the trip and pay back the rest')}</button></div> : <div class="settle">
     <h3>{t('Pay back the rest?')}</h3>
     <p>{!view.back ? t('Nothing is left in the pot.') : paid.length === 1 ? (paid[0].id === me.id ? t('{amount} is paid back to you.', { amount: usd(view.back) }) : t('{amount} is paid back to {name}.', { amount: usd(view.back), name: paid[0].name })) : parts.length === 1 ? (!areFamilies(view) ? t('{amount} is paid back, {each} to each person.', { amount: usd(view.back), each: most }) : t('{amount} is paid back, {each} to each family.', { amount: usd(view.back), each: most })) : t('{amount} is paid back, between {least} and {most} each.', { amount: usd(view.back), least, most })} {extra && `${extra} `}{t('After that nobody can pay from the pot any more.')}</p>
+    {parts.length > 1 && view.back > 0 && <BackGroups view={view} />}
     {view.cards.map((c) => { const text = leftover(view, c, me.id); return text && <p key={c.id} class="news">{text}</p>; })}
     {view.can.settle ? <button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'settle' })}>{view.back ? t('Pay back {amount} now', { amount: usd(view.back) }) : t('End the trip')}</button> : <p class="note" role="status">{whyNotOver(view, me)}</p>}
     <button type="button" class="btn line" onClick={() => setOpen(false)}>{t('Not yet')}</button>
@@ -153,13 +153,13 @@ export function Settle({ view, me, on }: { view: TripView; me: PublicMember; on:
 }
 
 /** Everything a companion does, one below the other. On the start page two of them stand side by side. */
-export function Companion({ view, me, send, label }: { view: TripView; me: PublicMember; send: Send; label: string }) {
+export function Companion({ view, me, send, label, noEnd }: { view: TripView; me: PublicMember; send: Send; label: string; /** The end of the trip stands somewhere else. */ noEnd?: boolean }) {
   const on = useSend(send), others = view.cards.filter((c) => c.holder !== me.id);
   return <>
     <OwnCard view={view} me={me} on={on} label={label} />
     <Problem text={on.error} />
     {others.length > 0 && <div class="others"><h3>{others.length === 1 ? t('The other card') : t('The other cards')}</h3>{others.map((c) => <OtherCard key={c.id} view={view} me={me} card={c} on={on} />)}</div>}
-    <Settle view={view} me={me} on={on} />
+    {!noEnd && <Settle view={view} me={me} on={on} />}
   </>;
 }
 

@@ -83,3 +83,11 @@ export const mayStayOut = (v: Pick<TripView, 'members' | 'everyonePays'>) => { c
 export function sharedBy(v: Pick<TripView, 'members' | 'entries'>, card: string, out: string[], cents: number, fetch: number): { n: number; each: number } {
   const waits = -(v.entries.find((e) => e.kind === 'load' && e.card === card)?.fee ?? 0), n = v.members.filter((m) => m.paid > 0 && !out.includes(m.id)).length; return { n, each: n ? Math.ceil((cents + loadFee(fetch) + waits) / n) : 0 };
 }
+
+/** What comes back, told in groups: who gets the same, but for a few cents of rounding, stands together. The largest group first. `cents`: the least of it. */
+export function backGroups(v: Pick<TripView, 'members'>): { cents: number; who: TripView['members'] }[] {
+  const groups: { cents: number; who: TripView['members'] }[] = [];
+  for (const m of v.members.filter((m) => m.paid > 0).sort((a, b) => a.back - b.back)) { const g = groups.at(-1); if (g && m.back - g.cents <= 3) g.who.push(m); else groups.push({ cents: m.back, who: [m] }); }
+  for (const g of groups) g.who.sort((a, b) => a.seat - b.seat);
+  return groups.sort((a, b) => b.who.length - a.who.length || b.cents - a.cents);
+}

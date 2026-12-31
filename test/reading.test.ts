@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
-import { areFamilies, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
+import { areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -180,4 +180,11 @@ test('who can be left out of a bill, and what is then told is what the rules tak
   L.load(l, 'c0', 6000); L.landLoad(l, 'c0'); L.observe(l, 'c0', { balance: 6000, frozen: false }); assert.deepEqual(sharedBy(see(), 'c0', out, 6000, 0), told, 'the same once the money is on the card');
   const before = L.holdings(l); L.observe(l, 'c0', { balance: 0, frozen: false }, [{ id: 'p', merchant: 'Museum', cents: 6000, approved: true, without: out }]); const now = L.holdings(l);
   assert.ok(Math.abs(L.outcome(l).back[3] - L.outcome(l).back[1] - told.each) <= 1, JSON.stringify([before, now])); assert.deepEqual(sharedBy(see(), 'c0', ['a', 'b', 'c'], 0, 0), { n: 0, each: 0 });
+});
+
+test('who gets the same back stands together, a few cents of rounding do not count, and the largest group comes first', () => {
+  const l = L.newLedger(); for (let i = 0; i < 24; i++) { L.addMember(l, `f${i}`, `Family ${i + 1}`); L.pay(l, `f${i}`, 15000); } L.addMember(l, 'g', 'G', { goes: true }); L.take(l, 'g', 'c0');
+  const buy = (cents: number, without?: string[]) => { L.load(l, 'c0', cents); L.landLoad(l, 'c0'); L.observe(l, 'c0', { balance: 0, frozen: false }, [...l.purchases, { id: `p${l.purchases.length}`, merchant: 'X', cents, approved: true, ...(without ? { without } : {}) }]); };
+  const told = () => { const { back } = L.outcome(l); return backGroups({ members: l.members.map((m, seat) => ({ ...m, seat, back: back[seat] })) as never }).map((g) => [g.cents, g.who.length > 3 ? g.who.length : g.who.map((m) => m.id).join()]); };
+  assert.deepEqual(told(), [[15000, 24]]); buy(14400, ['f0', 'f1']); buy(6240, ['f4', 'f5']); assert.deepEqual(told(), [[13948, 20], [14625, 'f0,f1'], [14243, 'f4,f5']]);
 });

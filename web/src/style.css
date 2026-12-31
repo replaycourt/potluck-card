@@ -78,8 +78,11 @@ ul { list-style: none; padding: 0; }
 .fly { position: fixed; z-index: 9; background: var(--yellow); font-weight: 800; font-size: 26px; padding: 9px 18px; border-radius: 99px; pointer-events: none; transition: transform .9s cubic-bezier(.45, .05, .25, 1); box-shadow: 0 6px 0 -2px rgba(16, 48, 43, .2); }
 .aside { margin-top: 14px; font-size: 16px; color: var(--dim); } .aside a { display: inline-flex; align-items: center; min-height: 44px; }
 .join { margin-top: 30px; } .join > p { margin: 6px 0 16px; max-width: 46em; } .join h2 { font-size: 28px; line-height: 1.1; }
-.who { background: var(--soft); border-radius: 12px; padding: 0 13px; } .who summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; line-height: 1.25; list-style: none; } .who summary::-webkit-details-marker { display: none; } .who summary span { min-width: 0; overflow-wrap: anywhere; } .who summary b { text-decoration: underline; text-underline-offset: .2em; flex: none; }
-.who ul { max-height: 264px; overflow-y: auto; margin: 8px -5px 10px; padding: 0 5px; } .who label { min-height: 44px; display: flex; align-items: center; gap: 12px; cursor: pointer; } .who label span { min-width: 0; overflow-wrap: anywhere; } .who input { width: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--ink); } .list .apart { font-weight: 700; }
+.who { background: var(--soft); border-radius: 12px; padding: 0 11px; } .who summary { min-height: 48px; padding: 5px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; line-height: 1.25; list-style: none; } .who summary::-webkit-details-marker { display: none; } .who summary span { min-width: 0; overflow-wrap: anywhere; } .who summary b { text-decoration: underline; text-underline-offset: .2em; flex: none; } .who[open] .more, .who:not([open]) .less { display: none; } .who p { font-size: 16px; line-height: 1.35; margin-bottom: 8px; }
+/* Dark: part of it. A tap takes somebody out: light, and crossed out. */
+.names { display: flex; flex-wrap: wrap; gap: 5px; padding-bottom: 11px; } .names label { position: relative; min-width: 44px; min-height: 44px; padding: 4px 9px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 700; display: grid; place-items: center; cursor: pointer; } .names input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .names .out { background: #fff; color: var(--dim); box-shadow: inset 0 0 0 2px rgba(16, 48, 43, .35); text-decoration: line-through; text-decoration-thickness: 2px; } .names label:focus-within { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.list .apart { font-weight: 700; } .nowback { background: var(--cold); border-radius: 12px; padding: 10px 13px; line-height: 1.3; } .nowback .tally { margin-top: 6px; } .home + .home { margin-top: -4px; background: #6E2A48; }
+.pot1 .settle { margin-top: 6px; }
 
 /* why somebody would do it this way */
 .why { max-width: 1420px; margin: 0 auto; padding: 56px var(--side) 0; } .why h2 { font-size: clamp(30px, 3vw, 44px); line-height: 1.05; letter-spacing: -.03em; }
@@ -109,7 +112,6 @@ ul { list-style: none; padding: 0; }
 .lost { display: grid; gap: 4px; line-height: 1.35; } .lost .row { display: flex; justify-content: space-between; gap: 10px; }
 .lost > .btn.line { width: auto; justify-self: start; justify-content: flex-start; text-align: left; padding: 0; }
 .box > .lost { border-top: 2px solid var(--soft); padding-top: 9px; font-size: 16px; } .box > .lost p { font-weight: 700; }
-.box > .btn.over { margin-top: auto; }
 
 /* links to pass on */
 .invites { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 14px; }

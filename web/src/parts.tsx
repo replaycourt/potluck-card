@@ -6,7 +6,7 @@ import type { Entry, PublicCard, PublicMember, TripView } from '../../src/core/p
 import type { PageView } from './api.ts';
 import { list, of, said, signed, t, to, usd } from './i18n.ts';
 import { Card } from './card.tsx';
-import { areFamilies, feeBases, onCardAtEnd } from './reading.ts';
+import { areFamilies, backGroups, feeBases, mayStayOut, onCardAtEnd } from './reading.ts';
 
 const INK = '#10302B';
 
@@ -109,12 +109,32 @@ export function Tally({ view, before }: { view: PageView; before?: Entry[] }) {
   </div>;
 }
 
-/** What somebody is called in a list: an example family by its number. */
-export const familyName = (m: PublicMember) => (m.example ? t('Example family {n}', { n: m.name.replace(/\D+/g, '') }) : m.name);
-/** Who is not part of a bill, in a few words. */
-export function without(view: TripView, ids: string[]): string {
-  const names = view.members.filter((m) => ids.includes(m.id)).map(familyName);
-  return names.length > 3 ? (areFamilies(view) ? t('without {n} families', { n: names.length }) : t('without {n} people', { n: names.length })) : t('without {names}', { names: list(names) });
+const number = (m: PublicMember) => m.name.replace(/\D+/g, '');
+/** Some people of a trip in a few words: by name, example families by their numbers, and many of them only counted. */
+export function named(view: TripView, who: PublicMember[]): string {
+  if (who.length > 3) return areFamilies(view) ? t('{n} families', { n: who.length }) : t('{n} people', { n: who.length });
+  const examples = who.filter((m) => m.example).map(number);
+  return list([...who.filter((m) => !m.example).map((m) => m.name), ...(examples.length ? [t(examples.length > 1 ? 'example families {numbers}' : 'example family {numbers}', { numbers: list(examples) })] : [])]);
+}
+/** Who is not part of a bill. */
+export const without = (view: TripView, ids: string[]) => t('without {names}', { names: named(view, view.members.filter((m) => ids.includes(m.id))) });
+
+/** Who gets how much back, when it is not the same for all. */
+export function BackGroups({ view }: { view: TripView }) {
+  return <div class="tally groups">{backGroups(view).map((g) => <div key={g.who[0].id}><span>{upper(named(view, g.who))}</span><span>{g.who.length > 1 ? t('{amount} each', { amount: usd(g.cents) }) : usd(g.cents)}</span></div>)}</div>;
+}
+const upper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
+
+/** Who is part of a bill: everybody at first. A tap takes somebody out, and another one takes them in again. */
+export function Who({ view, out, onOut }: { view: TripView; out: string[]; onOut(out: string[]): void }) {
+  const people = mayStayOut(view), examples = people.filter((m) => m.example), real = people.filter((m) => !m.example);
+  const one = (m: PublicMember, text: string) => <label key={m.id} class={out.includes(m.id) ? 'out' : ''}><input type="checkbox" checked={!out.includes(m.id)} onChange={(e) => onOut(e.currentTarget.checked ? out.filter((x) => x !== m.id) : [...out, m.id])} /><span>{text}</span></label>;
+  if (!people.length) return null;
+  return <details class="who"><summary><span>{out.length ? without(view, out) : t('Everybody is part of it')}</span><b class="more">{t('Change')}</b><b class="less">{t('Done')}</b></summary>
+    <p>{t('Is somebody not part of this bill? Tap them, before it is paid. The others share it.')}</p>
+    {real.length > 0 && <div class="names">{real.map((m) => one(m, m.name))}</div>}
+    {examples.length > 0 && <><p><b>{t('Example families')}</b></p><div class="names">{examples.map((m) => one(m, number(m)))}</div></>}
+  </details>;
 }
 
 /** The list on the phones: every amount in the order in which it happened, each with its fee. */

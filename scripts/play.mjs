@@ -60,8 +60,8 @@ try {
   await tap(klein, 'Freeze the card', 'Karte sperren'); await tap(weber, 'Try to pay $144 all the same', /^Trotzdem versuchen, 144\s\$/); await weber.getByText(say('Not paid: the card is frozen', 'Nicht bezahlt: Die Karte ist gesperrt')).waitFor(); await shot('free-3-frozen');
   await tap(klein, 'Unfreeze the card', 'Karte entsperren'); await tap(weber, /^Pay \$144 now/, /^Jetzt 144\s\$ bezahlen/); await weber.getByText(say('Paid: $144', /Bezahlt: 144/)).waitFor(); await shot('free-4-paid');
   await tap(klein, 'I take a card', 'Ich nehme eine Karte'); // and never uses it: its price comes back, and the page says why it is more than there is in the pot
-  await tap(klein, 'The trip is over', 'Fahrt vorbei'); await klein.locator('.settle').getByText(say('Your card was never used.', 'Deine Karte wurde nie benutzt.')).waitFor();
-  await klein.locator('.settle .btn.big').click(); await page.locator('.home').waitFor(); await shot('free-5-over');
+  const pot = page.locator('.pot1'); await tap(pot, 'End the trip', 'Fahrt beenden'); await pot.locator('.settle').getByText(say(/Klein’s card was never used/, /Kleins Karte wurde nie benutzt/)).waitFor();
+  await pot.locator('.settle .btn.big').click(); await page.locator('.home').waitFor(); await shot('free-5-over');
   // Away from free play before its trip is ready: it must not turn up in the story.
   let hold = true; const held = [], calls = /\/api\/trips/;
   await page.route(calls, async (route) => { if (hold) await new Promise((go) => held.push(go)); await route.continue(); });

@@ -5,9 +5,9 @@ import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, ownCard } from '../../src/core/l
 import type { Action, Entry, PublicMember, TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo, type PageView } from './api.ts';
 import { list, of, t, usd } from './i18n.ts';
-import { afterwards, Amount, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
-import { Companion, OtherCard, useSend } from './phone.tsx';
-import { unsentBack } from './reading.ts';
+import { afterwards, Amount, BackGroups, named, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
+import { Companion, NOBODY, OtherCard, Problem, Settle, useSend } from './phone.tsx';
+import { backGroups, unsentBack } from './reading.ts';
 
 /** Ms Weber and Mr Klein, in the language of the page. */
 const NAMES = COMPANIONS.map((name) => t(name));
@@ -44,7 +44,7 @@ const STEPS: Step[] = [
   { h: t('Mr Klein is still outside at the bus.'), p: t('He wants to pay for the bus without waiting for Ms Weber. So he takes a card too, another {card} from the pot.', { card: usd(CARD_PRICE) }), go: TAKE, on: 1, do: { do: 'take' }, done: hasCard(1) },
   { h: t('The bus costs {amount}.', { amount: usd(BUS.cents) }), p: t('Mr Klein does the same as Ms Weber: he fetches {amount} from the pot onto his card. The fee is {fee} here.', { amount: usd(BUS.cents), fee: fee(BUS) }), go: t('Fetch {amount} onto the card', { amount: usd(BUS.cents) }), on: 1, do: { do: 'load', cents: BUS.cents }, done: loaded(1, BUS) },
   { h: t('There is {amount} on Mr Klein’s card now.', { amount: usd(BUS.cents) }), p: t('He holds his phone to the card terminal in the bus.'), go: PAY, on: 1, do: { do: 'shop', ...BUS }, done: paid(1) },
-  { h: t('The bus is paid.'), p: t('Both have paid from the same pot. An outing or ice cream for everyone works just the same. The families see every payment.'), go: t('The trip is over: pay back the rest'), do: { do: 'settle' }, done: (v) => v.settled },
+  { h: t('The bus is paid.'), p: t('Both have paid from the same pot. An outing or ice cream for everyone works just the same. The families see every payment.'), go: t('End the trip and pay back the rest'), do: { do: 'settle' }, done: (v) => v.settled },
   { h: t('Every family gets {amount} back.', { amount: usd(BACK) }), p: t('Of their {each}, every family has spent {trip} on accommodation and bus, and {costs} on the two cards and the fees.', { each: usd(EACH), trip: usd(SPENT), costs: usd(COSTS) }), go: '' },
 ];
 const LAST = STEPS.length - 1;
@@ -174,23 +174,25 @@ function Flying({ text, from, to, landing }: { text: string; from: DOMRect; to: 
   return <div class="fly" aria-hidden="true" style={{ left: `${x}px`, top: `${y}px`, transform: landing ? `translate(${tx - x}px, ${ty - y}px)` : 'none' }}>{text}</div>;
 }
 
-function Scene({ view, before, glass, children }: { view: PageView; before?: Entry[]; glass?: { current: HTMLDivElement | null }; children: ComponentChildren }) {
-  const going = view.members.filter((m) => m.goes).map((m) => m.name), has = view.entries.length > 0, back = view.members.find((m) => m.example)?.back ?? 0;
+function Scene({ view, before, glass, end, children }: { view: PageView; before?: Entry[]; glass?: { current: HTMLDivElement | null }; /** Below the pot. */ end?: ComponentChildren; children: ComponentChildren }) {
+  const going = view.members.filter((m) => m.goes).map((m) => m.name), has = view.entries.length > 0, groups = backGroups(view), apart = view.entries.some((e) => e.without);
   return <div class="scene">
     <section class="box pot1" aria-label={t('The shared pot')}>
       <h2>{t('The shared pot')}</h2>
       <div class="sum"><Amount cents={view.pot} /></div>
       <Pot view={view} glass={glass} />
       <Tally view={view} before={before} />
+      {end}
     </section>
     {children}
     <section class={`box phone1 ${has ? '' : 'off'}`} aria-label={t('The families’ phones')}>
       <h2>{t('The families’ phones')}</h2>
       <p class="tag">{t('Example families')}</p>
       {has && !view.settled && <p class="live">{t('In the pot:')} <b>{usd(view.pot)}</b></p>}
-      {view.settled && <p class="home"><span>{t('Back')}</span><strong>{usd(back)}</strong></p>}
+      {view.settled && groups.map((g) => <p key={g.who[0].id} class="home"><span>{groups.length > 1 ? t('Back: {who}', { who: named(view, g.who) }) : t('Back')}</span><strong>{usd(g.cents)}</strong></p>)}
       <List view={view} before={before} />
       {view.cards.map((c) => { const text = view.settled ? afterwards(view, c) : cardNews(view, c); return text && <p key={c.id} class={`news ${c.frozen ? 'cold' : ''}`}>{text}</p>; })}
+      {has && !view.settled && apart && <div class="nowback"><b>{t('If the trip were over now, this would come back:')}</b><BackGroups view={view} /></div>}
       {has && !view.settled && <p class="quiet">{t('You see every payment. Only {names} can pay from the pot.', { names: list(going) })}</p>}
     </section>
   </div>;
@@ -202,24 +204,24 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
   const [error, setError] = useState<string | null>(null), before = useBefore(view), ready = !!demo && view.entries.length > 0;
   const start = () => { setError(null); startDemo().then(setDemo, (e) => setError(failure(e))); };
   useEffect(start, []);
-  const others = view.members.filter((m) => !m.example && !NAMES.includes(m.name)).map((m) => m.name);
+  const others = view.members.filter((m) => !m.example && !NAMES.includes(m.name)).map((m) => m.name), ending = useSend((a) => act(demo!.who[0], a));
   return <>
     <div class="tell">
       <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This trip has ended.') : view.settled ? t('The trip is over.') : error && !ready ? t('It has not started yet.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
-        <p>{error ?? (view.settled ? (view.settling ? t('What was left is on its way back to the families. Do you want to try something else?') : t('What was left is back with the families. Do you want to try something else?')) : ready ? t('Take a card, fetch the money for a bill and pay it. Freeze a card, or report it as lost. The families see everything.') : t('One moment, then it is your turn.'))}</p></div>
+        <p>{error ?? (view.settled ? (view.settling ? t('What was left is on its way back to the families. Do you want to try something else?') : t('What was left is back with the families. Do you want to try something else?')) : ready ? t('Take a card, fetch the money for a bill and pay it. Somebody is not part of it? Leave them out. When the trip is over, pay back the rest below the pot.') : t('One moment, then it is your turn.'))}</p></div>
       <div class="go1">
         {error || gone || view.settled ? <button type="button" class="btn big hint" onClick={error && !demo ? start : onAgain}>{error && !demo ? t('Try again') : t('Start over')}</button> : null}
         <button type="button" class={`btn line ${error || gone || view.settled ? 'below' : ''}`} onClick={onStory}>{t('Show me again how it works')}</button>
       </div>
     </div>
-    <Scene view={view} before={before}>
+    <Scene view={view} before={before} end={ready && !view.settled && <><Settle view={view} me={NOBODY} on={ending} /><Problem text={ending.error} /></>}>
       {([0, 1] as const).map((who) => {
         const me = view.members.find((m) => m.name === NAMES[who])!;
         return <section key={`${demo?.code}${who}`} class={`box phone1 ${ready ? '' : 'off'}`} aria-label={t('{of} phone', { of: of(me.name) })}>
           <h2>{t('{of} phone', { of: of(me.name) })}</h2>
           {!ready ? <div class="none">{t('No card yet')}</div>
             : view.settled ? <Settled view={view} me={me} />
-            : <Companion view={view} me={me} send={(a) => act(demo!.who[who], a)} label={t('{of} card', { of: of(me.name) })} />}
+            : <Companion noEnd view={view} me={me} send={(a) => act(demo!.who[who], a)} label={t('{of} card', { of: of(me.name) })} />}
         </section>;
       })}
     </Scene>
