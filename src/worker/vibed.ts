@@ -5,6 +5,11 @@ export interface VibedCard { id: string; status: string; last4?: string; balance
 export interface VibedPayment { id: string; status: string; card_id?: string | null; amount_usd: number; price_usd?: number; pay_amount?: number; pay_address?: string; error?: string }
 export interface VibedTx { id: string; description: string; amount_usd: number; type: string; status: string; decline_reason?: string | null; date?: string }
 
+/** What card.transaction carries. It names no id of the payment, and its amount has no sign. */
+export interface News { card_id: string; client_ref: string; amount_usd: number; currency: string; is_credit: boolean; status: string; decline_reason: string | null; merchant: string }
+/** Anything not declined holds money on the card, also while it is pending. */
+export const went = (status: string) => !['declined', 'failed', 'reversed'].includes(status);
+
 export class VibedError extends Error {
   status: number; code: string; retryAfter: number;
   constructor(status: number, code: string, message: string, retryAfter = 0) { super(message); this.status = status; this.code = code; this.retryAfter = retryAfter; }
@@ -104,6 +109,6 @@ export async function takeNews(secret: string | undefined, raw: string, signatur
   let event: any;
   try { event = JSON.parse(raw); } catch { return 400; }
   const code = String(event?.data?.client_ref ?? '');
-  if (event?.livemode === false && event?.type === 'card.transaction' && TRIP_CODE.test(code)) later(tell(code, event.data).catch((e) => log(`news for ${code} was lost: ${e instanceof Error ? e.message : e}`)));
+  if (event?.livemode === false && event?.type === 'card.transaction' && TRIP_CODE.test(code)) later(tell(code, event.data).catch((e) => log(`news was lost: ${e instanceof Error ? e.message : e}`)));
   return 200;
 }

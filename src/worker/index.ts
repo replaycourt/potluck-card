@@ -119,7 +119,10 @@ export class Trip extends DurableObject<Env> {
   }
 
   /** The card service says something happened on a card of this trip. */
-  async sync(data: unknown): Promise<void> { try { await this.engine?.sync(data); } finally { this.work(); } }
+  async sync(data: unknown): Promise<void> {
+    if (!this.engine) { console.log('news for a trip that is gone'); return; }
+    try { await this.engine.sync(data); } finally { this.work(); }
+  }
 
   override async fetch(_request: Request): Promise<Response> {
     if (!this.engine) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');

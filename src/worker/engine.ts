@@ -12,7 +12,7 @@
 // Every card has its own work, and what goes wrong with one leaves the others alone.
 import * as L from '../core/ledger.ts';
 import { cleanName, mayUnfreeze, NAME_MAX, TRIP_MAX, type Action, type Created, type Joined, type PublicCard, type Receipt, type TripView } from '../core/protocol.ts';
-import { cents as toCents, LiveModeError, VibedError, type Vibed, type VibedCard, type VibedTx } from './vibed.ts';
+import { cents as toCents, LiveModeError, VibedError, type Vibed, type VibedCard, type VibedTx, went, type News } from './vibed.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { MAX_CALL, MAX_WAIT } from './line.ts';
 import type { Move, Party } from './solana.ts';
@@ -55,6 +55,8 @@ interface Work {
   standIn?: FakeState;
   /** Lost, but the card service has not confirmed yet that it is frozen. */
   locking?: Timed;
+  /** The payments and loads that news has been about. */
+  heard?: string[];
   notice: string | null;
 }
 
@@ -112,7 +114,7 @@ const lost = (e: unknown) => e instanceof VibedError && e.temporary;
 
 /** What some data looks like, without what it says: names of fields, and only the short words that name a kind. */
 export const shape = (x: unknown, depth = 0): string => (Array.isArray(x) ? `[${x.length}]` : x && typeof x === 'object' && depth < 3
-  ? `{${Object.entries(x).slice(0, 20).map(([k, v]) => `${k.slice(0, 30)}:${(k === 'type' || k === 'status' || k === 'kind') && typeof v === 'string' ? v.slice(0, 20) : shape(v, depth + 1)}`).join(',')}}`
+  ? `{${Object.entries(x).slice(0, 20).map(([k, v]) => `${k.slice(0, 18)}:${(k === 'type' || k === 'status' || k === 'kind') && typeof v === 'string' ? v.slice(0, 20) : shape(v, depth + 1)}`).join(',')}}`
   : x === null ? 'null' : typeof x === 'number' && x < 0 ? 'negative' : typeof x);
 
 export class Engine {
@@ -380,8 +382,7 @@ export class Engine {
 
   private purchase(t: VibedTx): Omit<L.Purchase, 'card'> {
     const why = (t.decline_reason ?? '').toLowerCase();
-    // Anything not declined holds money on the card, also while it is pending.
-    const approved = !['declined', 'failed', 'reversed'].includes(t.status);
+    const approved = went(t.status);
     return {
       id: t.id, cents: Math.abs(toCents(t.amount_usd)), approved,
       merchant: this.s.names[t.id] ?? (cleanName(t.description, 24).toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Shop'),
@@ -485,26 +486,35 @@ export class Engine {
     await this.commit();
   }
 
+  /** News names no payment, only the card, the amount, the shop and how it went. Is there one like that, and no earlier news was about it? */
+  private expected(w: Work, d: Partial<News>): boolean {
+    if (d.card_id !== w.cardId || typeof d.amount_usd !== 'number' || typeof d.status !== 'string') return false;
+    const l = this.s.ledger, cents = Math.abs(toCents(d.amount_usd)), shop = cleanName(d.merchant, 24).toUpperCase(), heard = w.heard ??= [];
+    const like = d.is_credit === true ? l.loads.filter((x) => x.card === w.id && x.cents === cents && went(d.status!)).map((x) => `load${x.at}`)
+      : l.purchases.filter((p) => p.card === w.id && p.cents === cents && p.approved === went(d.status!) && p.merchant.toUpperCase() === shop).map((p) => p.id);
+    const id = like.find((x) => !heard.includes(x));
+    if (id) heard.push(id);
+    return !!id;
+  }
+
   /**
-   * Called when the card service sends news about a card. Only news that says exactly what we
-   * already have is none; everything else, also what we cannot read, is looked up.
+   * Called when the card service sends news about a card. Only news of what we already know is
+   * none; everything else, also what we cannot read, is looked up.
    */
   async sync(data?: unknown): Promise<void> {
-    const d = data as { card_id?: unknown; transaction?: Partial<VibedTx> } & Partial<VibedTx> | undefined, t = d?.transaction ?? d;
+    const d = (data && typeof data === 'object' ? data : {}) as Partial<News>;
     // The card of a stand-in is not theirs.
-    const theirs = this.s.cards.filter((w) => w.cardId && !w.standIn), about = theirs.filter((w) => w.cardId === d?.card_id), named = (about.length ? about : theirs).filter((w) => !this.over(w));
+    const theirs = this.s.cards.filter((w) => w.cardId && !w.standIn), about = theirs.filter((w) => w.cardId === d.card_id), named = (about.length ? about : theirs).filter((w) => !this.over(w));
     if (!named.length) return;
+    let said = data === undefined;
     // After a running command, so its answer is known by then, and cannot close our question.
     await Promise.all(named.map((w) => this.serial(w, async () => {
       if (this.over(w)) return; // while we waited for our turn
-      const known = t?.id && this.s.ledger.purchases.find((p) => p.id === t.id);
-      if (known && typeof t.status === 'string' && typeof t.amount_usd === 'number') {
-        const now = this.purchase({ description: '', type: 'purchase', ...t } as VibedTx);
-        if (now.approved === known.approved && now.cents === known.cents) return;
-      }
-      if (data !== undefined) this.d.log?.(`news not known yet: ${shape(data)}`);
+      if (this.expected(w, d)) return;
+      if (!said) { said = true; this.d.log?.(`news not known yet: ${shape(data)}`); }
       this.doubt(w, this.d.now());
       await this.tryLook(w);
+      this.expected(w, d); // what the look has found is what this news was about
     })));
     await this.commit();
   }

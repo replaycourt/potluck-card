@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Driver } from '../src/worker/driver.ts';
 import { Engine, type CardApi, type Chain, type Deps, type TripState } from '../src/worker/engine.ts';
 import { FakeVibed, emptyFake } from '../src/worker/fake-vibed.ts';
-import { LiveModeError, VibedError } from '../src/worker/vibed.ts';
+import { LiveModeError, VibedError, type News } from '../src/worker/vibed.ts';
 import { CARD_PRICE } from '../src/core/ledger.ts';
 import { mayUnfreeze, offered, type Action, type TripView } from '../src/core/protocol.ts';
 import type { Move } from '../src/worker/solana.ts';
@@ -130,6 +130,8 @@ async function setup(over: { vibed?: FakeVibed | null; chain?: FakeChain | null;
   }
   return { e, who, key, vibed, chain, told, deps, idle, ring, restart, clock, store, logs, over: over_ };
 }
+/** The news Vibed sends about a payment on a card. */
+const newsOf = (card_id: string, t: { description: string; amount_usd: number; status: string; decline_reason?: string | null }): News => ({ card_id, client_ref: 'TESTTRIP', amount_usd: Math.abs(t.amount_usd), currency: 'USD', is_credit: t.amount_usd > 0, status: t.status, decline_reason: t.decline_reason ?? null, merchant: t.description });
 const cards = (v: FakeVibed) => Object.values(v.state.cards);
 /** The first two have a card each, with $60 and $30 on it. */
 async function two(over: Parameters<typeof setup>[0] = {}) {
@@ -549,8 +551,8 @@ test('a live answer ends the work with every card of the trip, wherever it comes
 
 test('a purchase the card service reports by itself appears once', async () => {
   const { e, vibed } = await setup();
-  const { transaction } = await vibed.simulatePurchase(cards(vibed)[0].id, 1240, 'Tram tickets');
-  await Promise.all([e.sync({ transaction }), e.sync(transaction), e.sync({ card_id: 'x' })]);
+  const { id } = cards(vibed)[0], { transaction } = await vibed.simulatePurchase(id, 1240, 'Tram tickets'), news = newsOf(id, transaction);
+  await Promise.all([e.sync(news), e.sync(news), e.sync({ card_id: 'x' })]);
   assert.deepEqual(e.view().purchases.map((p) => [p.merchant, p.cents, p.approved]), [['Tram tickets', 1240, true]]);
   agree(e, vibed);
 });
@@ -560,12 +562,10 @@ test('a pending purchase holds money, and what becomes of it is taken over', asy
   const id = cards(vibed)[0].id;
   await vibed.simulatePurchase(id, 1000, 'Hotel');
   vibed.state.txs[id][0].status = 'pending';
-  await e.sync({ transaction: vibed.state.txs[id][0] });
+  await e.sync(newsOf(id, vibed.state.txs[id][0]));
   assert.equal(e.view().purchases[0].approved, true);
   vibed.state.txs[id][0].status = 'declined'; vibed.state.cards[id].balance_usd = 60;
-  await e.sync({ transaction: { ...vibed.state.txs[id][0], status: 'pending' } });
-  assert.equal(e.view().purchases[0].approved, true, 'the same news again is none');
-  await e.sync({ transaction: vibed.state.txs[id][0] });
+  await e.sync(newsOf(id, vibed.state.txs[id][0]));
   assert.equal(e.view().purchases[0].approved, false);
   agree(e, vibed);
 });
@@ -782,9 +782,11 @@ test('an answered command needs one call, and news about it needs none', async (
   const calls = async (fn: () => Promise<unknown>) => { const before = count.n; await fn(); return count.n - before; };
   assert.equal(count.n, 4, 'a new card');
   assert.equal(await calls(() => e.act(who[0], { do: 'shop', merchant: 'Bar', cents: 4000 })), 1);
-  const known = Object.values(vibed.state.txs)[0][0];
-  assert.equal(await calls(() => e.sync({ card_id: 'c', transaction: known })), 0);
-  assert.equal(await calls(() => e.sync({ transaction: { id: known.id } })), 2, 'news without a status is looked up');
+  const { id } = cards(vibed)[0], known = newsOf(id, vibed.state.txs[id][0]);
+  assert.equal(await calls(() => e.sync(known)), 0);
+  assert.equal(e.view().can.settle, true, 'and it holds up nothing');
+  assert.equal(await calls(() => e.sync(known)), 2, 'the same once more may be about another one like it');
+  assert.equal(await calls(() => e.sync({ ...known, amount_usd: 60, is_credit: true, merchant: 'Top-up' })), 0, 'the load of the beginning');
   assert.equal(await calls(async () => { await e.act(who[0], { do: 'load', cents: 6000 }); await idle(); }), 3, 'a load');
   assert.equal(await calls(() => e.act(who[0], freeze(e, true))), 1);
   agree(e, vibed);
@@ -872,7 +874,7 @@ test('news during a purchase is not lost with its answer', async () => {
   const { e, who, idle, store } = await setup({ vibed });
   let news: Promise<void> | undefined;
   const real = vibed.simulatePurchase.bind(vibed);
-  vibed.simulatePurchase = async (...a) => { const answer = await real(...a); vibed.simulatePurchase = real; const { transaction } = await real(a[0], 700, 'Tram'); news = e.sync({ transaction }); return answer; };
+  vibed.simulatePurchase = async (...a) => { const answer = await real(...a); vibed.simulatePurchase = real; const { transaction } = await real(a[0], 700, 'Tram'); news = e.sync(newsOf(a[0], transaction)); return answer; };
   await Engine.prototype.act.call(e, who[0], { do: 'shop', merchant: 'Bar', cents: 900 }); // both run side by side, so the check comes after both
   await news; await idle();
   assert.equal(store.json, JSON.stringify(e.s));
@@ -998,7 +1000,7 @@ test('no room for another card: this one card goes on with the stand-in, also af
   assert.equal(e.view().purchases[1].reason, 'frozen');
   const ours = Object.values(e.s.cards[0].standIn!.cards)[0], balance = ours.balance_usd;
   ours.balance_usd = 1; // a look would see this
-  await e.sync({ transaction: { id: 'theirs', status: 'success', amount_usd: -5 } });
+  await e.sync(newsOf('theirs', { description: 'BAR', status: 'success', amount_usd: -5 }));
   assert.equal(card(e).balance, 6000, 'news from the real service is not about this card');
   ours.balance_usd = balance;
   await e.act(s.who[1], freeze(e, false));
@@ -1211,7 +1213,7 @@ test('a lost card: everyone sees who said so and how much it is, it is closed fo
   const before = JSON.stringify(e.s);
   // Whatever the card service says from now on.
   vibed.state.cards[id].frozen = false; vibed.state.cards[id].balance_usd = 60; await vibed.simulatePurchase(id, 2000, 'Thief');
-  await e.sync({ card_id: id, transaction: vibed.state.txs[id][0] }); await e.sync({}); await idle();
+  await e.sync(newsOf(id, vibed.state.txs[id][0])); await e.sync({}); await idle();
   assert.equal(JSON.stringify(e.s), before);
   for (const a of [freeze(e, false), lose(e)]) await assert.rejects(e.act(who[0], a), /closed for good/);
   for (const a of [{ do: 'load', cents: 900 }, { do: 'shop', merchant: 'Bar', cents: 900 }] as const) await assert.rejects(e.act(who[0], a), /do not have a card/);
@@ -1456,6 +1458,37 @@ test('news nobody knows is logged by its form, without what it says', async () =
   assert.equal(said, 'news not known yet: {card_id:string,client_ref:string,transaction:{id:string,type:top_up,status:success,amount_usd:negative,note:null,list:[2]}}');
 });
 
+test('news that is not exactly what we know is looked up', async () => {
+  for (const other of [{ status: undefined }, { amount_usd: 6 }, { merchant: 'Pub' }, { status: 'declined' }, { is_credit: true }, { card_id: 'another' }, {}]) {
+    const s = await setup(), { id } = cards(s.vibed)[0];
+    await s.e.act(s.who[0], { do: 'shop', merchant: 'Bar', cents: 500 });
+    let looks = 0; const real = s.vibed.card.bind(s.vibed); s.vibed.card = async (x) => { looks++; return real(x); };
+    await s.e.sync({ ...newsOf(id, s.vibed.state.txs[id][0]), ...other });
+    assert.equal(looks, Object.keys(other).length ? 1 : 0, JSON.stringify(other));
+  }
+});
+
+test('two payments nobody here has made, alike: both are found', async () => {
+  const s = await setup(), { id } = cards(s.vibed)[0];
+  for (const n of [1, 2]) {
+    await s.e.sync(newsOf(id, (await s.vibed.simulatePurchase(id, 700, 'Tram')).transaction));
+    assert.equal(s.e.view().purchases.length, n);
+  }
+  agree(s.e, s.vibed);
+});
+
+test('two payments alike: news about the first does not hide the second', async () => {
+  const s = await setup(), { id } = cards(s.vibed)[0];
+  await s.e.act(s.who[0], { do: 'shop', merchant: 'Ice cream', cents: 500 });
+  await s.e.sync(newsOf(id, s.vibed.state.txs[id][0]));
+  const { transaction } = await s.vibed.simulatePurchase(id, 500, 'Ice cream'); // not by us
+  await s.e.sync(newsOf(id, transaction));
+  assert.deepEqual(s.e.view().purchases.map((p) => p.cents), [500, 500]);
+  agree(s.e, s.vibed);
+  assert.equal(s.logs.filter((x) => x.startsWith('news')).length, 1);
+  await s.e.sync(5); await s.e.sync(null);
+});
+
 test('news about a lost card leaves the other cards alone', async () => {
   const s = await setup({ parents: 2 });
   await s.e.act(s.who[1], { do: 'take' }); await s.e.act(s.who[1], { do: 'load', cents: 3000 }); await s.idle();
@@ -1463,7 +1496,7 @@ test('news about a lost card leaves the other cards alone', async () => {
   const looks: string[] = [], real = s.vibed.card.bind(s.vibed);
   s.vibed.card = async (id) => { looks.push(id); return real(id); };
   const [lostOne] = Object.keys(s.vibed.state.cards);
-  await s.e.sync({ card_id: lostOne, transaction: { id: 'late', status: 'declined', amount_usd: -5 } });
+  await s.e.sync(newsOf(lostOne, { description: 'BAR', status: 'declined', amount_usd: -5 }));
   assert.deepEqual(looks, []);
   assert.deepEqual(s.e.view().cards.map((c) => c.checking), [false, false]);
 });
