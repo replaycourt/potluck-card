@@ -51,7 +51,9 @@ test('news from Vibed is answered at once, however long its trip takes: the purc
   for (const other of [{ ...event, livemode: true }, { ...event, livemode: undefined }, { ...event, type: 'card.issued' }, { ...event, data: { client_ref: '../x' } }, 5, null]) assert.equal(await news(other), 200);
   assert.deepEqual([await news('{nope'), await news(event, '00'), await takeNews(undefined, '{}', sign('{}'), async () => {}, () => {})], [400, 401, 401]);
   assert.equal(work.length, 1, 'none of these reached a trip');
-  await news(event, undefined, async () => { throw new Error('gone'); }); await Promise.all(work); // a trip that is gone breaks nothing
+  const logs: string[] = [], raw = JSON.stringify(event); // a trip that is gone breaks nothing, and it is not kept quiet
+  assert.equal(await takeNews('s', raw, sign(raw), async () => { throw new Error('gone'); }, (w) => { work.push(w); }, (x) => logs.push(x)), 200); await Promise.all(work);
+  assert.deepEqual(logs, ['news for ABCDEFGH was lost: gone']);
 });
 
 test('no call to Solana waits without end', async () => {

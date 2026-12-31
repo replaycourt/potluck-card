@@ -1,12 +1,12 @@
 // The API behind the page. One Durable Object per trip holds the money and all open phones.
 import { DurableObject } from 'cloudflare:workers';
 import { RuleError } from '../core/ledger.ts';
-import type { Action, Status, TripView } from '../core/protocol.ts';
+import { CODE_LETTERS, TRIP_CODE, type Action, type Status, type TripView } from '../core/protocol.ts';
 import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
 import { Devnet, masked, type Party } from './solana.ts';
 import { Line, passOn } from './line.ts';
-import { CODE, takeNews, Vibed, VibedError } from './vibed.ts';
+import { takeNews, Vibed, VibedError } from './vibed.ts';
 
 export interface Env {
   TRIP: DurableObjectNamespace<Trip>;
@@ -20,7 +20,6 @@ export interface Env {
 }
 
 const HOUR = 3_600_000;
-
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const fail = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
@@ -154,7 +153,7 @@ export class Door extends DurableObject<Env> {
   override async alarm() { await this.ctx.storage.deleteAll(); }
 }
 
-const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => CODE_LETTERS[b % 32]).join('');
 const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 
 async function body(request: Request): Promise<Record<string, unknown> | null> {
@@ -171,7 +170,7 @@ export default {
     const post = request.method === 'POST';
 
     if (path[1] === 'vibed' && path[2] === 'webhook' && post) {
-      const status = await takeNews(env.VIBED_WEBHOOK_SECRET, await request.text(), request.headers.get('x-vibed-signature'), (code, data) => env.TRIP.get(env.TRIP.idFromName(code)).sync(data), (work) => ctx.waitUntil(work));
+      const status = await takeNews(env.VIBED_WEBHOOK_SECRET, await request.text(), request.headers.get('x-vibed-signature'), (code, data) => env.TRIP.get(env.TRIP.idFromName(code)).sync(data), (work) => ctx.waitUntil(work), (text) => console.log(masked(text)));
       if (status === 401) return fail(401, 'BAD_SIGNATURE', 'Bad signature.');
       if (status === 400) return fail(400, 'BAD_JSON', 'Bad body.');
       return json({ ok: true });
@@ -192,7 +191,7 @@ export default {
     }
 
     const code = (path[2] ?? '').toUpperCase();
-    if (!CODE.test(code)) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');
+    if (!TRIP_CODE.test(code)) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');
     const trip = env.TRIP.get(env.TRIP.idFromName(code));
     const verb = path[3];
     if (!verb && request.method === 'GET') return trip.view();

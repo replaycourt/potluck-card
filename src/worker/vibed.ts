@@ -1,4 +1,5 @@
 // Client for the Vibed Cards API. Sandbox only: it refuses any key that is not a test key.
+import { TRIP_CODE } from '../core/protocol.ts';
 
 export interface VibedCard { id: string; status: string; last4?: string; balance_usd?: number; frozen?: boolean; activation_pending?: boolean; livemode?: boolean }
 export interface VibedPayment { id: string; status: string; card_id?: string | null; amount_usd: number; price_usd?: number; pay_amount?: number; pay_address?: string; error?: string }
@@ -91,18 +92,18 @@ export async function validSignature(secret: string, raw: string, signature: str
   const bytes = Uint8Array.from(signature.match(/../g)!, (h) => parseInt(h, 16));
   return crypto.subtle.verify('HMAC', key, bytes, new TextEncoder().encode(raw));
 }
-
-export const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 /**
  * News from Vibed, checked and passed on to its trip. Returns the status to answer with, and never
  * waits for the trip: Vibed holds a purchase back until its news is answered, and the trip takes the
  * news only when that purchase is through. Each would wait for the other until one of them gives up.
+ * News that does not get through is lost, and only logged: Vibed has its answer by then. The trip
+ * knows its own purchases without it, and looks at the card before it says anything about it.
  */
-export async function takeNews(secret: string | undefined, raw: string, signature: string | null, tell: (code: string, data: unknown) => Promise<unknown>, later: (work: Promise<unknown>) => void): Promise<200 | 400 | 401> {
+export async function takeNews(secret: string | undefined, raw: string, signature: string | null, tell: (code: string, data: unknown) => Promise<unknown>, later: (work: Promise<unknown>) => void, log: (text: string) => void = () => {}): Promise<200 | 400 | 401> {
   if (!secret || !(await validSignature(secret, raw, signature))) return 401;
   let event: any;
   try { event = JSON.parse(raw); } catch { return 400; }
   const code = String(event?.data?.client_ref ?? '');
-  if (event?.livemode === false && event?.type === 'card.transaction' && CODE.test(code)) later(tell(code, event.data).catch(() => { /* the trip looks for itself */ }));
+  if (event?.livemode === false && event?.type === 'card.transaction' && TRIP_CODE.test(code)) later(tell(code, event.data).catch((e) => log(`news for ${code} was lost: ${e instanceof Error ? e.message : e}`)));
   return 200;
 }

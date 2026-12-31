@@ -70,6 +70,10 @@ export interface TripView {
   chain: 'devnet' | 'off';
 }
 
+/** How the code of a trip looks: no letters or digits that are easily mixed up. */
+export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const TRIP_CODE = new RegExp(`^[${CODE_LETTERS}]{8}$`);
+
 export type Action =
   | { do: 'pay'; cents: number }
   // All of these only for companions, or on a trip where everyone pays for whoever has paid in.

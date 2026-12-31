@@ -1449,6 +1449,13 @@ test('declared lost, and the card service says that there is no such card: nothi
   assert.match(card(s.e).notice!, /This card is gone/);
 });
 
+test('news nobody knows is logged by its form, without what it says', async () => {
+  const s = await setup();
+  await s.e.sync({ card_id: 'secret-1', client_ref: 'TESTTRIP', transaction: { id: 'secret-2', type: 'top_up', status: 'success', amount_usd: -12.5, note: null, list: [1, 2] } });
+  const said = s.logs.find((x) => x.startsWith('news'))!;
+  assert.equal(said, 'news not known yet: {card_id:string,client_ref:string,transaction:{id:string,type:top_up,status:success,amount_usd:negative,note:null,list:[2]}}');
+});
+
 test('news about a lost card leaves the other cards alone', async () => {
   const s = await setup({ parents: 2 });
   await s.e.act(s.who[1], { do: 'take' }); await s.e.act(s.who[1], { do: 'load', cents: 3000 }); await s.idle();

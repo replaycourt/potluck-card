@@ -110,6 +110,11 @@ const randomHex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8
 const dollars = (c: number) => `$${(c / 100).toFixed(2)}`;
 const lost = (e: unknown) => e instanceof VibedError && e.temporary;
 
+/** What some data looks like, without what it says: names of fields, and only the short words that name a kind. */
+export const shape = (x: unknown, depth = 0): string => (Array.isArray(x) ? `[${x.length}]` : x && typeof x === 'object' && depth < 3
+  ? `{${Object.entries(x).slice(0, 20).map(([k, v]) => `${k.slice(0, 30)}:${(k === 'type' || k === 'status' || k === 'kind') && typeof v === 'string' ? v.slice(0, 20) : shape(v, depth + 1)}`).join(',')}}`
+  : x === null ? 'null' : typeof x === 'number' && x < 0 ? 'negative' : typeof x);
+
 export class Engine {
   s: TripState;
   private d: Deps;
@@ -497,6 +502,7 @@ export class Engine {
         const now = this.purchase({ description: '', type: 'purchase', ...t } as VibedTx);
         if (now.approved === known.approved && now.cents === known.cents) return;
       }
+      if (data !== undefined) this.d.log?.(`news not known yet: ${shape(data)}`);
       this.doubt(w, this.d.now());
       await this.tryLook(w);
     })));
