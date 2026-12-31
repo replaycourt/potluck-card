@@ -4,7 +4,7 @@ import { RuleError } from '../core/ledger.ts';
 import { CODE_LETTERS, TRIP_CODE, type Action, type Status, type TripView } from '../core/protocol.ts';
 import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
-import { Devnet, masked, type Party } from './solana.ts';
+import { Devnet, masked, walletAddress, type Party } from './solana.ts';
 import { Line, passOn } from './line.ts';
 import { takeNews, Vibed, VibedError } from './vibed.ts';
 
@@ -107,7 +107,7 @@ export class Trip extends DurableObject<Env> {
   }
   private need(): Engine { if (!this.engine) throw new RuleError('NO_TRIP', 'This trip does not exist or has ended.'); return this.engine; }
   async view() { return answer(async () => this.need().view()); }
-  async join(name: unknown, key: unknown) { return answer(() => this.need().join(name, key)); }
+  async join(name: unknown, key: unknown, wallet: unknown) { return answer(() => this.need().join(name, key, walletAddress(wallet))); }
   async act(token: string | null, action: Action) {
     return answer(async () => {
       const e = this.need();
@@ -201,7 +201,7 @@ export default {
     if (post && (verb === 'join' || verb === 'act')) {
       const input = await body(request);
       if (!input) return fail(400, 'BAD_JSON', 'Bad body.');
-      if (verb === 'join') return trip.join(input.name, input.key);
+      if (verb === 'join') return trip.join(input.name, input.key, input.wallet);
       const token = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? null;
       return trip.act(token, input as unknown as Action);
     }

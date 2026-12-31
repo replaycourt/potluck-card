@@ -15,12 +15,14 @@ import { cleanName, mayUnfreeze, NAME_MAX, TRIP_MAX, type Action, type Created, 
 import { cents as toCents, LiveModeError, VibedError, type Vibed, type VibedCard, type VibedTx, went, type News } from './vibed.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { MAX_CALL, MAX_WAIT } from './line.ts';
-import type { Move, Party } from './solana.ts';
+import type { Move, Party, Prepared, Wallets } from './solana.ts';
 
 export type CardApi = Pick<Vibed, 'payForCard' | 'payForLoad' | 'payment' | 'card' | 'transactions' | 'freeze' | 'simulatePaid' | 'simulateActivate' | 'simulatePurchase'>;
 export interface Chain {
   addressOf(trip: string, party: Party): Promise<string>;
-  prepare(trip: string, moves: Move[], memo: string, create: boolean): Promise<{ signature: string; wire: string }>;
+  prepare(trip: string, moves: Move[], memo: string, create: boolean, wallets?: Wallets): Promise<Prepared>;
+  /** Adds the signature of somebody who keeps their own key. Throws when it does not fit. */
+  complete(wire: string, owner: string, signature: string): Promise<string>;
   /** An error with `empty`: the sender does not have that much. */
   send(wire: string): Promise<void>;
   status(signature: string): Promise<'confirmed' | 'failed' | 'waiting'>;
@@ -28,7 +30,7 @@ export interface Chain {
 
 /** `since`: when it began. `next`: when to look at it again. */
 interface Timed { since: number; next: number }
-interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; members?: string[]; card?: string; moves: Move[]; memo: string; signed?: { signature: string; wire: string }; sentAt?: number; /** When this signed transaction first went out. */ outSince?: number; /** Tries in a row that got no answer. */ misses?: number }
+interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; members?: string[]; card?: string; moves: Move[]; memo: string; /** Pays from the address of their own phone. */ wallet?: string; toSign?: string; askedAt?: number; signed?: { signature: string; wire: string }; sentAt?: number; /** When this signed transaction first went out. */ outSince?: number; /** Tries in a row that got no answer. */ misses?: number }
 interface CardJob extends Timed {
   id: string; kind: 'issue' | 'load'; cents: number;
   payment?: string;
@@ -60,7 +62,11 @@ interface Work {
   notice: string | null;
 }
 
+/** An address whose key only the phone of this person has. `used`: a payment came from it, so it can also be paid back to. */
+interface Wallet { address: string; used?: boolean }
+
 export interface TripState {
+  wallets?: Record<string, Wallet>; // by member
   code: string; name: string; suggested: number; demo: boolean; createdAt: number; settledAt?: number;
   /** Stands for the trip in public, on Solana. The code opens the trip, so it never leaves here. */
   ref: string;
@@ -92,6 +98,8 @@ const KEEP_OPEN = 48 * HOUR; // an unsettled trip
 const KEEP_DEMO = 4 * HOUR; // one from the start page: most are left half way, and hold test money until they end
 const KEEP_SETTLED = 6 * HOUR;
 const CHAIN_PATIENCE = 25_000;
+const SIGN_PATIENCE = 15_000; // how long a phone has to sign its payment
+const MAX_WALLETS = 6; // per trip: the account of a key we do not have stays open, and what it cost does not come back
 const LANDS_WITHIN = 12_000; // what went out late still gets this long to land
 const CARD_PATIENCE = 90_000; // after that the pot may go home without waiting for the card
 const NOW_AND_THEN = 15_000;
@@ -174,7 +182,7 @@ export class Engine {
   // ---- people ----------------------------------------------------------------------
 
   /** With the key of the companions somebody joins as one of them. A wrong key is said to be wrong, and lets nobody in. */
-  async join(raw: unknown, key?: unknown): Promise<Joined> {
+  async join(raw: unknown, key?: unknown, wallet?: string | null): Promise<Joined> {
     const goes = key !== undefined && key !== null;
     if (goes && (typeof key !== 'string' || await sha256(key) !== this.s.key)) throw new L.RuleError('BAD_KEY', 'This link for the people who go along is not right. Ask for it again.');
     const name = cleanName(raw, NAME_MAX);
@@ -185,6 +193,8 @@ export class Engine {
     const member = this.id('m');
     L.addMember(this.s.ledger, member, name, { goes });
     this.s.tokens[hash] = member;
+    const wallets = this.s.wallets ??= {};
+    if (wallet && this.d.chain && Object.keys(wallets).length < MAX_WALLETS) wallets[member] = { address: wallet };
     await this.commit();
     return { code: this.s.code, member, token, goes, ...(goes ? { key: key as string } : {}) };
   }
@@ -200,7 +210,7 @@ export class Engine {
     if (recent.length >= MAX_ACTIONS) throw new L.RuleError('BUSY', 'That was a lot at once. Wait a few seconds.');
     this.recent.set(member, [...recent, now]);
     // The one gate: whatever is not paying in is for companions, also what is added later.
-    if (a?.do !== 'pay') L.mustAct(this.s.ledger, member);
+    if (a?.do !== 'pay' && a?.do !== 'sign') L.mustAct(this.s.ledger, member);
     const card = a?.do === 'freeze' || a?.do === 'lose' ? L.cardOf(this.s.ledger, a.card) : L.ownCard(this.s.ledger, member);
     const no = this.blocked(a?.do, card);
     if (no) throw no; // nothing has changed
@@ -217,7 +227,17 @@ export class Engine {
         if (mine.some((r) => r.state === 'sending')) throw new L.RuleError('PAYING', 'Your last payment is still on its way. Try again in a moment.');
         if (mine.length >= L.MAX_PAYMENTS) throw new L.RuleError('FULL', `At most ${L.MAX_PAYMENTS} payments per person in this demo.`);
         // The demo hands out the test money and passes it on in the same transaction.
-        this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}` });
+        this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}`, ...(this.s.wallets?.[member] ? { wallet: this.s.wallets[member].address } : {}) });
+        break;
+      }
+      case 'sign': {
+        const job = this.s.chain.find((j) => j.id === a.receipt && j.toSign && j.members?.[0] === member);
+        if (!job || typeof a.signature !== 'string') throw new L.RuleError('NOTHING_TO_SIGN', 'There is nothing to sign any more.');
+        let wire: string;
+        try { wire = await this.d.chain!.complete(job.signed!.wire, job.wallet!, a.signature); } catch { throw new L.RuleError('BAD_SIGNATURE', 'This signature does not fit.'); }
+        if (!job.toSign) break; // meanwhile it was given up
+        job.signed!.wire = wire; job.toSign = undefined; job.since = job.next = this.d.now();
+        const receipt = this.s.receipts.find((r) => r.id === job.id)!; delete receipt.toSign; receipt.own = true;
         break;
       }
       case 'take': {
@@ -258,7 +278,7 @@ export class Engine {
     const checking = () => no('CHECKING', 'We are still checking the last purchase. Try again in a moment.');
     if (l.end) return no('SETTLED', 'This trip is settled.');
     switch (what) {
-      case 'pay': return null;
+      case 'pay': case 'sign': return null;
       case 'seed': return !this.s.demo ? no('NO_DEMO', 'Only the trip of the demo has example families.') : l.members.some((m) => m.example) ? no('SEEDED', 'The example families are here already.') : null;
       case 'take': return this.s.halted ? no('NO_CARD', 'Cards are switched off for this trip.') : L.noTake(l);
       case 'settle':
@@ -660,18 +680,32 @@ export class Engine {
     for (const r of await Promise.allSettled(this.chainBatch().filter((j) => j.next <= this.d.now()).map((j) => this.chainJobStep(j)))) if (r.status === 'rejected') throw r.reason;
   }
 
+  /** Who of this transfer has a key of their own: who pays in with it, and who gets back to where they paid from. */
+  private walletsFor(job: ChainJob): Wallets {
+    const all = this.s.wallets ?? {};
+    if (job.kind === 'pay') return job.wallet ? { [`member:${job.members![0]}`]: job.wallet } : {};
+    return job.kind === 'back' ? Object.fromEntries((job.members ?? []).filter((m) => all[m]?.used).map((m) => [`member:${m}`, all[m].address])) : {};
+  }
+
   /** Signs and sends, or looks whether it landed. */
   private async chainJobStep(job: ChainJob): Promise<void> {
     const { chain } = this.d;
     if (!chain || (this.s.chainOff && !job.signed)) return this.chainDone(job, false);
     const since = job.since ??= this.d.now();
     try {
+      if (job.toSign) {
+        // The phone is asked. When it stays silent the demo pays from the address it keeps for this person, as for everyone without a key.
+        if (this.d.now() - job.askedAt! < SIGN_PATIENCE) { job.next = this.d.now() + 500; return await this.save(); }
+        job.wallet = job.toSign = job.signed = undefined; job.since = this.d.now(); delete this.s.receipts.find((r) => r.id === job.id)!.toSign;
+      }
       if (job.signed) {
         const state = await chain.status(job.signed.signature);
         if (state === 'confirmed' || state === 'failed') return await this.chainDone(job, state === 'confirmed');
       }
       if (!job.signed) {
-        job.signed = await chain.prepare(this.s.code, job.moves, job.memo, job.kind === 'pay');
+        const { toSign, ...signed } = await chain.prepare(this.s.code, job.moves, job.memo, job.kind === 'pay', this.walletsFor(job));
+        job.signed = signed;
+        if (toSign) { job.toSign = this.s.receipts.find((r) => r.id === job.id)!.toSign = toSign; job.askedAt = this.d.now(); job.next = job.askedAt + 500; return await this.commit(); }
         await this.save(); // the signature is on record before anything is sent
       }
       // The same signed transaction can only land once, so sending it again is safe.
@@ -693,7 +727,7 @@ export class Engine {
   private async chainDone(job: ChainJob, landed: boolean): Promise<void> {
     if (!this.s.chain.includes(job)) return;
     const receipt = this.s.receipts.find((r) => r.id === job.id)!;
-    if (landed) { receipt.state = 'confirmed'; receipt.signature = job.signed!.signature; }
+    if (landed) { receipt.state = 'confirmed'; receipt.signature = job.signed!.signature; if (receipt.own) this.s.wallets![job.members![0]].used = true; }
     // Without a payment or a load the pot there is not ours any more. A refund stands for itself.
     else { receipt.state = 'offline'; if (job.kind !== 'back') this.s.chainOff = true; }
     this.s.chain = this.s.chain.filter((j) => j !== job);

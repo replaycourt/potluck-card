@@ -38,7 +38,13 @@ export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {
 
 export type ReceiptState = 'sending' | 'confirmed' | 'offline';
 /** One transfer on Solana. `members`: whom it is for: one in a payment, up to ten in a refund, and all example families together in theirs. */
-export interface Receipt { id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string }
+export interface Receipt {
+  id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string;
+  /** The phone of who pays has to sign this first: the bytes of the transaction, base64. */
+  toSign?: string;
+  /** That phone did sign it, with a key that never left it. */
+  own?: boolean;
+}
 
 /** The same for every phone. Nothing in it opens more than a payer may do. */
 export interface TripView {
@@ -75,6 +81,7 @@ export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const TRIP_CODE = new RegExp(`^[${CODE_LETTERS}]{8}$`);
 
 export type Action =
+  | { do: 'sign'; receipt: string; signature: string } // one's own payment, with the key on one's own phone
   | { do: 'pay'; cents: number }
   // All of these only for companions, or on a trip where everyone pays for whoever has paid in.
   | { do: 'take' } // a card of one's own
@@ -92,7 +99,7 @@ export const mayUnfreeze = (c: { holder: string; frozen: boolean; frozenBy?: str
  * What this person can do right now: exactly what the server accepts from them, up to the amount.
  * load, shop, freeze and lose are about their own card; for the card of somebody else see its `can`.
  */
-export function offered(v: TripView, id: string): Record<Action['do'], boolean> {
+export function offered(v: TripView, id: string): Record<Exclude<Action['do'], 'sign'>, boolean> {
   const me = memberOf(v, id), may = mayAct(v, me), own = ownCard(v, id), mine = v.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === id);
   const card = (what: keyof PublicCard['can']) => !!own?.can[what]; // whoever has one may
   return {

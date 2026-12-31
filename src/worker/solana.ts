@@ -4,7 +4,8 @@ import {
   address, appendTransactionMessageInstructions, createKeyPairSignerFromPrivateKeyBytes, createSolanaRpc, createTransactionMessage, devnet,
   getBase64EncodedWireTransaction, getSignatureFromTransaction, pipe, setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash, signTransactionMessageWithSigners,
-  type Address, type Instruction, type KeyPairSigner, type Signature,
+  createNoopSigner, getAddressDecoder, getAddressEncoder, getTransactionDecoder, partiallySignTransactionMessageWithSigners,
+  type Address, type Instruction, type KeyPairSigner, type Signature, type SignatureBytes, type TransactionSigner,
   isSolanaError, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
 } from '@solana/kit';
 import { findAssociatedTokenPda, getCloseAccountInstruction, getCreateAssociatedTokenIdempotentInstruction, getTransferCheckedInstruction, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
@@ -26,6 +27,17 @@ export const masked = (text: string) => text.replace(/[\w-]{20,}/g, '…');
 
 export type Party = 'bank' | 'pot' | `member:${string}`;
 export interface Move { from: Party; to: Party; cents: number }
+/** `toSign`: somebody who keeps their own key still has to sign this. Until then nothing can be sent. */
+export interface Prepared { signature: string; wire: string; toSign?: string }
+/** People who pay from an address whose key only their phone has. */
+export type Wallets = Partial<Record<Party, string>>;
+
+const toBytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)), toBase64 = (bytes: ArrayLike<number>) => btoa(String.fromCharCode(...Array.from(bytes)));
+/** The address that belongs to a public key a phone has sent, or null when that is none. */
+export function walletAddress(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(raw)) return null;
+  return getAddressDecoder().decode(toBytes(raw));
+}
 
 export class Devnet {
   private seed: Uint8Array;
@@ -68,13 +80,13 @@ export class Devnet {
    * Signs all moves as one transaction. Nothing is sent yet, so the signature can be saved first.
    * `create` also opens the token accounts; without it twelve people still fit into one refund.
    */
-  async prepare(trip: string, moves: Move[], memo: string, create: boolean): Promise<{ signature: string; wire: string }> {
+  async prepare(trip: string, moves: Move[], memo: string, create: boolean, wallets: Wallets = {}): Promise<Prepared> {
     const bank = await this.signer(trip, 'bank');
+    const who = async (p: Party): Promise<TransactionSigner> => (wallets[p] ? createNoopSigner(address(wallets[p])) : this.signer(trip, p));
     const ix: Instruction[] = [];
     const made = new Set<string>();
     for (const m of moves) {
-      const from = await this.signer(trip, m.from);
-      const to = await this.signer(trip, m.to);
+      const from = await who(m.from), to = await who(m.to);
       const [source, destination] = await Promise.all([this.ata(from.address), this.ata(to.address)]);
       if (create && m.to !== 'bank' && !made.has(m.to)) {
         made.add(m.to);
@@ -83,7 +95,15 @@ export class Devnet {
       ix.push(getTransferCheckedInstruction({ source, mint: USDC, destination, authority: from, amount: BigInt(m.cents) * UNITS_PER_CENT, decimals: DECIMALS }));
     }
     ix.push(getAddMemoInstruction({ memo }));
-    return this.sign(bank, ix);
+    return this.sign(bank, ix, moves.some((m) => wallets[m.from]));
+  }
+
+  /** Puts the signature of a phone where it belongs. Throws when it is not one for exactly this transaction. */
+  async complete(wire: string, owner: string, signature: string): Promise<string> {
+    const tx = getTransactionDecoder().decode(toBytes(wire)), bytes = toBytes(signature);
+    const key = await crypto.subtle.importKey('raw', getAddressEncoder().encode(address(owner)) as Uint8Array<ArrayBuffer>, { name: 'Ed25519' }, false, ['verify']);
+    if (!(owner in tx.signatures) || bytes.length !== 64 || !await crypto.subtle.verify({ name: 'Ed25519' }, key, bytes, tx.messageBytes as unknown as Uint8Array<ArrayBuffer>)) throw new Error('This signature does not fit.');
+    return getBase64EncodedWireTransaction({ ...tx, signatures: { ...tx.signatures, [owner]: bytes as SignatureBytes } });
   }
 
   /** After the trip: brings the test money home and closes the accounts, so the rent comes back too. */
@@ -103,16 +123,18 @@ export class Devnet {
     return ix.length ? this.sign(bank, ix) : null;
   }
 
-  private async sign(payer: KeyPairSigner, ix: Instruction[]) {
+  /** `open`: a signature is still missing afterwards. The first one, of who pays the fee, names the transaction all the same. */
+  private async sign(payer: KeyPairSigner, ix: Instruction[], open = false): Promise<Prepared> {
     await this.onlyDevnet();
     const { value: blockhash } = await this.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(this.limit());
-    const tx = await signTransactionMessageWithSigners(pipe(
+    const message = pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayerSigner(payer, m),
       (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
       (m) => appendTransactionMessageInstructions(ix, m),
-    ));
-    return { signature: getSignatureFromTransaction(tx) as string, wire: getBase64EncodedWireTransaction(tx) as string };
+    );
+    const tx = open ? await partiallySignTransactionMessageWithSigners(message) : await signTransactionMessageWithSigners(message);
+    return { signature: getSignatureFromTransaction(tx) as string, wire: getBase64EncodedWireTransaction(tx) as string, ...(open ? { toSign: toBase64(tx.messageBytes as unknown as Uint8Array) } : {}) };
   }
 
   async send(wire: string): Promise<void> {

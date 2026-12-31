@@ -6,7 +6,7 @@ import { FakeVibed, emptyFake } from '../src/worker/fake-vibed.ts';
 import { LiveModeError, VibedError, type News } from '../src/worker/vibed.ts';
 import { CARD_PRICE } from '../src/core/ledger.ts';
 import { mayUnfreeze, offered, type Action, type TripView } from '../src/core/protocol.ts';
-import type { Move } from '../src/worker/solana.ts';
+import type { Move, Wallets } from '../src/worker/solana.ts';
 
 class FakeChain implements Chain {
   balance: Record<string, number> = { bank: 10_000_000 };
@@ -24,17 +24,21 @@ class FakeChain implements Chain {
   calls = 0;
   private wires: Record<string, { moves: Move[]; memo: string; state: 'new' | 'confirmed'; looks?: number }> = {};
   async addressOf(_t: string, p: string) { return `addr-${p}`; }
-  async prepare(_t: string, moves: Move[], memo: string, _create?: boolean) {
+  async prepare(_t: string, moves: Move[], memo: string, _create?: boolean, wallets: Wallets = {}) {
     this.calls++;
     if (this.hold) await this.hold;
     if (this.mode === 'down') throw new Error('no network');
     const id = `sig${Object.keys(this.wires).length}`;
-    this.wires[id] = { moves, memo, state: 'new' };
-    return { signature: id, wire: id };
+    this.wires[id] = { moves: moves.map((m) => ({ ...m, from: (wallets[m.from] ?? m.from) as Move['from'], to: (wallets[m.to] ?? m.to) as Move['to'] })), memo, state: 'new' };
+    const open = moves.some((m) => wallets[m.from]); if (open) this.unsigned.add(id);
+    return { signature: id, wire: id, ...(open ? { toSign: `sign ${id}` } : {}) };
   }
+  private unsigned = new Set<string>();
+  async complete(wire: string, owner: string, signature: string) { if (signature !== `${owner}: sign ${wire}`) throw new Error('no'); this.unsigned.delete(wire); return wire; }
   async send(id: string) {
     this.calls++;
     const w = this.wires[id];
+    assert.ok(!this.unsigned.has(id), 'nothing goes out that is not signed');
     if (this.mode === 'send-down' || this.refuses(w.moves)) throw new Error('no network');
     if (this.empty === w.moves[0].from) throw Object.assign(new Error('The sender does not have that much test money.'), { empty: true });
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
@@ -718,10 +722,10 @@ test('what the page is told matches what the server accepts, in every state and 
     'the demo, families on their way': [() => start({ do: 'seed', families: 24, cents: 6000 }, { demo: true, card: false }), 'pay take'],
     'settled': [async () => { const s = await start({ do: 'settle' }); await s.idle(); return s; }, ''],
   };
-  const actions = (e: Engine): Record<Action['do'], Action> => ({ pay: { do: 'pay', cents: 1000 }, take: { do: 'take' }, load: { do: 'load', cents: 7000 }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, freeze: freeze(e, true), lose: lose(e), settle: { do: 'settle' }, seed: { do: 'seed', families: 2, cents: 1000 } });
+  const actions = (e: Engine): Record<Exclude<Action['do'], 'sign'>, Action> => ({ pay: { do: 'pay', cents: 1000 }, take: { do: 'take' }, load: { do: 'load', cents: 7000 }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, freeze: freeze(e, true), lose: lose(e), settle: { do: 'settle' }, seed: { do: 'seed', families: 2, cents: 1000 } });
   for (const [name, [make, can]] of Object.entries(states)) {
     for (const restarted of [false, true]) {
-      for (const what of Object.keys(actions((await setup()).e)) as Action['do'][]) {
+      for (const what of Object.keys(actions((await setup()).e)) as Exclude<Action['do'], 'sign'>[]) {
         const s = await make();
         const e = restarted ? s.restart() : s.e;
         const told = offered(e.view(), s.who[0]);
@@ -1783,4 +1787,49 @@ test('random trips with several cards, lost answers and restarts: everything sti
     assert.equal(kept(v), v.cards.reduce((a, c) => a + (c.closed ? 0 : c.balance), 0));
   }
   for (const what of ['answers lost', 'restarts', 'several cards', 'take', 'load', 'shop', 'freeze', 'lose', 'pay', 'POOR', 'CHECKING', 'LOADING', 'NOT_COMPANION', 'FROZEN']) assert.ok(seen[what] > 10, `${what}: ${JSON.stringify(seen)}`);
+});
+
+// ---- a key of one's own: the phone signs what it pays in
+
+/** A trip with one companion and a family whose phone has a key of its own. */
+async function withKey(chain = new FakeChain()) {
+  const s = await setup({ chain, pays: [10000], card: false }), j = await s.e.join('Kim', undefined, 'KimsPhone'), pay = () => s.e.act(j.member, { do: 'pay', cents: 9000 });
+  const asked = () => s.e.view().receipts.find((r) => r.members?.[0] === j.member && r.toSign);
+  /** Works on until the phone is asked, as the driver does it. */
+  const untilAsked = async () => { for (let i = 0; i < 5 && !asked(); i++) await s.e.step(); return asked()!; };
+  return { ...s, chain, kim: j.member, pay, asked, untilAsked, sign: (r: { id: string; toSign?: string }, by = 'KimsPhone') => s.e.act(j.member, { do: 'sign', receipt: r.id, signature: `${by}: ${r.toSign}` }) };
+}
+
+test('a phone with a key of its own signs its payment, and gets its money back to its own address', async () => {
+  const { e, chain, kim, who, pay, untilAsked, sign, idle } = await withKey();
+  await pay(); const r = await untilAsked();
+  assert.equal(chain.sent.length, 1, 'only the first payment is out'); assert.equal(e.view().pot, 10000);
+  await assert.rejects(sign(r, 'SomebodyElse'), /does not fit/); await assert.rejects(e.act(who[0], { do: 'sign', receipt: r.id, signature: `KimsPhone: ${r.toSign}` }), /nothing to sign/);
+  await sign(r); await assert.rejects(sign(r), /nothing to sign/); await idle();
+  const done = e.view().receipts.find((x) => x.id === r.id)!; assert.deepEqual([done.state, done.own, done.toSign], ['confirmed', true, undefined]);
+  assert.deepEqual(chain.sent.at(-1)!.moves.map((m) => [m.from, m.to]), [['bank', 'KimsPhone'], ['KimsPhone', 'pot']]);
+  await e.act(who[0], { do: 'settle' }); await idle();
+  const back = e.view().members.find((m) => m.id === kim)!.back; assert.ok(back > 0); assert.equal(chain.balance.KimsPhone, back);
+});
+
+test('a phone that does not sign holds nothing up: the demo pays as for everyone else', async () => {
+  const { e, chain, kim, who, clock, pay, untilAsked, idle } = await withKey();
+  const t0 = clock.t; await pay(); const r = await untilAsked(); await idle();
+  const done = e.view().receipts.find((x) => x.id === r.id)!; assert.deepEqual([done.state, done.own, done.toSign], ['confirmed', undefined, undefined]); assert.ok(clock.t - t0 >= 15_000 && clock.t - t0 < 20_000, String(clock.t - t0));
+  await assert.rejects(e.act(kim, { do: 'sign', receipt: r.id, signature: `KimsPhone: ${r.toSign}` }), /nothing to sign/);
+  await e.act(who[0], { do: 'settle' }); await idle();
+  assert.equal(chain.balance.KimsPhone, undefined, 'nothing goes to an address that was never opened'); assert.ok(chain.balance[`member:${kim}`] > 0);
+});
+
+test('a restart while the phone is asked changes nothing', async () => {
+  const { chain, pay, untilAsked, restart, kim, idle } = await withKey();
+  await pay(); const r = await untilAsked(), again = restart();
+  await again.act(kim, { do: 'sign', receipt: r.id, signature: `KimsPhone: ${r.toSign}` }); await idle(again);
+  assert.equal(again.view().receipts.find((x) => x.id === r.id)!.own, true); assert.equal(chain.balance.pot, 19000);
+});
+
+test('at most six keys per trip, and none without the network', async () => {
+  const s = await setup({ pays: [0] }); for (let i = 0; i < 8; i++) await s.e.join(`F${i}`, undefined, `Phone${i}`);
+  assert.equal(Object.keys(s.e.s.wallets!).length, 6);
+  const off = await setup({ chain: null, pays: [0] }), j = await off.e.join('Kim', undefined, 'KimsPhone'); await off.e.act(j.member, { do: 'pay', cents: 5000 }); await off.idle(); assert.equal(off.e.view().receipts.at(-1)!.state, 'offline');
 });
