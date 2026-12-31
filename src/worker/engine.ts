@@ -486,7 +486,7 @@ export class Engine {
     await this.commit();
   }
 
-  /** News names no payment, only the card, the amount, the shop and how it went. Is there one like that, and no earlier news was about it? */
+  /** News names no payment, only the card, the amount, the shop (of a load: nothing) and how it went. Is there one like that, and no earlier news was about it? */
   private expected(w: Work, d: Partial<News>): boolean {
     if (d.card_id !== w.cardId || typeof d.amount_usd !== 'number' || typeof d.status !== 'string') return false;
     const l = this.s.ledger, cents = Math.abs(toCents(d.amount_usd)), shop = cleanName(d.merchant, 24).toUpperCase(), heard = w.heard ??= [];
@@ -505,6 +505,12 @@ export class Engine {
     const d = (data && typeof data === 'object' ? data : {}) as Partial<News>;
     // The card of a stand-in is not theirs.
     const theirs = this.s.cards.filter((w) => w.cardId && !w.standIn), about = theirs.filter((w) => w.cardId === d.card_id), named = (about.length ? about : theirs).filter((w) => !this.over(w));
+    // A card that is still being made: its first load is news before we know the card. Its job looks for itself, and the other cards have nothing to do with it.
+    const made = !about.length && typeof d.card_id === 'string' ? this.s.cards.find((w) => !w.cardId && !w.standIn && w.job) : undefined;
+    if (made) {
+      made.heard = this.s.ledger.loads.filter((x) => x.card === made.id).map((x) => `load${x.at}`);
+      return this.commit();
+    }
     if (!named.length) return;
     let said = data === undefined;
     // After a running command, so its answer is known by then, and cannot close our question.

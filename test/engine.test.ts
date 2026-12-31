@@ -1468,6 +1468,21 @@ test('news that is not exactly what we know is looked up', async () => {
   }
 });
 
+test('news about a card that is still being made leaves the other card alone', async () => {
+  let hold = false;
+  const vibed = broken({ payment: () => (hold ? 'before' : undefined), simulatePaid: () => (hold ? 'after' : undefined) }), s = await setup({ vibed });
+  await s.e.act(s.who[1], { do: 'take' }); hold = true; await s.e.act(s.who[1], { do: 'load', cents: 3000 });
+  for (let i = 0; i < 4; i++) { await s.e.step(); s.clock.t += 500; }
+  assert.equal(s.e.s.cards[1].cardId, undefined, 'we do not know it yet');
+  let looks = 0; const real = vibed.card.bind(vibed); vibed.card = async (x) => { looks++; return real(x); };
+  await s.e.sync(newsOf('new-card', { description: 'Top-up', amount_usd: 30, status: 'success' }));
+  assert.deepEqual([looks, card(s.e).checking, card(s.e).can.shop], [0, false, true]);
+  hold = false; await s.idle();
+  assert.deepEqual([card(s.e, 1).balance, s.e.s.cards[1].heard?.length], [3000, 1], 'and that load has had its news');
+  await s.e.sync(newsOf('a-stranger', { description: 'BAR', amount_usd: -5, status: 'success' }));
+  assert.ok(looks > 0, 'with no card in the making, unknown news is looked up as before');
+});
+
 test('two payments nobody here has made, alike: both are found', async () => {
   const s = await setup(), { id } = cards(s.vibed)[0];
   for (const n of [1, 2]) {
