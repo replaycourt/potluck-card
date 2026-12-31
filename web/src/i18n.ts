@@ -18,11 +18,8 @@ export const lang: Lang = pick();
 document.documentElement.lang = lang;
 /** The other language, for good: the link at the top. */
 export const choose = (to: Lang) => { try { localStorage.setItem(KEPT, to); } catch { /* then for this page */ } };
-/** Another page of this one, in the language of this page: it only has to be said where it would open in another one. */
-export const page = (path: string) => {
-  let kept: string | null = null; try { kept = localStorage.getItem(KEPT); } catch { /* nothing is kept */ }
-  return lang === (kept === 'de' ? 'de' : 'en') ? path : `${path}?lang=${lang}`;
-};
+/** Another page of this one, in the language of this page: always said, so it also holds when the address is passed on. */
+export const page = (path: string) => `${path}?lang=${lang}`;
 /** The link to a trip. Who invites in German is read in German. */
 export const link = (code: string) => `${location.origin}/t/${code}${lang === 'de' ? '?lang=de' : ''}`;
 

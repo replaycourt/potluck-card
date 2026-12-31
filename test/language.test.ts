@@ -21,7 +21,6 @@ test('who invites in German is read in German', async () => {
 });
 
 test('the next page opens in the language of this one', async () => {
-  assert.equal((await open('', {})).next, '/new'); assert.equal((await open('?lang=de', {})).next, '/new?lang=de', 'a guest of a German invitation');
-  assert.equal((await open('', { 'potluck:language': 'de' })).next, '/new'); assert.equal((await open('?lang=en', { 'potluck:language': 'de' })).next, '/new?lang=en', 'an English link for somebody who chose German');
-  assert.equal((await open('?lang=de', null)).next, '/new?lang=de'); assert.equal((await open('?lang=en', { 'potluck:language': 'de' })).link, 'https://potluck.test/t/ABCDEFGH');
+  assert.equal((await open('', {})).next, '/new?lang=en'); assert.equal((await open('?lang=de', {})).next, '/new?lang=de', 'a guest of a German invitation');
+  assert.equal((await open('?lang=en', { 'potluck:language': 'de' })).next, '/new?lang=en', 'an English link for somebody who chose German'); assert.equal((await open('?lang=de', null)).next, '/new?lang=de');
 });

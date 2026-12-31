@@ -34,6 +34,7 @@ try {
   await page.locator('.words .btn').click(); // to the story: on a phone its button is only there while the story is in the window
   const forward = {}, press = (en, de) => page.getByRole('button', { name: say(en, de), exact: true }).click();
   const still = async () => { let a = await place(), b; for (let i = 0; i < 20 && a !== b; i++) { b = a; await page.waitForTimeout(150); a = await place(); } return a; }; // it glides in, and the page glides to the story
+  await page.locator('.go1.near').waitFor({ state: 'attached' });
   const place = () => page.locator('.go1 .main').evaluate((b) => { const r = b.getBoundingClientRect(), t = b.closest('.tell').getBoundingClientRect(), low = getComputedStyle(b).position === 'fixed'; return [r.x, low ? innerHeight - r.bottom : r.y - t.y, r.width].map(Math.round).join(' '); });
   for (let n = 1; n <= 11; n++) {
     await at(n); const stands = await still(); forward.place ??= stands; if (stands !== forward.place) errors.push(`step ${n}: the button stands at ${stands}, not at ${forward.place}`); await shot(`story-${String(n).padStart(2, '0')}`);
