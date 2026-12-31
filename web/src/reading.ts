@@ -63,3 +63,9 @@ export function moreFrom(v: { everyonePays: boolean; members: { example?: boolea
   const payers = v.members.filter((m) => !m.example && (v.everyonePays || !m.goes));
   return payers.some((m) => MAX_PAY - m.paid >= 100) ? 'them' : v.members.length < MAX_MEMBERS ? 'somebody new' : 'nobody';
 }
+
+/** How much of what goes back was not really sent, because the test network did not answer. Every packet stands for itself. */
+export function unsentBack(v: { chain: string; receipts: { kind: string; state: string }[] }): 'all' | 'some' | 'none' {
+  const back = v.receipts.filter((r) => r.kind === 'back'), lost = back.filter((r) => r.state === 'offline').length;
+  return v.chain === 'off' || !lost ? 'none' : lost === back.length ? 'all' : 'some';
+}

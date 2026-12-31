@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
-import { areFamilies, feeBases, heldUp, moreFrom, neverUsed, onCardAtEnd, unusedCards } from '../web/src/reading.ts';
+import { areFamilies, feeBases, heldUp, moreFrom, neverUsed, onCardAtEnd, unusedCards, unsentBack } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -154,4 +154,11 @@ test('the pot is not enough: nobody is told to ask people who cannot pay in more
   assert.deepEqual([from([weber, example]), from([weber, example, m(0)]), from([weber, example, m(50_000)])], ['somebody new', 'them', 'somebody new'], 'nobody is behind the example families');
   assert.deepEqual([from([m(1000, { goes: true }), example]), from([m(1000, { goes: true })], true)], ['somebody new', 'them'], 'somebody who goes along is a family only where everyone pays');
   assert.equal(from([weber, ...Array.from({ length: L.MAX_MEMBERS - 1 }, () => m(50_000))]), 'nobody', 'and nobody else can join');
+});
+
+test('what goes back and was not really sent: all of it, a part, or nothing to say about it', () => {
+  const v = (chain: string, ...back: string[]) => unsentBack({ chain, receipts: [{ kind: 'pay', state: 'confirmed' }, ...back.map((state) => ({ kind: 'back', state }))] });
+  assert.deepEqual([v('devnet'), v('devnet', 'confirmed'), v('devnet', 'sending', 'confirmed')], ['none', 'none', 'none']);
+  assert.deepEqual([v('devnet', 'offline'), v('devnet', 'offline', 'offline'), v('devnet', 'offline', 'confirmed'), v('devnet', 'offline', 'sending')], ['all', 'all', 'some', 'some']);
+  assert.equal(v('off', 'offline'), 'none', 'the whole trip is off the network, and that is said already');
 });

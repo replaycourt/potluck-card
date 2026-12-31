@@ -73,6 +73,7 @@ export const de: Record<string, string> = {
   'The money is on its way': 'Das Geld ist unterwegs',
   'The cards here are imitations. The card service is not part of it right now.': 'Die Karten hier sind nachgemacht. Der Kartendienst ist gerade nicht dabei.',
   'The test network is not part of it right now. No transfers are sent.': 'Das Testnetz ist gerade nicht dabei. Es wird nichts überwiesen.',
+  'The test network did not always answer at the end. A part of the way back was not really sent.': 'Das Testnetz hat am Ende nicht immer geantwortet. Ein Teil des Wegs zurück wurde nicht wirklich überwiesen.',
   'The test network did not answer at the end. The way back was not really sent.': 'Das Testnetz hat am Ende nicht geantwortet. Der Weg zurück wurde nicht wirklich überwiesen.',
   'For experts: see this pot on the test network (Solana devnet)': 'Für Fachleute: diesen Topf im Testnetz ansehen (Solana devnet)',
   // try it yourself

@@ -7,6 +7,7 @@ import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type De
 import { list, of, t, usd } from './i18n.ts';
 import { afterwards, Amount, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
 import { Companion, OtherCard, useSend } from './phone.tsx';
+import { unsentBack } from './reading.ts';
 
 /** Ms Weber and Mr Klein, in the language of the page. */
 const NAMES = COMPANIONS.map((name) => t(name));
@@ -67,7 +68,7 @@ export function Stage() {
     {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
     {demo && view?.engine === 'local' && <p class="aside">{t('The cards here are imitations. The card service is not part of it right now.')}</p>}
     {demo && view?.chain === 'off' && <p class="aside">{t('The test network is not part of it right now. No transfers are sent.')}</p>}
-    {demo && view?.chain === 'devnet' && view.receipts.some((r) => r.kind === 'back' && r.state === 'offline') && <p class="aside">{t('The test network did not answer at the end. The way back was not really sent.')}</p>}
+    {demo && view && unsentBack(view) !== 'none' && <p class="aside">{unsentBack(view) === 'all' ? t('The test network did not answer at the end. The way back was not really sent.') : t('The test network did not always answer at the end. A part of the way back was not really sent.')}</p>}
     {demo && view?.potAddress && view.chain === 'devnet' && <p class="aside"><a href={`https://explorer.solana.com/address/${view.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('For experts: see this pot on the test network (Solana devnet)')}</a></p>}
   </section>;
 }
