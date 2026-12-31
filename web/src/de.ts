@@ -73,6 +73,7 @@ export const de: Record<string, string> = {
   'The money is on its way': 'Das Geld ist unterwegs',
   'The cards here are imitations. The card service is not part of it right now.': 'Die Karten hier sind nachgemacht. Der Kartendienst ist gerade nicht dabei.',
   'The test network is not part of it right now. No transfers are sent.': 'Das Testnetz ist gerade nicht dabei. Es wird nichts überwiesen.',
+  'The test network did not answer at the end. The way back was not really sent.': 'Das Testnetz hat am Ende nicht geantwortet. Der Weg zurück wurde nicht wirklich überwiesen.',
   'For experts: see this pot on the test network (Solana devnet)': 'Für Fachleute: diesen Topf im Testnetz ansehen (Solana devnet)',
   // try it yourself
   'Try it yourself': 'Selbst ausprobieren',
@@ -290,8 +291,8 @@ export const de: Record<string, string> = {
   'What if the pot is not enough?': 'Und wenn der Topf nicht reicht?',
   'The page says how big a bill it is still enough for. The families can pay in more at any time, {max} each in all at most.': 'Die Seite sagt, für welche Rechnung er noch reicht. Die Familien können jederzeit nachzahlen, insgesamt höchstens {max} je Familie.',
   'If more is needed, the families can pay in more.': 'Braucht ihr mehr, können die Familien nachzahlen.',
-  'If more is needed, somebody has to join with the link for the families and pay in.': 'Braucht ihr mehr, muss jemand mit dem Link für die Familien dazukommen und einzahlen.',
-  'If more is needed, somebody else has to join and pay in.': 'Braucht ihr mehr, muss noch jemand dazukommen und einzahlen.',
+  'If more is needed, somebody can join with the link for the families and pay in.': 'Braucht ihr mehr, kann jemand mit dem Link für die Familien dazukommen und einzahlen.',
+  'If more is needed, somebody else can join and pay in.': 'Braucht ihr mehr, kann noch jemand dazukommen und einzahlen.',
   'If more is needed, everyone can pay in more.': 'Braucht ihr mehr, kann jeder nachzahlen.',
   'Where is the money?': 'Wo liegt das Geld?',
   'In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.': 'In einem eigenen digitalen Konto nur für diese Fahrt, das die Seite führt. Von dort geht es nur auf die Karten der Begleiter oder zurück an die Familien. Den Stand kann jeder jederzeit nachsehen.',

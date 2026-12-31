@@ -67,6 +67,7 @@ export function Stage() {
     {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
     {demo && view?.engine === 'local' && <p class="aside">{t('The cards here are imitations. The card service is not part of it right now.')}</p>}
     {demo && view?.chain === 'off' && <p class="aside">{t('The test network is not part of it right now. No transfers are sent.')}</p>}
+    {demo && view?.chain === 'devnet' && view.receipts.some((r) => r.kind === 'back' && r.state === 'offline') && <p class="aside">{t('The test network did not answer at the end. The way back was not really sent.')}</p>}
     {demo && view?.potAddress && view.chain === 'devnet' && <p class="aside"><a href={`https://explorer.solana.com/address/${view.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('For experts: see this pot on the test network (Solana devnet)')}</a></p>}
   </section>;
 }
