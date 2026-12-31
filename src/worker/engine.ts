@@ -30,7 +30,7 @@ export interface Chain {
 
 /** `since`: when it began. `next`: when to look at it again. */
 interface Timed { since: number; next: number }
-interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; members?: string[]; card?: string; moves: Move[]; memo: string; /** Pays from the address of their own phone. */ wallet?: string; toSign?: string; signed?: { signature: string; wire: string }; sentAt?: number; /** When this signed transaction first went out. */ outSince?: number; /** Tries in a row that got no answer. */ misses?: number }
+interface ChainJob { next: number; /** When it was first tried: it may have waited for its turn before. */ since?: number; id: string; kind: Receipt['kind']; cents: number; members?: string[]; card?: string; moves: Move[]; memo: string; /** Pays from the address of their own phone. */ wallet?: string; toSign?: string; /** It may have reached the network: from here on only the network says what became of it. */ out?: boolean; signed?: { signature: string; wire: string }; sentAt?: number; /** When this signed transaction first went out. */ outSince?: number; /** Tries in a row that got no answer. */ misses?: number }
 interface CardJob extends Timed {
   id: string; kind: 'issue' | 'load'; cents: number;
   payment?: string;
@@ -63,7 +63,7 @@ interface Work {
 }
 
 /** An address whose key only the phone of this person has. `used`: a payment came from it, so it can also be paid back to. */
-interface Wallet { address: string; used?: boolean }
+interface Wallet { address: string; used?: boolean; /** It did not sign, or something was wrong with it: it is not asked again. */ silent?: boolean }
 
 export interface TripState {
   wallets?: Record<string, Wallet>; // by member
@@ -231,7 +231,7 @@ export class Engine {
         if (mine.some((r) => r.state === 'sending')) throw new L.RuleError('PAYING', 'Your last payment is still on its way. Try again in a moment.');
         if (mine.length >= L.MAX_PAYMENTS) throw new L.RuleError('FULL', `At most ${L.MAX_PAYMENTS} payments per person in this demo.`);
         // The demo hands out the test money and passes it on in the same transaction.
-        this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}`, ...(this.s.wallets?.[member] ? { wallet: this.s.wallets[member].address } : {}) });
+        this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}`, ...(this.s.wallets?.[member] && !this.s.wallets[member].silent ? { wallet: this.s.wallets[member].address } : {}) });
         break;
       }
       case 'sign': {
@@ -699,7 +699,8 @@ export class Engine {
 
   /** This payment goes on without the key of the phone: the demo pays from the address it keeps for this person, as for everyone who has none. Only when what was signed cannot land any more. */
   private async withoutKey(job: ChainJob): Promise<void> {
-    job.wallet = job.toSign = job.signed = job.sentAt = job.outSince = job.misses = undefined; job.since = job.next = this.d.now();
+    job.wallet = job.toSign = job.signed = job.sentAt = job.outSince = job.out = job.misses = undefined; job.since = job.next = this.d.now();
+    const wallet = this.s.wallets?.[job.members![0]]; if (wallet) wallet.silent = true; // once is enough: everybody waits for it
     const receipt = this.s.receipts.find((r) => r.id === job.id)!; delete receipt.toSign; delete receipt.own;
     await this.commit();
   }
@@ -730,7 +731,12 @@ export class Engine {
         await this.save(); // the signature is on record before anything is sent
       }
       // The same signed transaction can only land once, so sending it again is safe.
-      if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) { await chain.send(job.signed.wire); job.sentAt = this.d.now(); job.outSince ??= job.sentAt; }
+      if (job.sentAt === undefined || this.d.now() - job.sentAt >= 2000) {
+        const first = !job.out;
+        if (first) { job.out = true; await this.save(); } // on record before: an answer can get lost, and so can we
+        try { await chain.send(job.signed.wire); } catch (e) { if (first && (e as { refused?: boolean }).refused) job.out = undefined; throw e; }
+        job.sentAt = this.d.now(); job.outSince ??= job.sentAt;
+      }
       job.misses = undefined;
     } catch (e) {
       job.misses = (job.misses ?? 0) + 1;
@@ -739,8 +745,8 @@ export class Engine {
       if ((e as { noRoom?: boolean }).noRoom && job.wallet) return this.withoutKey(job);
       if ((e as { empty?: boolean }).empty && job.outSince === undefined && job.moves[0].from === 'bank') return this.chainDone(job, false);
     }
-    // With the key of a phone something may be wrong that nobody else has to do with. Nothing went out, so it can be begun anew.
-    if (job.wallet && job.outSince === undefined && this.d.now() - since >= KEY_PATIENCE) return this.withoutKey(job);
+    // With the key of a phone something may be wrong that nobody else has to do with. Surely nothing went out, so it can be begun anew.
+    if (job.wallet && !job.out && this.d.now() - since >= KEY_PATIENCE) return this.withoutKey(job);
     const mayLand = job.outSince !== undefined && this.d.now() - job.outSince < LANDS_WITHIN;
     if (!mayLand && this.d.now() - since >= CHAIN_PATIENCE) return this.chainDone(job, false);
     // A network that does not answer, or says we ask too much, is left alone for longer each time.

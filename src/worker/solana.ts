@@ -154,7 +154,9 @@ export class Devnet {
     try { await this.rpc.sendTransaction(wire as any, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3n }).send(this.limit()); } catch (e) {
       // The network has tried it out: a transfer of more than the sender has, as far as this node knows. Nothing was sent.
       const why = (e as Error).cause;
-      if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE) && isSolanaError(why, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) && why.context.code === 1) throw Object.assign(new Error('The sender does not have that much test money.'), { empty: true });
+      if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE) && isSolanaError(why, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) && why.context.code === 1) throw Object.assign(new Error('The sender does not have that much test money.'), { empty: true, refused: true });
+      // Tried out and found wrong: it was not passed on, unlike when an answer is missing.
+      if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE)) throw Object.assign(e as Error, { refused: true });
       throw e;
     }
   }

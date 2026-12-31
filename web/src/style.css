@@ -78,6 +78,9 @@ ul { list-style: none; padding: 0; }
 .fly { position: fixed; z-index: 9; background: var(--yellow); font-weight: 800; font-size: 26px; padding: 9px 18px; border-radius: 99px; pointer-events: none; transition: transform .9s cubic-bezier(.45, .05, .25, 1); box-shadow: 0 6px 0 -2px rgba(16, 48, 43, .2); }
 .aside { margin-top: 14px; font-size: 16px; color: var(--dim); } .aside a { display: inline-flex; align-items: center; min-height: 44px; }
 .join { margin-top: 30px; } .join > p { margin: 6px 0 16px; max-width: 46em; } .join h2 { font-size: 28px; line-height: 1.1; }
+.who { background: var(--soft); border-radius: 12px; padding: 0 13px; } .who summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; line-height: 1.25; list-style: none; } .who summary::-webkit-details-marker { display: none; } .who summary span { min-width: 0; overflow-wrap: anywhere; } .who summary b { text-decoration: underline; text-underline-offset: .2em; flex: none; }
+.who ul { max-height: 264px; overflow-y: auto; margin: 8px -5px 10px; padding: 0 5px; } .who label { min-height: 44px; display: flex; align-items: center; gap: 12px; cursor: pointer; } .who label span { min-width: 0; overflow-wrap: anywhere; } .who input { width: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--ink); } .list .apart { font-weight: 700; }
+
 /* why somebody would do it this way */
 .why { max-width: 1420px; margin: 0 auto; padding: 56px var(--side) 0; } .why h2 { font-size: clamp(30px, 3vw, 44px); line-height: 1.05; letter-spacing: -.03em; }
 .reasons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 18px; margin-top: 20px; }

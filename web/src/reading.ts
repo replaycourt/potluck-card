@@ -71,8 +71,15 @@ export function unsentBack(v: { chain: string; receipts: { kind: string; state: 
 }
 
 /** What somebody has typed about a bill. `paid`: how many payments the card had made then. */
-export interface Typed { sum: string; what: string; typed: boolean; paid: number }
+export interface Typed { sum: string; what: string; typed: boolean; paid: number; /** Who is not part of it. */ out?: string[] }
 /** What is kept of a bill when the page is loaded again: nothing once another payment was made, that was this bill. */
 export const billAgain = (kept: Typed | null, paid: number): Typed | null => (kept?.paid === paid ? kept : null);
 /** The code in a link to a trip, also when it is torn or has something at its end; null for every other address. */
 export const tripIn = (path: string): string | null => { const m = path.match(/^\/t\/([A-Za-z0-9]*)/); return m && (m[1].toUpperCase() || '0'); };
+
+/** Who can be left out of a bill: whoever has paid in, or can still do so. Alone nobody can leave anybody out. */
+export const mayStayOut = (v: Pick<TripView, 'members' | 'everyonePays'>) => { const all = v.members.filter((m) => m.paid > 0 || (!m.goes && !v.everyonePays)); return all.filter((m) => m.paid > 0).length > 1 ? all : []; };
+/** How many share a bill, and about how much that is for each: the bill, and the fee for what is fetched for it. */
+export function sharedBy(v: Pick<TripView, 'members'>, out: string[], cents: number, fetched: number): { n: number; each: number } {
+  const n = v.members.filter((m) => m.paid > 0 && !out.includes(m.id)).length; return { n, each: n ? Math.ceil((cents + loadFee(fetched)) / n) : 0 };
+}

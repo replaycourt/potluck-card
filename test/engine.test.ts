@@ -36,6 +36,9 @@ class FakeChain implements Chain {
   private unsigned = new Set<string>();
   /** Transactions the network takes and then finds wrong. */
   fails: (moves: Move[]) => boolean = () => false;
+  /** It landed, but the answer never came; `took` lets the time pass that this took. */
+  loses: (moves: Move[]) => boolean = () => false;
+  took = () => {};
   /** Set: looking at a signature waits for it. */
   slow: Promise<void> | null = null;
   async complete(wire: string, owner: string, signature: string) { await this.slow; if (signature !== `${owner}: sign ${wire}`) throw new Error('no'); this.unsigned.delete(wire); return wire; }
@@ -43,7 +46,8 @@ class FakeChain implements Chain {
     this.calls++;
     const w = this.wires[id];
     assert.ok(!this.unsigned.has(id), 'nothing goes out that is not signed');
-    if (this.mode === 'send-down' || this.refuses(w.moves)) throw new Error('no network');
+    if (this.refuses(w.moves)) throw Object.assign(new Error('Transaction simulation failed'), { refused: true });
+    if (this.mode === 'send-down') throw new Error('no network');
     if (this.empty === w.moves[0].from) throw Object.assign(new Error('The sender does not have that much test money.'), { empty: true });
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
     if (w.looks !== undefined) return; // sent again while it is landing
@@ -55,6 +59,7 @@ class FakeChain implements Chain {
       this.balance[m.from] -= m.cents; this.balance[m.to] = (this.balance[m.to] ?? 0) + m.cents;
     }
     w.state = 'confirmed'; this.sent.push(w);
+    if (this.loses(w.moves)) { this.took(); throw new Error('The operation was aborted due to timeout'); }
   }
   async status(id: string) { const w = this.wires[id]; this.calls++; if (w.looks) { w.looks--; return 'waiting' as const; } const s = w.state; return s === 'new' ? 'waiting' as const : s; }
 }
@@ -1876,4 +1881,36 @@ test('a trip saved before there were such keys goes on as it was', async () => {
 test('an address of somebody\'s own that takes nothing any more keeps nobody else from getting their money back', async () => {
   const s = await withKey(); await s.pay(); await s.sign(await s.untilAsked()); await s.idle(); s.chain.refuses = (m) => m.some((x) => x.to === 'KimsPhone' as Move['to']);
   await s.e.act(s.who[0], { do: 'settle' }); await s.idle(); const back = s.e.view().receipts.filter((r) => r.kind === 'back'); assert.deepEqual(back.map((r) => [r.members, r.state]).sort(), [[[s.who[0]], 'confirmed'], [[s.kim], 'offline']].sort());
+});
+
+test('an answer that got lost after a phone had signed: the network says what became of it, and nothing is paid twice', async () => {
+  for (const restarted of [false, true]) {
+    const s = await withKey(); s.chain.loses = (m) => m.some((x) => x.from === 'KimsPhone' as Move['from']); s.chain.took = () => { s.clock.t += 12_000; }; s.chain.looks = 1;
+    await s.pay(); const r = await s.untilAsked(); await s.sign(r); await s.e.step(); const e = restarted ? s.restart() : s.e; await s.idle(e);
+    const done = e.view().receipts.find((x) => x.id === r.id)!; assert.deepEqual([done.state, done.own, e.view().chain], ['confirmed', true, 'devnet']); assert.equal(s.chain.balance.pot, 19000, 'once'); assert.equal(s.chain.sent.length, 2);
+  }
+});
+
+test('a phone that stayed silent once is not waited for again', async () => {
+  const s = await withKey(); await s.pay(); await s.untilAsked(); await s.idle(); const t0 = s.clock.t; await s.e.act(s.kim, { do: 'pay', cents: 1000 }); await s.idle();
+  assert.ok(s.clock.t - t0 < 3000, String(s.clock.t - t0)); assert.equal(s.e.view().receipts.at(-1)!.state, 'confirmed');
+});
+
+// ---- a bill that not everybody is part of
+
+test('the family of an ill child is left out of the museum, before it is paid', async () => {
+  const { e, who, vibed, chain, idle, restart } = await setup({ pays: [0, 15000, 15000, 15000], parents: 3 }), [adler, kim, rivera, robin] = who;
+  assert.equal(e.view().cards.length, 1); await e.act(adler, { do: 'load', cents: 6000 }); await idle(); const before = e.view().members.map((m) => m.left);
+  await assert.rejects(e.act(adler, { do: 'shop', merchant: 'Museum', cents: 6000, without: [kim, rivera, robin] }), /has to be part of it/); await assert.rejects(e.act(kim, { do: 'shop', merchant: 'Museum', cents: 6000, without: [rivera] }), /go along/);
+  await e.act(adler, { do: 'shop', merchant: 'Museum', cents: 6000, without: [rivera, rivera, 'nobody', 7 as unknown as string] }); await idle();
+  for (const x of [e, restart()]) {
+    const v = x.view(), at = (id: string) => v.members.findIndex((m) => m.id === id); assert.deepEqual(v.entries.filter((b) => b.without).map((b) => [b.merchant, b.cents, b.fee, b.without]), [['Museum', -6000, -180, [rivera]]]);
+    assert.ok(v.members[at(rivera)].left > before[at(rivera)], 'the fee was everybody\'s until it was clear whom the bill is for'); assert.equal(v.members[at(kim)].left, before[at(kim)] - 3000 - 30); assert.equal(v.members[at(rivera)].left - v.members[at(robin)].left, 3090);
+  }
+  agree(e, vibed, chain); await e.act(adler, { do: 'settle' }); await idle(); agree(e, vibed, chain); const end = e.view().members; assert.equal(end[2].back - end[1].back, 3090);
+});
+
+test('who is left out stays so when the answer of the card service gets lost', async () => {
+  const s = await setup({ vibed: broken({ simulatePurchase: () => 'after' }), pays: [15000, 15000] }); await s.e.act(s.who[0], { do: 'shop', merchant: 'Museum', cents: 4000, without: [s.who[1]] }); await s.idle();
+  const p = s.e.view().purchases.at(-1)!; assert.deepEqual([p.merchant, p.approved, p.without], ['Museum', true, [s.who[1]]]);
 });

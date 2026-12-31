@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { LiveModeError, takeNews, validSignature, Vibed, VibedError } from '../src/worker/vibed.ts';
 import { Devnet, USDC, walletAddress, masked } from '../src/worker/solana.ts';
-import { base58, paysIn, Tapped } from '../web/src/signing.ts';
+import { base58, paysIn, Signing } from '../web/src/signing.ts';
 import { getAddressEncoder } from '@solana/kit';
 
 const answer = (body: unknown, status = 200) => (async () => Response.json(body, { status })) as unknown as typeof fetch;
@@ -162,7 +162,7 @@ test('a wrong key is refused, a wrong address is a network that does not answer'
 async function phoneAndTrip(bank: [string, number] = ['9000000', 300_000_000]) {
   const net = await network(() => DEVNET, undefined, bank), phone = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']) as CryptoKeyPair;
   const me = walletAddress(Buffer.from(await crypto.subtle.exportKey('raw', phone.publicKey)).toString('base64'))!, wallets = { 'member:m1': me } as const, pot = await net.chain.addressOf('T', 'pot');
-  return { ...net, me, pot, wallets, make: (moves: Parameters<Devnet['prepare']>[1]) => net.chain.prepare('T', moves, 'chip in', true, wallets), sign: async (m: Uint8Array<ArrayBuffer>) => Buffer.from(await crypto.subtle.sign({ name: 'Ed25519' }, phone.privateKey, m)).toString('base64') };
+  return { ...net, me, pot, wallets, make: (moves: Parameters<Devnet['prepare']>[1], memo = 'chip in') => net.chain.prepare('T', moves, memo, true, wallets), sign: async (m: Uint8Array<ArrayBuffer>) => Buffer.from(await crypto.subtle.sign({ name: 'Ed25519' }, phone.privateKey, m)).toString('base64') };
 }
 const bytes = (b64: string) => new Uint8Array(Buffer.from(b64, 'base64'));
 const chipIn = (cents: number, to: 'pot' | 'member:m2' = 'pot') => [{ from: 'bank', to: 'member:m1', cents }, { from: 'member:m1', to, cents }] as const;
@@ -191,8 +191,30 @@ test('when the demo runs low nobody pays in with a key of their own, and everybo
   for (const bank of [['4999999', 300_000_000], ['9000000', 99_999_999]] as [string, number][]) { const { chain, make, close } = await phoneAndTrip(bank); await assert.rejects(make([...chipIn(100)]), (e) => (e as { noRoom?: boolean }).noRoom === true); assert.ok((await chain.prepare('T', [...chipIn(100)], 'x', true)).wire); close(); }
 });
 
-test('one tap is good for one signature, of that amount and on that trip', () => {
-  const t = new Tapped(); assert.equal(t.take('A', 100), false); t.add('A', 100); assert.equal(t.take('A', 200), false); assert.equal(t.take('B', 100), false); assert.equal(t.take('A', 100), true); assert.equal(t.take('A', 100), false);
+/** A phone in front of a server that asks. `net`: what became of each try to send. */
+async function asked(net: ('done' | 'again')[] = []) {
+  const p = await phoneAndTrip(), sent: string[] = [], pauses: number[] = [], s = new Signing(async () => p.me, async (m) => p.sign(m), async (ms) => { pauses.push(ms); });
+  const pay = async (cents: number, id = 'r1') => ({ id, kind: 'pay', state: 'sending', cents, members: ['m1'], toSign: (await p.make([...chipIn(cents)], `Potluck Card x/${id}: chip in`)).toSign });
+  const look = (...receipts: Record<string, unknown>[]) => s.look({ code: 'T', potAddress: p.pot, receipts: receipts as never }, 'm1', async (id) => { sent.push(id); return net.shift() ?? 'done'; });
+  return { ...p, s, sent, pauses, pay, look };
+}
+
+test('a phone signs for a tap, once, and for nothing the server makes up', async () => {
+  const { s, sent, pay, look, close } = await asked(), r = await pay(15000);
+  await look(r); assert.deepEqual(sent, [], 'nobody has tapped'); s.tap('T', 15000); await look(r); assert.deepEqual(sent, [], 'and what was refused once stays so');
+  await look(await pay(20000, 'r2')); assert.deepEqual(sent, [], 'another amount'); const r3 = await pay(15000, 'r3'); await look(r3); await look(r3); assert.deepEqual(sent, ['r3']); await look(await pay(15000, 'r4')); assert.deepEqual(sent, ['r3'], 'one tap, one signature');
+  s.tap('U', 100); await look(await pay(100, 'r5')); assert.deepEqual(sent, ['r3'], 'tapped on another trip'); s.tap('T', 100); assert.equal(s.untap('T', 100), true, 'the server said no'); await look(await pay(100, 'r6')); assert.deepEqual(sent, ['r3']);
+  s.tap('T', 700); await look({ ...await pay(700, 'r7'), members: ['m2'] }); assert.deepEqual(sent, ['r3'], 'somebody else pays'); close();
+});
+
+test('a tap is used up when its payment went through without this phone', async () => {
+  const { s, sent, pay, look, close } = await asked(); await look({ id: 'r0', kind: 'pay', state: 'confirmed', cents: 500, members: ['m1'] }); s.tap('T', 500);
+  await look({ id: 'r0', kind: 'pay', state: 'confirmed', cents: 500, members: ['m1'] }); assert.equal(s.untap('T', 500), true, 'an older payment uses up nothing'); s.tap('T', 500);
+  await look({ id: 'r1', kind: 'pay', state: 'confirmed', cents: 500, members: ['m1'] }); await look(await pay(500, 'r2')); assert.deepEqual(sent, []); close();
+});
+
+test('without a connection the same signature is sent again', async () => {
+  const { s, sent, pauses, pay, look, close } = await asked(['again', 'again', 'done']); s.tap('T', 900); await look(await pay(900)); assert.deepEqual([sent, pauses], [['r1', 'r1', 'r1'], [1200, 1200]]); close();
 });
 
 test('what is no public key is no address', () => {

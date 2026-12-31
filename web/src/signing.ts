@@ -35,10 +35,43 @@ export function paysIn(message: Uint8Array, me: string, units: number, pot: stri
   } catch { return false; }
 }
 
-/** What was tapped on this phone and not signed yet. The server does not get to say how much that was. */
-export class Tapped {
-  private list: { trip: string; cents: number }[] = [];
-  add(trip: string, cents: number) { this.list.push({ trip, cents }); }
+/** What this needs of a trip and of its payments. */
+interface Seen { code: string; potAddress: string | null; receipts: { id: string; kind: string; state: string; cents: number; members?: string[]; toSign?: string; own?: boolean }[] }
+
+/**
+ * Knows what was tapped on this phone and signs for that, once. The server does not get to say how much it was.
+ * `sign` gives the signature for a message, or null when this browser has no key; `send` brings it to the server
+ * and says whether that worked: 'again' when there was no connection.
+ */
+export class Signing {
+  private taps: { trip: string; cents: number }[] = [];
+  private asked = new Set<string>();
+  private over = new Set<string>();
+  private looked = new Set<string>();
+  private me: () => Promise<string | null>;
+  private sign: (message: Uint8Array<ArrayBuffer>) => Promise<string>;
+  private pause: (ms: number) => Promise<void>;
+  constructor(me: () => Promise<string | null>, sign: (message: Uint8Array<ArrayBuffer>) => Promise<string>, pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) { this.me = me; this.sign = sign; this.pause = pause; }
+
+  /** Somebody has tapped "Pay in" for this much. Said before the server hears of it: its question may be quicker than its answer. */
+  tap(trip: string, cents: number) { this.taps.push({ trip, cents }); }
   /** One tap is good for one signature. False: nobody has tapped for that. */
-  take(trip: string, cents: number): boolean { const i = this.list.findIndex((t) => t.trip === trip && t.cents === cents); if (i < 0) return false; this.list.splice(i, 1); return true; }
+  untap(trip: string, cents: number): boolean { const i = this.taps.findIndex((t) => t.trip === trip && t.cents === cents); if (i < 0) return false; this.taps.splice(i, 1); return true; }
+
+  /** Looks at the trip as it is now and signs what is there to sign. */
+  async look(v: Seen, member: string, send: (receipt: string, signature: string) => Promise<'done' | 'again'>): Promise<void> {
+    const mine = v.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === member), first = !this.looked.has(v.code), work: Promise<void>[] = []; this.looked.add(v.code);
+    for (const r of mine) {
+      if (r.state !== 'sending' && !this.over.has(r.id)) { this.over.add(r.id); if (!first && !r.own) this.untap(v.code, r.cents); } // paid without this phone: that tap is used up
+      if (r.toSign && !this.asked.has(r.toSign)) { this.asked.add(r.toSign); if (this.untap(v.code, r.cents)) work.push(this.answer(v, r.id, r.toSign, r.cents, send)); } // else nobody has tapped for that here: it stays unsigned
+    }
+    await Promise.all(work);
+  }
+
+  private async answer(v: Seen, receipt: string, toSign: string, cents: number, send: (receipt: string, signature: string) => Promise<'done' | 'again'>) {
+    const me = await this.me(), message = Uint8Array.from(atob(toSign), (c) => c.charCodeAt(0));
+    if (!me || !paysIn(message, me, cents, v.potAddress ?? '')) return;
+    const signature = await this.sign(message);
+    for (let i = 0; i < 10 && await send(receipt, signature) === 'again'; i++) await this.pause(1200); // the same signature, for as long as the server waits
+  }
 }

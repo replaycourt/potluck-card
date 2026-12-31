@@ -4,7 +4,7 @@ import qrcode from 'qrcode-generator';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import type { Entry, PublicCard, PublicMember, TripView } from '../../src/core/protocol.ts';
 import type { PageView } from './api.ts';
-import { of, said, signed, t, to, usd } from './i18n.ts';
+import { list, of, said, signed, t, to, usd } from './i18n.ts';
 import { Card } from './card.tsx';
 import { areFamilies, feeBases, onCardAtEnd } from './reading.ts';
 
@@ -51,12 +51,12 @@ function payers(view: TripView, e: Entry): string {
 export function Pot({ view, glass }: { view: TripView; glass?: Ref<HTMLDivElement> }) {
   const paid = paidIn(view), away = paid - view.pot, n = view.members.filter((m) => m.paid > 0).length;
   const part = view.pot / Math.max(1, n), about = !Number.isInteger(part), step = part >= 1000 ? 100 : 1, each = about ? Math.round(part / step) * step : part;
-  const per = !areFamilies(view) ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
+  const per = view.entries.some((e) => e.without) ? null /* not the same for all any more */ : !areFamilies(view) ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
   return <div class="glass" ref={glass}>
     {!paid ? <div class="away" style={{ flexGrow: 1 }}><b>{t('Still empty')}</b></div>
       : view.settled ? <div class="away" style={{ flexGrow: 1 }}><b>{view.settling ? t('Empty: what was left is on its way back.') : !areFamilies(view) ? t('Empty: what was left is back with everyone.') : t('Empty: what was left is back with the families.')}</b></div>
       : <>
-        {view.pot > 0 && <div class="here" style={{ flexGrow: view.pot }}><b>{t('Left: {amount}', { amount: usd(view.pot) })}</b><span>{per}</span></div>}
+        {view.pot > 0 && <div class="here" style={{ flexGrow: view.pot }}><b>{t('Left: {amount}', { amount: usd(view.pot) })}</b>{per && <span>{per}</span>}</div>}
         {away > 0 && <div class="away" style={{ flexGrow: away }}><b>{t('Not in the pot any more: {amount}', { amount: usd(away) })}</b></div>}
       </>}
   </div>;
@@ -109,6 +109,14 @@ export function Tally({ view, before }: { view: PageView; before?: Entry[] }) {
   </div>;
 }
 
+/** What somebody is called in a list: an example family by its number. */
+export const familyName = (m: PublicMember) => (m.example ? t('Example family {n}', { n: m.name.replace(/\D+/g, '') }) : m.name);
+/** Who is not part of a bill, in a few words. */
+export function without(view: TripView, ids: string[]): string {
+  const names = view.members.filter((m) => ids.includes(m.id)).map(familyName);
+  return names.length > 3 ? (areFamilies(view) ? t('without {n} families', { n: names.length }) : t('without {n} people', { n: names.length })) : t('without {names}', { names: list(names) });
+}
+
 /** The list on the phones: every amount in the order in which it happened, each with its fee. */
 export function List({ view, before, total }: { view: PageView; before?: Entry[]; /** Ends with what is in the pot. */ total?: boolean }) {
   const bases = feeBases(view), end = view.entries.findIndex((e) => e.kind === 'back');
@@ -118,6 +126,7 @@ export function List({ view, before, total }: { view: PageView; before?: Entry[]
       {view.entries.map((e, i) => { const { text, by } = say(view, e); return <>{i === end && unused}<li key={i} class={isNew(e, before) ? 'fresh' : ''}>
         <p><span>{text}</span>{e.cents !== 0 && <span>{signed(e.cents)}</span>}</p>
         {by && <small>{by}</small>}
+        {e.without && <small class="apart">{without(view, e.without)}</small>}
         {e.fee !== 0 && <p class="fee"><span>{feeText(e, bases[i], t('Fee, {percent}%', { percent: LOAD_FEE_PERCENT }))}</span><span>{signed(e.fee)}</span></p>}
       </li></>; })}
       {end < 0 && unused}
