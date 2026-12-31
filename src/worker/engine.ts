@@ -51,7 +51,7 @@ interface Work {
   /** The stand-in for the card service with all it knows. Once there, for as long as the card is. */
   standIn?: FakeState;
   /** Lost, but the card service has not confirmed yet that it is frozen. */
-  locking?: Timed & { key: string };
+  locking?: Timed;
   notice: string | null;
 }
 
@@ -414,7 +414,8 @@ export class Engine {
   private async freeze(w: Work, member: string, on: boolean) {
     const c = this.cardOf(w), no = this.blocked('freeze', c);
     if (no) throw no;
-    if (c.frozen !== on) {
+    // While a question is open, what we have on record proves nothing: it may be frozen here and open there.
+    if (c.frozen !== on || w.question) {
       const open = w.question;
       this.doubt(w, this.d.now());
       await this.commit();
@@ -446,23 +447,21 @@ export class Engine {
       await this.freeze(w, member, true);
       await this.look(w);
     } catch (e) { if (!(e instanceof VibedError || e instanceof L.RuleError)) throw e; this.d.log?.(`lose: ${e.code}`); }
-    // While a question is open, what we have on record proves nothing: it may be frozen here and open there.
-    const c = this.cardOf(w), sure = c.frozen && !w.question;
+    // Also when the trip was settled while we waited for the answer: then nothing is closed here any more, but frozen it has to be.
+    const c = this.cardOf(w), sure = c.frozen && !w.question && !this.s.ledger.end;
     this.shut(w, 'lost', null, member);
-    if (c.closed !== 'lost' || sure || !w.cardId) return;
-    w.locking = { since: this.d.now(), next: this.d.now() + NOW_AND_THEN, key: this.id('z') };
+    if (c.closed === 'gone' || sure) return;
+    w.locking = { since: this.d.now(), next: this.d.now() + NOW_AND_THEN };
     w.notice = 'The card service has not confirmed yet that this card is frozen. We keep trying.';
   }
 
   /** Frozen there too, or nobody can do that any more. */
   private locked(w: Work) { w.locking = undefined; w.notice = null; }
 
-  private async lock(w: Work, t: NonNullable<Work['locking']>) {
+  private async lock(w: Work, t: Timed) {
     let done = false;
-    try {
-      done = (await this.ask(w, (v) => v.freeze(w.cardId!, true, `${this.s.code}-${t.key}`), true)).status === 'frozen';
-      if (!done) t.key = this.id('z'); // answered, but not done: the same key would only bring the same answer
-    } catch (e) {
+    // A key of its own for every try: freezing twice does no harm, and the old key could bring back the old answer.
+    try { done = (await this.ask(w, (v) => v.freeze(w.cardId!, true, `${this.s.code}-${this.id('z')}`), true)).status === 'frozen'; } catch (e) {
       if (!(e instanceof VibedError)) done = true; // the card is gone, or all card work is over
       this.d.log?.(`lock: ${e instanceof VibedError ? e.code : e}`);
     }

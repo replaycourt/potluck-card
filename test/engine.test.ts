@@ -1271,9 +1271,11 @@ test('lost after an unfreezing whose answer never came: what we have on record i
   down = true;
   await s.e.act(s.who[1], freeze(s.e, false));
   assert.deepEqual([card(s.e).frozen, card(s.e).checking, theirs()], [true, true, false], 'open there, frozen here');
+  const tries = vibed.calls.freeze;
   s.clock.t += 10 * 60_000;
   await s.e.act(s.who[1], lose(s.e));
   assert.equal(card(s.e).closed, 'lost');
+  assert.equal(vibed.calls.freeze, tries + 1, 'tried at once, whatever stands on record');
   assert.match(card(s.e).notice!, /has not confirmed/);
   down = false;
   await s.idle(); await s.ring(); await s.ring();
@@ -1297,22 +1299,59 @@ test('a lost card: no more tries once all card work is over', async () => {
   assert.equal(await s.e.step(), Infinity);
 });
 
-test('a lost card: the same key after silence, a new one after an answer that is not enough', async () => {
+test('a lost card: a refusal or a strange answer does not stand in the way, every try has a key of its own', async () => {
   const s = await setup(), keys: string[] = [], real = s.vibed.freeze.bind(s.vibed);
-  const answers = ['silence', 'silence', 'active', 'silence', 'active'];
+  const answers = [net(), new VibedError(400, 'INVALID', 'no'), new VibedError(502, 'BAD_ANSWER', 'what?'), 'active', new VibedError(429, 'RATE_LIMITED', 'slow down')];
   s.vibed.freeze = async (id, on, key) => {
     keys.push(key);
     const what = answers.shift();
-    if (what === 'silence') throw new VibedError(0, 'NETWORK', 'no answer');
-    return what === 'active' ? { status: 'active' } as never : real(id, on, key);
+    if (what instanceof Error) throw what;
+    return what ? { status: what } as never : real(id, on, key);
   };
   await s.e.act(s.who[1], lose(s.e));
   await s.idle();
   for (let i = 0; i < 8; i++) await s.ring();
   assert.equal(cards(s.vibed)[0].frozen, true);
-  assert.equal(keys.length, 6);
-  const [, a, b, c, d, e] = keys; // the first was the freeze that came with declaring it lost
-  assert.equal(a, b); assert.notEqual(b, c); assert.equal(c, d); assert.notEqual(d, e);
+  assert.deepEqual([keys.length, new Set(keys).size], [6, 6]);
+});
+
+test('declared lost, and settled before the card service answered: frozen it is all the same', async () => {
+  for (const onRecord of [false, true]) {
+    const s = await setup(), real = s.vibed.freeze.bind(s.vibed), read = s.vibed.card.bind(s.vibed);
+    s.vibed.card = async () => { throw net(); };
+    if (onRecord) { // spent to the last cent, frozen, and unfreezing it got no answer: open there, frozen here
+      await s.e.act(s.who[0], { do: 'shop', merchant: 'Bus', cents: 6000 });
+      await s.e.act(s.who[1], freeze(s.e, true));
+      s.vibed.freeze = async (id, on, key) => { await real(id, on, key); throw net(); };
+      await s.e.act(s.who[1], freeze(s.e, false));
+      s.clock.t += 10 * 60_000;
+    }
+    assert.equal(card(s.e).frozen, onRecord);
+    let answer = (_: Error) => {};
+    s.vibed.freeze = () => new Promise((_, no) => { answer = no; });
+    const waiting = s.e.act(s.who[1], lose(s.e));
+    await new Promise((r) => setTimeout(r, 5));
+    s.clock.t += 10 * 60_000;
+    await s.e.act(s.who[0], { do: 'settle' });
+    answer(net());
+    await waiting;
+    assert.equal(cards(s.vibed)[0].frozen, false);
+    assert.match(card(s.e).notice!, /has not confirmed/);
+    s.vibed.freeze = real; s.vibed.card = read;
+    const before = s.e.view();
+    await s.idle(); await s.ring(); await s.ring();
+    assert.deepEqual([cards(s.vibed)[0].frozen, card(s.e).notice], [true, null]);
+    assert.deepEqual([s.e.view().pot, s.e.view().back, s.e.view().members.map((m) => m.back)], [before.pot, before.back, before.members.map((m) => m.back)]);
+  }
+});
+
+test('declared lost, and the card service says that there is no such card: nothing to freeze any more', async () => {
+  const vibed = broken({ freeze: () => new VibedError(404, 'CARD_NOT_FOUND', 'no') });
+  const s = await setup({ vibed });
+  await s.e.act(s.who[1], lose(s.e));
+  await s.idle(); await s.ring();
+  assert.deepEqual([card(s.e).closed, vibed.calls.freeze], ['gone', 1]);
+  assert.match(card(s.e).notice!, /This card is gone/);
 });
 
 test('news about a lost card leaves the other cards alone', async () => {
