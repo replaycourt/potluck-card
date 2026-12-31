@@ -22,7 +22,7 @@ const PICTURE: PageView = {
 
 interface Step {
   h: string; p: string; go: string;
-  /** Whose phone has the button; without it the button stands beside the text. */
+  /** On whose phone this is tapped: the name stands before the text of the button, and that phone shows it too. */
   on?: 0 | 1;
   /** What the tap really does, and how one sees that it is done. */
   do?: Action; done?(view: TripView): boolean;
@@ -123,6 +123,9 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   const stuck = live && !gone && !mine && (step.do?.do === 'load' || step.do?.do === 'shop');
   const off = live && (busy || !!flight || moving || stop || paying || gone || stuck);
   const sends = [useSend((a) => act(demo!.who[0], a)), useSend((a) => act(demo!.who[1], a))], wrong = stuck ? t('This card is gone, and what was on it too. The pot is still there.') : note ?? sends[0].error ?? sends[1].error;
+  // The button is always at hand, the words are not: when something went wrong or has to be done first, they come into the window.
+  const heed = wrong ?? (blocked?.frozen && step.on !== undefined ? 'frozen' : null);
+  useEffect(() => { const box = top.current?.getBoundingClientRect(); if (heed && box && (box.top < 0 || box.top > innerHeight * 0.7)) top.current!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [heed]);
 
   const phone = (who: 0 | 1) => {
     const me = shown.members.find((m) => m.name === NAMES[who])!, other = (1 - who) as 0 | 1, own = cardOf(shown, who), theirs = cardOf(shown, other), bill = BILLS[who], turn = step.on === who;

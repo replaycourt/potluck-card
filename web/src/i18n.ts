@@ -5,6 +5,7 @@ import type { TripView } from '../../src/core/protocol.ts';
 import { de } from './de.ts';
 
 export type Lang = 'en' | 'de';
+/** A name of its own: under the old one, `potluck:lang`, German also stands where nobody chose it, from links that asked for it. */
 const KEPT = 'potluck:language';
 const pick = (): Lang => {
   const asked = new URLSearchParams(location.search).get('lang');
@@ -16,6 +17,8 @@ const pick = (): Lang => {
 };
 export const lang: Lang = pick();
 document.documentElement.lang = lang;
+/** The link to a trip. Who invites in German is read in German. */
+export const link = (code: string) => `${location.origin}/t/${code}${lang === 'de' ? '?lang=de' : ''}`;
 
 export function t(text: string, values: Record<string, string | number> = {}): string {
   const said = lang === 'de' && Object.hasOwn(de, text) ? de[text] : text;

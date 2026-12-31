@@ -31,6 +31,7 @@ const shot = async (name) => {
 const seen = async () => (await page.locator('.scene').innerText()).split('\n').filter((x) => x.trim() && !/^(Freeze|Karte sperren|If .* loses|Falls )/.test(x)).join('\n');
 try {
   await page.goto(`${base}/?lang=${lang}`); await page.evaluate(() => document.fonts.ready);
+  await page.locator('.words .btn').click(); // to the story: on a phone its button is only there while the story is in the window
   const forward = {}, press = (en, de) => page.getByRole('button', { name: say(en, de), exact: true }).click();
   for (let n = 1; n <= 11; n++) {
     await at(n); await shot(`story-${String(n).padStart(2, '0')}`);

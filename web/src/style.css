@@ -132,6 +132,8 @@ ul { list-style: none; padding: 0; }
   .scene { grid-template-columns: repeat(2, minmax(0, 1fr)); } .box { min-height: 0; }
 }
 @media (max-width: 900px) {
+  .go1 > .main { position: fixed; z-index: 8; left: var(--side); right: var(--side); bottom: calc(14px + env(safe-area-inset-bottom)); width: auto; transition: translate .25s, visibility .25s; } .go1:not(.near) > .main { translate: 0 180%; visibility: hidden; }
+  .stage:has(.main) { padding-bottom: 92px; } /* so that nothing ends up under it for good */
   .tell { grid-template-columns: minmax(0, 1fr); gap: 12px; min-height: 0; padding-bottom: 14px; } .go1 .hint, .go1 .btn:first-child:not(.line) { min-height: 60px; font-size: 18px; }
   .own-trip { flex-direction: column; align-items: stretch; padding: 20px; } .real { grid-template-columns: minmax(0, 1fr); }
 }
@@ -139,8 +141,6 @@ ul { list-style: none; padding: 0; }
   /* A phone's window is low: the button of each step has to be in it. */
   .top { flex-wrap: wrap; padding: 4px var(--side) 0; gap: 0 16px; } .brand, .right .lang { min-height: 44px; }
   .tell { position: relative; padding: 10px 0 12px; gap: 10px; } .tell h2 { font-size: 26px; margin: 2px 0 6px; } .tell p { font-size: 17px; line-height: 1.35; } .tell .point { font-size: 17px; padding: 9px 14px; }
-  .go1 > .main { position: fixed; z-index: 8; left: var(--side); right: var(--side); bottom: calc(14px + env(safe-area-inset-bottom)); width: auto; transition: translate .25s, visibility .25s; } .go1:not(.near) > .main { translate: 0 180%; visibility: hidden; }
-  .stage:has(.main) { padding-bottom: 92px; } /* so that nothing ends up under it for good */
   .tell .go1 .btn + .line:not(.below), .tell .point + .line { position: absolute; top: 0; right: 0; width: auto; min-height: 44px; padding: 0 0 0 20px; font-size: 16px; } .tell div:first-child { min-width: 0; } .tell small { display: block; min-height: 26px; padding-right: 150px; } .right { flex: 1; justify-content: space-between; gap: 12px; } .brand { font-size: 18px; gap: 7px; } .mark { width: 25px; height: 25px; }
   .test { font-size: 14px; padding: 3px 9px; }
   .scene { grid-template-columns: minmax(0, 1fr); gap: 14px; } .glass { min-height: 132px; } .sum { font-size: 42px; }
