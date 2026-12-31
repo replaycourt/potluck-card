@@ -4,8 +4,9 @@ import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { LiveModeError, takeNews, validSignature, Vibed, VibedError } from '../src/worker/vibed.ts';
-import { Devnet, walletAddress, masked } from '../src/worker/solana.ts';
-import { paysIn } from '../web/src/signing.ts';
+import { Devnet, USDC, walletAddress, masked } from '../src/worker/solana.ts';
+import { base58, paysIn, Tapped } from '../web/src/signing.ts';
+import { getAddressEncoder } from '@solana/kit';
 
 const answer = (body: unknown, status = 200) => (async () => Response.json(body, { status })) as unknown as typeof fetch;
 
@@ -81,14 +82,14 @@ const KEY = JSON.stringify([...Array(64)].map((_, i) => i + 1));
 const move = (chain: Devnet) => chain.prepare('T', [{ from: 'bank', to: 'pot', cents: 1 }], 'x', false);
 
 /** An entry to a network whose first block is `genesis()`; null means it has no answer right now. */
-async function network(genesis: () => string | null, refusal?: () => unknown) {
+async function network(genesis: () => string | null, refusal?: () => unknown, bank: [string, number] = ['9000000', 300_000_000]) {
   const asked: string[] = [];
   const server = createServer((req, res) => {
     let s = '';
     req.on('data', (d) => { s += d; }).on('end', () => {
       const { id, method } = JSON.parse(s) as { id: string; method: string };
       asked.push(method);
-      const result = method === 'getGenesisHash' ? genesis() : { context: { slot: 1 }, value: { blockhash: DEVNET, lastValidBlockHeight: 100 } };
+      const result = method === 'getGenesisHash' ? genesis() : method === 'getTokenAccountBalance' ? { context: { slot: 1 }, value: { amount: bank[0], decimals: 6, uiAmountString: '9' } } : method === 'getBalance' ? { context: { slot: 1 }, value: bank[1] } : { context: { slot: 1 }, value: { blockhash: DEVNET, lastValidBlockHeight: 100 } };
       res.statusCode = result === null ? 503 : 200;
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ jsonrpc: '2.0', id, ...(method === 'sendTransaction' && refusal ? { error: { code: -32002, message: 'Transaction simulation failed', data: { err: refusal(), logs: [], unitsConsumed: 1 } } } : { result }) }));
@@ -157,27 +158,44 @@ test('a wrong key is refused, a wrong address is a network that does not answer'
 
 // ---- a key of one's own: what the phone checks before it signs
 
-test('a phone signs only what takes from it what was tapped', async () => {
-  const { chain, close } = await network(() => DEVNET);
-  const phone = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']) as CryptoKeyPair, me = new Uint8Array(await crypto.subtle.exportKey('raw', phone.publicKey)), own = walletAddress(Buffer.from(me).toString('base64'))!;
-  const wallets = { 'member:m1': own } as const, bytes = (b64: string) => new Uint8Array(Buffer.from(b64, 'base64'));
-  const make = async (moves: Parameters<Devnet['prepare']>[1]) => chain.prepare('T', moves, 'chip in', true, wallets);
-  const good = await make([{ from: 'bank', to: 'member:m1', cents: 15000 }, { from: 'member:m1', to: 'pot', cents: 15000 }]), message = bytes(good.toSign!);
-  assert.equal(paysIn(message, me, 15000), true);
-  assert.equal(paysIn(message, me, 14999), false, 'another amount');
-  assert.equal(paysIn(message, new Uint8Array(32).fill(9), 15000), false, 'somebody else');
-  assert.equal(paysIn(message.subarray(0, message.length - 1), me, 15000), false, 'cut off'); assert.equal(paysIn(new Uint8Array(0), me, 15000), false); assert.equal(paysIn(new Uint8Array([...message, 0]), me, 15000), false, 'something behind it');
-  const twice = await make([{ from: 'bank', to: 'member:m1', cents: 30000 }, { from: 'member:m1', to: 'pot', cents: 15000 }, { from: 'member:m1', to: 'pot', cents: 15000 }]);
-  assert.equal(paysIn(bytes(twice.toSign!), me, 15000), false, 'taken twice');
-  // The signature fits this transaction and no other, and nobody else's is taken.
-  const sign = async (m: Uint8Array<ArrayBuffer>) => Buffer.from(await crypto.subtle.sign({ name: 'Ed25519' }, phone.privateKey, m)).toString('base64');
-  assert.notEqual(await chain.complete(good.wire, own, await sign(message)), good.wire);
-  await assert.rejects(chain.complete(good.wire, own, await sign(bytes(twice.toSign!)))); await assert.rejects(chain.complete(twice.wire, own, await sign(message))); await assert.rejects(chain.complete(good.wire, own, 'AAAA'));
-  assert.equal((await chain.prepare('T', [{ from: 'pot', to: 'member:m1', cents: 5 }], 'back', false, wallets)).toSign, undefined, 'to get something back nobody has to sign');
+/** A phone with a key of its own, and a trip that knows its address. `bank`: what the demo still has, in units and lamports. */
+async function phoneAndTrip(bank: [string, number] = ['9000000', 300_000_000]) {
+  const net = await network(() => DEVNET, undefined, bank), phone = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']) as CryptoKeyPair;
+  const me = walletAddress(Buffer.from(await crypto.subtle.exportKey('raw', phone.publicKey)).toString('base64'))!, wallets = { 'member:m1': me } as const, pot = await net.chain.addressOf('T', 'pot');
+  return { ...net, me, pot, wallets, make: (moves: Parameters<Devnet['prepare']>[1]) => net.chain.prepare('T', moves, 'chip in', true, wallets), sign: async (m: Uint8Array<ArrayBuffer>) => Buffer.from(await crypto.subtle.sign({ name: 'Ed25519' }, phone.privateKey, m)).toString('base64') };
+}
+const bytes = (b64: string) => new Uint8Array(Buffer.from(b64, 'base64'));
+const chipIn = (cents: number, to: 'pot' | 'member:m2' = 'pot') => [{ from: 'bank', to: 'member:m1', cents }, { from: 'member:m1', to, cents }] as const;
+
+test('a phone signs only what takes from it what was tapped, into the pot of its trip', async () => {
+  const { me, pot, make, close } = await phoneAndTrip(), good = await make([...chipIn(15000)]), message = bytes(good.toSign!);
+  assert.equal(base58(bytes(Buffer.from(message.subarray(5, 37)).toString('base64'))).length > 30, true); assert.equal(paysIn(message, me, 15000, pot), true);
+  assert.equal(paysIn(message, me, 14999, pot), false, 'another amount'); assert.equal(paysIn(message, pot, 15000, pot), false, 'somebody else'); assert.equal(paysIn(message, me, 15000, me), false, 'another pot');
+  assert.equal(paysIn(message.subarray(0, message.length - 1), me, 15000, pot), false, 'cut off'); assert.equal(paysIn(new Uint8Array(0), me, 15000, pot), false); assert.equal(paysIn(new Uint8Array([...message, 0]), me, 15000, pot), false, 'something behind it');
+  assert.equal(paysIn(bytes((await make([...chipIn(15000, 'member:m2')])).toSign!), me, 15000, pot), false, 'into another account');
+  assert.equal(paysIn(bytes((await make([{ from: 'bank', to: 'member:m1', cents: 30000 }, { from: 'member:m1', to: 'pot', cents: 15000 }, { from: 'member:m1', to: 'pot', cents: 15000 }])).toSign!), me, 15000, pot), false, 'taken twice');
+  // Other money than test USDC: the same message with another mint in it.
+  const at = Buffer.from(message).indexOf(Buffer.from(getAddressEncoder().encode(USDC))), other = new Uint8Array(message); assert.ok(at > 0); other[at] ^= 1; assert.equal(paysIn(other, me, 15000, pot), false, 'another kind of money');
   close();
+});
+
+test('a signature fits one transaction and one key', async () => {
+  const { chain, me, wallets, make, sign, close } = await phoneAndTrip(), good = await make([...chipIn(15000)]), other = await make([...chipIn(100)]);
+  assert.notEqual(await chain.complete(good.wire, me, await sign(bytes(good.toSign!))), good.wire);
+  await assert.rejects(chain.complete(good.wire, me, await sign(bytes(other.toSign!)))); await assert.rejects(chain.complete(other.wire, me, await sign(bytes(good.toSign!)))); await assert.rejects(chain.complete(good.wire, me, 'AAAA'));
+  assert.equal((await chain.prepare('T', [{ from: 'pot', to: 'member:m1', cents: 5 }], 'back', true, wallets)).toSign, undefined, 'to get something back nobody has to sign');
+  close();
+});
+
+test('when the demo runs low nobody pays in with a key of their own, and everybody else still does', async () => {
+  for (const bank of [['4999999', 300_000_000], ['9000000', 99_999_999]] as [string, number][]) { const { chain, make, close } = await phoneAndTrip(bank); await assert.rejects(make([...chipIn(100)]), (e) => (e as { noRoom?: boolean }).noRoom === true); assert.ok((await chain.prepare('T', [...chipIn(100)], 'x', true)).wire); close(); }
+});
+
+test('one tap is good for one signature, of that amount and on that trip', () => {
+  const t = new Tapped(); assert.equal(t.take('A', 100), false); t.add('A', 100); assert.equal(t.take('A', 200), false); assert.equal(t.take('B', 100), false); assert.equal(t.take('A', 100), true); assert.equal(t.take('A', 100), false);
 });
 
 test('what is no public key is no address', () => {
   for (const odd of [undefined, null, 7, '', 'AAAA', 'x'.repeat(44), {}]) assert.equal(walletAddress(odd), null);
-  assert.equal(walletAddress(Buffer.alloc(32).toString('base64')), '11111111111111111111111111111111');
+  assert.equal(walletAddress(Buffer.alloc(32).toString('base64')), '11111111111111111111111111111111'); assert.equal(base58(new Uint8Array(32)), '11111111111111111111111111111111'); assert.equal(base58(getAddressEncoder().encode(USDC)), USDC);
 });

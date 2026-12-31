@@ -8,6 +8,7 @@ import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
 import { afterwards, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
 import { areFamilies, billAgain, type Typed, heldUp, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
+import { tappedPayIn, tookBack } from './wallet.ts';
 
 type Send = (action: Action) => Promise<unknown>;
 
@@ -172,7 +173,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
   const has = view.members.reduce((s, m) => s + m.left, 0), sofar = (first || open) && ok && !me.left && has < paidIn(view) ? partSoFar(view, has, me.id, cents) : 0;
   const card = ownCard(view, me.id), kept = card ? onCardAtEnd(view, card).own : 0;
   const others = view.cards.reduce((s, c) => s + (c.closed ? 0 : c.owes), 0), holding = view.cards.filter((c) => !c.closed && c.owes > 0).length; // what the others would lose if the trip ended now
-  const pay = async () => { if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } };
+  const pay = async () => { tappedPayIn(view.code, cents!); if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } else tookBack(view.code, cents!); };
   return <section class="payin">
     {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={last} />}</p>}
     {!sending && last?.own && last.state === 'confirmed' && <p class="note">{t('For experts: this phone signed it with a key that only this phone has.')}</p>}

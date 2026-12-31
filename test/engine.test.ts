@@ -22,7 +22,7 @@ class FakeChain implements Chain {
   looks = 0;
   /** How often the network was asked. */
   calls = 0;
-  private wires: Record<string, { moves: Move[]; memo: string; state: 'new' | 'confirmed'; looks?: number }> = {};
+  private wires: Record<string, { moves: Move[]; memo: string; state: 'new' | 'confirmed' | 'failed'; looks?: number }> = {};
   async addressOf(_t: string, p: string) { return `addr-${p}`; }
   async prepare(_t: string, moves: Move[], memo: string, _create?: boolean, wallets: Wallets = {}) {
     this.calls++;
@@ -34,7 +34,11 @@ class FakeChain implements Chain {
     return { signature: id, wire: id, ...(open ? { toSign: `sign ${id}` } : {}) };
   }
   private unsigned = new Set<string>();
-  async complete(wire: string, owner: string, signature: string) { if (signature !== `${owner}: sign ${wire}`) throw new Error('no'); this.unsigned.delete(wire); return wire; }
+  /** Transactions the network takes and then finds wrong. */
+  fails: (moves: Move[]) => boolean = () => false;
+  /** Set: looking at a signature waits for it. */
+  slow: Promise<void> | null = null;
+  async complete(wire: string, owner: string, signature: string) { await this.slow; if (signature !== `${owner}: sign ${wire}`) throw new Error('no'); this.unsigned.delete(wire); return wire; }
   async send(id: string) {
     this.calls++;
     const w = this.wires[id];
@@ -45,13 +49,14 @@ class FakeChain implements Chain {
     if (w.looks !== undefined) return; // sent again while it is landing
     w.looks = this.looks;
     assert.equal(w.state, 'new', 'a transaction lands once');
+    if (this.fails(w.moves)) { w.state = 'failed'; return; }
     for (const m of w.moves) {
       assert.ok((this.balance[m.from] ?? 0) >= m.cents, `${m.from} has too little on chain`);
       this.balance[m.from] -= m.cents; this.balance[m.to] = (this.balance[m.to] ?? 0) + m.cents;
     }
     w.state = 'confirmed'; this.sent.push(w);
   }
-  async status(id: string) { const w = this.wires[id]; this.calls++; if (w.looks) { w.looks--; return 'waiting' as const; } const s = w.state; return s === 'confirmed' ? s : 'waiting' as const; }
+  async status(id: string) { const w = this.wires[id]; this.calls++; if (w.looks) { w.looks--; return 'waiting' as const; } const s = w.state; return s === 'new' ? 'waiting' as const : s; }
 }
 
 const net = () => new VibedError(0, 'NETWORK', 'timeout');
@@ -114,7 +119,7 @@ async function setup(over: { vibed?: FakeVibed | null; chain?: FakeChain | null;
     if (!drivers.has(x)) drivers.set(x, new Driver(x, { now: () => clock.t, sleep: async (ms) => { clock.t += ms; }, alarm: (at) => { clock.alarm = at; }, log: (l) => logs.push(l) }, async () => { over_.removed++; store.json = ''; }));
     await drivers.get(x)!.wake();
     // Pauses of a network that is left alone for some seconds: the alarm goes on with it.
-    while (x.s.chain.length && clock.alarm - clock.t < 10_000) { clock.t = Math.max(clock.t, clock.alarm); await drivers.get(x)!.wake(); }
+    while (x.s.chain.length && clock.alarm - clock.t <= 15_000) { clock.t = Math.max(clock.t, clock.alarm); await drivers.get(x)!.wake(); }
   };
   /** Lets the time pass until the alarm rings, and answers it. */
   const ring = async (x = e) => { clock.t = Math.max(clock.t, clock.alarm); await idle(x); };
@@ -1832,4 +1837,43 @@ test('at most six keys per trip, and none without the network', async () => {
   const s = await setup({ pays: [0] }); for (let i = 0; i < 8; i++) await s.e.join(`F${i}`, undefined, `Phone${i}`);
   assert.equal(Object.keys(s.e.s.wallets!).length, 6);
   const off = await setup({ chain: null, pays: [0] }), j = await off.e.join('Kim', undefined, 'KimsPhone'); await off.e.act(j.member, { do: 'pay', cents: 5000 }); await off.idle(); assert.equal(off.e.view().receipts.at(-1)!.state, 'offline');
+});
+
+/** Paid from the address the demo keeps, on the network, once, and the trip is still on it. */
+function paidWithoutKey(s: Awaited<ReturnType<typeof withKey>>, id: string, e = s.e) {
+  const r = e.view().receipts.find((x) => x.id === id)!; assert.deepEqual([r.state, r.own, r.toSign, e.view().chain, e.view().pot], ['confirmed', undefined, undefined, 'devnet', 19000]);
+  assert.equal(s.chain.balance.pot, 19000, 'once'); assert.equal(s.chain.balance.KimsPhone ?? 0, 0);
+}
+
+test('a key that is trouble costs the trip nothing: refused, not to be prepared, or refused by the network after it was signed', async () => {
+  { const s = await withKey(), prepare = s.chain.prepare.bind(s.chain); s.chain.prepare = async (...a) => { if (Object.keys(a[4] ?? {}).length) throw new Error('two signers with one address'); return prepare(...a); };
+    await s.pay(); await s.idle(); paidWithoutKey(s, s.e.view().receipts.at(-1)!.id); }
+  { const s = await withKey(), prepare = s.chain.prepare.bind(s.chain); s.chain.prepare = async (...a) => { if (Object.keys(a[4] ?? {}).length) throw Object.assign(new Error('low'), { noRoom: true }); return prepare(...a); };
+    const t0 = s.clock.t; await s.pay(); await s.idle(); paidWithoutKey(s, s.e.view().receipts.at(-1)!.id); assert.ok(s.clock.t - t0 < 3000, 'at once'); }
+  { const s = await withKey(); s.chain.fails = (m) => m.some((x) => x.from === 'KimsPhone' as Move['from']); await s.pay(); const r = await s.untilAsked(); await s.sign(r); await s.idle(); paidWithoutKey(s, r.id); }
+  { const s = await withKey(); s.chain.refuses = (m) => m.some((x) => x.from === 'KimsPhone' as Move['from']); await s.pay(); const r = await s.untilAsked(); await s.sign(r); await s.idle(); paidWithoutKey(s, r.id); }
+});
+
+test('an address of the demo itself is nobody\'s phone', async () => {
+  const s = await setup({ pays: [0] }); await s.e.join('A', undefined, 'addr-bank'); await s.e.join('B', undefined, 'addr-pot'); assert.deepEqual(s.e.s.wallets, {});
+});
+
+test('a signature that is still looked at when the time is up pays nothing twice', async () => {
+  const s = await withKey(); await s.pay(); const r = await s.untilAsked(); let go = () => {}; s.chain.slow = new Promise((f) => { go = f; });
+  const late = s.sign(r); s.clock.t += 15_000; await s.e.step(); go(); await late.catch(() => {}); await s.idle(); paidWithoutKey(s, r.id);
+});
+
+test('a restart, and then the phone stays silent', async () => {
+  const s = await withKey(); await s.pay(); const r = await s.untilAsked(), again = s.restart(); s.clock.t += 15_000; await s.idle(again); paidWithoutKey(s, r.id, again);
+});
+
+test('a trip saved before there were such keys goes on as it was', async () => {
+  const s = await setup({ pays: [10000], card: false }), old = JSON.parse(s.store.json) as TripState; delete old.wallets;
+  const e = new Engine(old, s.deps), j = await e.join('Kim', undefined, 'KimsPhone'); delete e.s.wallets; await e.act(j.member, { do: 'pay', cents: 9000 }); await s.idle(e); await e.act(s.who[0], { do: 'settle' }); await s.idle(e);
+  assert.ok(e.view().receipts.every((r) => r.state === 'confirmed'));
+});
+
+test('an address of somebody\'s own that takes nothing any more keeps nobody else from getting their money back', async () => {
+  const s = await withKey(); await s.pay(); await s.sign(await s.untilAsked()); await s.idle(); s.chain.refuses = (m) => m.some((x) => x.to === 'KimsPhone' as Move['to']);
+  await s.e.act(s.who[0], { do: 'settle' }); await s.idle(); const back = s.e.view().receipts.filter((r) => r.kind === 'back'); assert.deepEqual(back.map((r) => [r.members, r.state]).sort(), [[[s.who[0]], 'confirmed'], [[s.kim], 'offline']].sort());
 });

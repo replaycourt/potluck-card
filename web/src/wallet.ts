@@ -2,8 +2,8 @@
 // it can only be asked to sign. Where a browser cannot do that, the demo pays in as it does for everyone else.
 import { useEffect, useRef } from 'preact/hooks';
 import type { Joined, TripView } from '../../src/core/protocol.ts';
-import { act } from './api.ts';
-import { paysIn } from './signing.ts';
+import { act, ApiFailure } from './api.ts';
+import { base58, paysIn, Tapped } from './signing.ts';
 
 const toBytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)), toBase64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const asked = <T,>(r: IDBRequest<T>) => new Promise<T>((done, fail) => { r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
@@ -26,15 +26,22 @@ const own = () => kept ??= (async () => {
 /** The public half, for joining a trip. Nobody waits long for it. */
 export const ownKey = async (): Promise<string | undefined> => { const k = await Promise.race([own(), new Promise<null>((r) => setTimeout(() => r(null), 1500))]); return k ? toBase64(k.raw.buffer) : undefined; };
 
-/** Signs what this person pays in as soon as the server has it ready: they have tapped "Pay in" for exactly that. */
+const tapped = new Tapped();
+/** Somebody has tapped "Pay in" for this much. Said before the server hears of it: its question may be quicker than its answer. */
+export const tappedPayIn = (trip: string, cents: number) => tapped.add(trip, cents);
+export const tookBack = (trip: string, cents: number) => { tapped.take(trip, cents); };
+
+/** Signs what this person has tapped as soon as the server has it ready: that much, once, into the pot of this trip. */
 export function useSigning(view: TripView | null, who: Joined | null): void {
-  const done = useRef(new Set<string>());
+  const seen = useRef(new Set<string>());
   useEffect(() => {
-    for (const r of view?.receipts ?? []) if (who && r.toSign && r.members?.[0] === who.member && !done.current.has(r.toSign)) {
-      done.current.add(r.toSign);
+    for (const r of view?.receipts ?? []) if (view && who && r.toSign && r.members?.[0] === who.member && !seen.current.has(r.toSign)) {
+      seen.current.add(r.toSign); if (!tapped.take(view.code, r.cents)) continue; // nobody has tapped for that here: it stays unsigned, and the server goes on without
       void own().then(async (k) => {
-        const message = toBytes(r.toSign!); if (!k || !paysIn(message, k.raw, r.cents)) return; // not what was tapped: then it stays unsigned
-        await act(who, { do: 'sign', receipt: r.id, signature: toBase64(await crypto.subtle.sign({ name: 'Ed25519' }, k.pair.privateKey, message)) });
+        const message = toBytes(r.toSign!); if (!k || !paysIn(message, base58(k.raw), r.cents, view.potAddress ?? '')) return;
+        const signature = toBase64(await crypto.subtle.sign({ name: 'Ed25519' }, k.pair.privateKey, message));
+        // Without a connection it is sent again: the same signature, for as long as the server waits.
+        for (let i = 0; i < 10; i++) try { await act(who, { do: 'sign', receipt: r.id, signature }); return; } catch (e) { if (!(e instanceof ApiFailure) || !['OFFLINE', 'HTTP', 'INTERNAL'].includes(e.code)) return; await new Promise((x) => setTimeout(x, 1200)); }
       }).catch(() => { /* the server goes on without it after a while */ });
     }
   }, [view, who]);

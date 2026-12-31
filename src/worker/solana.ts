@@ -13,6 +13,8 @@ import { getAddMemoInstruction } from '@solana-program/memo';
 
 export const USDC: Address = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'); // Circle's test USDC
 const DECIMALS = 6;
+/** Below this nobody pays in with a key of their own: 5 test USDC, about fourteen class trips at once, and 0.1 SOL for accounts and fees. */
+const KEEP_USDC = 5_000_000n, KEEP_SOL = 100_000_000n;
 /**
  * $1 in the demo moves 0.0001 test USDC: one demo cent is the smallest unit there is. A class
  * trip holds $3,600 of it for as long as it is open, and all trips live on what the demo has.
@@ -83,6 +85,8 @@ export class Devnet {
   async prepare(trip: string, moves: Move[], memo: string, create: boolean, wallets: Wallets = {}): Promise<Prepared> {
     const bank = await this.signer(trip, 'bank');
     const who = async (p: Party): Promise<TransactionSigner> => (wallets[p] ? createNoopSigner(address(wallets[p])) : this.signer(trip, p));
+    // What goes to an address of somebody's own does not come home after the trip. The demo keeps enough for all the others.
+    if (moves.some((m) => m.from !== 'bank' && wallets[m.from]) && !await this.room(bank.address)) throw Object.assign(new Error('The demo keeps the rest of its test money for payments that come back.'), { noRoom: true });
     const ix: Instruction[] = [];
     const made = new Set<string>();
     for (const m of moves) {
@@ -96,6 +100,15 @@ export class Devnet {
     }
     ix.push(getAddMemoInstruction({ memo }));
     return this.sign(bank, ix, moves.some((m) => wallets[m.from]));
+  }
+
+  private roomSeen: { at: number; there: boolean } | undefined;
+  /** Is there enough in the bank to give some away for good? Asked once a minute. */
+  private async room(bank: Address): Promise<boolean> {
+    if (this.roomSeen && Date.now() - this.roomSeen.at < 60_000) return this.roomSeen.there;
+    const [{ value: money }, { value: sol }] = await Promise.all([this.rpc.getTokenAccountBalance(await this.ata(bank), { commitment: 'confirmed' }).send(this.limit()), this.rpc.getBalance(bank, { commitment: 'confirmed' }).send(this.limit())]);
+    this.roomSeen = { at: Date.now(), there: BigInt(money.amount) >= KEEP_USDC && sol >= KEEP_SOL };
+    return this.roomSeen.there;
   }
 
   /** Puts the signature of a phone where it belongs. Throws when it is not one for exactly this transaction. */
