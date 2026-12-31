@@ -376,6 +376,7 @@ export const de: Record<string, string> = {
   'Pay in first, then you can take a card.': 'Zahle zuerst ein, dann kannst du dir eine Karte nehmen.',
   'Please type an amount, such as 25 or 25.50.': 'Bitte einen Betrag eintippen, zum Beispiel 25 oder 25,50.',
   'There is {amount} on the card. Type in what the bill is, then you can pay it.': 'Auf der Karte sind {amount}. Tippe ein, was die Rechnung kostet, dann kannst du bezahlen.',
+  '{amount} that belongs to everyone is on cards right now. What is not spent of it does not come back.': '{amount}, die allen gehören, sind gerade auf Karten. Was davon nicht ausgegeben wird, kommt nicht zurück.',
   '{amount} that belongs to everyone is on a card right now. What is not spent of it does not come back.': '{amount}, die allen gehören, sind gerade auf einer Karte. Was davon nicht ausgegeben wird, kommt nicht zurück.',
   'Pick an amount between $0.50 and $5,000.': 'Wähle einen Betrag zwischen 0,50\u00a0$ und 5.000\u00a0$.',
   'The card is frozen. Unfreeze it first.': 'Die Karte ist gesperrt. Entsperre sie zuerst.',
