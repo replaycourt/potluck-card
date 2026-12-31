@@ -136,7 +136,8 @@ function TripPage({ code }: { code: string }) {
 }
 
 const trip = location.pathname.match(/^\/t\/([A-Za-z0-9]{8})\/?$/);
-render(<><CardParts />{trip ? <TripPage code={trip[1].toUpperCase()} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, document.getElementById('app')!);
+const app = document.getElementById('app')!; app.replaceChildren(); // the hint for a page that stays empty goes
+render(<><CardParts />{trip ? <TripPage code={trip[1].toUpperCase()} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, app);
 // The program is there: the tries of the front door (web/public/_worker.js) to load it begin at zero again. Only the
 // style sheet can still be missing while a new version is on its way: then the page loads once more, as it does there.
 try {

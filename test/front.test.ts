@@ -31,3 +31,9 @@ test('the folder of the files is the same for the build, for how long they are k
   const read = (f: string) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
   assert.match(read('vite.config.ts'), /assetsDir: 'files'/); assert.match(read('public/_headers'), /^\/files\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m); assert.match(read('public/_worker.js'), /startsWith\('\/files\/'\)/);
 });
+
+test('the page itself counts its tries like the front door, and takes the hint away before it draws', () => {
+  const main = readFileSync(new URL('../web/src/main.tsx', import.meta.url), 'utf8'), door = readFileSync(new URL('../web/public/_worker.js', import.meta.url), 'utf8');
+  for (const [source, n] of [[main, 'tries'], [door, 'n']] as const) for (const part of ["getItem('again')", "setItem('again', String(" + n + ' + 1))', n + ' < 5', '800 * (' + n + ' + 1)']) assert.ok(source.includes(part), part);
+  assert.ok(main.indexOf('app.replaceChildren()') > 0 && main.indexOf('app.replaceChildren()') < main.indexOf('render(<>'));
+});
