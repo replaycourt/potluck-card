@@ -190,7 +190,7 @@ export function Invite({ title, text, url, hidden }: { title: string; text: stri
     <div>
       <h3>{title}</h3>
       <p>{text}</p>
-      {!hidden && <p class="url">{url.replace(/^https?:\/\/|[^/]*$/g, '')}<wbr /><span>{url.replace(/.*\//, '')}</span></p>}
+      {!hidden && <p class="url">{url.replace(/^https?:\/\/|[^/]*$/g, '')}<wbr /><span>{url.replace(/.*\/|\?.*/g, '')}</span></p>}
       <div class="two">
         <button type="button" class="btn soft" onClick={copy}>{copied ? t('Copied') : t('Copy the link')}</button>
         {'share' in navigator && <button type="button" class="btn soft" onClick={() => navigator.share({ title: 'Potluck Card', url }).catch(() => {})}>{t('Send')}</button>}

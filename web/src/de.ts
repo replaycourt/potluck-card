@@ -58,7 +58,6 @@ export const de: Record<string, string> = {
   'Every family gets {amount} back.': 'Jede Familie bekommt {amount} zurück.',
   'Of their {each}, every family has spent {trip} on accommodation and bus, and {costs} on the two cards and the fees.': 'Von ihren {each} hat jede Familie {trip} für Unterkunft und Bus ausgegeben und {costs} für die zwei Karten und die Gebühren.',
   'Once more from the start': 'Noch einmal von vorn',
-  'Tap the yellow button on {of} phone.': 'Tippe auf {of} Handy auf den gelben Knopf.',
   '{of} card is frozen. To go on, unfreeze it on {other} phone.': '{of} Karte ist gesperrt. Zum Weitermachen auf {other} Handy entsperren.',
   'That would work too. In this story Ms Weber goes first, and Mr Klein has his turn later.': 'Das ginge auch. In dieser Geschichte macht Frau Weber den Anfang, Herr Klein kommt später dran.',
   'The test service is slow right now. It goes on by itself.': 'Der Testdienst ist gerade langsam. Es geht von selbst weiter.',

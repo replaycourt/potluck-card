@@ -58,7 +58,7 @@ ul { list-style: none; padding: 0; }
 
 /* start page */
 .stage { max-width: 1420px; margin: 0 auto; padding: 0 var(--side); }
-.tell { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 40px; align-items: center; min-height: 176px; padding: 14px 0 18px; border-top: 2px solid rgba(16, 48, 43, .18); }
+.tell { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 40px; align-items: start; min-height: 176px; padding: 14px 0 18px; border-top: 2px solid rgba(16, 48, 43, .18); }
 .tell small { font-size: 16px; font-weight: 700; color: var(--dim); }
 .tell h2 { font-size: clamp(28px, 2.8vw, 40px); line-height: 1.08; letter-spacing: -.03em; margin: 4px 0 8px; }
 .tell p { font-size: clamp(18px, 1.45vw, 20px); line-height: 1.4; max-width: 42em; }
@@ -139,6 +139,8 @@ ul { list-style: none; padding: 0; }
   /* A phone's window is low: the button of each step has to be in it. */
   .top { flex-wrap: wrap; padding: 4px var(--side) 0; gap: 0 16px; } .brand, .right .lang { min-height: 44px; }
   .tell { position: relative; padding: 10px 0 12px; gap: 10px; } .tell h2 { font-size: 26px; margin: 2px 0 6px; } .tell p { font-size: 17px; line-height: 1.35; } .tell .point { font-size: 17px; padding: 9px 14px; }
+  .go1 > .main { position: fixed; z-index: 8; left: var(--side); right: var(--side); bottom: calc(14px + env(safe-area-inset-bottom)); width: auto; transition: translate .25s, visibility .25s; } .go1:not(.near) > .main { translate: 0 180%; visibility: hidden; }
+  .stage:has(.main) { padding-bottom: 92px; } /* so that nothing ends up under it for good */
   .tell .go1 .btn + .line:not(.below), .tell .point + .line { position: absolute; top: 0; right: 0; width: auto; min-height: 44px; padding: 0 0 0 20px; font-size: 16px; } .tell div:first-child { min-width: 0; } .tell small { display: block; min-height: 26px; padding-right: 150px; } .right { flex: 1; justify-content: space-between; gap: 12px; } .brand { font-size: 18px; gap: 7px; } .mark { width: 25px; height: 25px; }
   .test { font-size: 14px; padding: 3px 9px; }
   .scene { grid-template-columns: minmax(0, 1fr); gap: 14px; } .glass { min-height: 132px; } .sum { font-size: 42px; }
@@ -150,5 +152,3 @@ ul { list-style: none; padding: 0; }
   .screen, .strip { padding-left: 16px; padding-right: 16px; } .invite { padding: 12px; gap: 12px; } .screen .qr, .join .qr { width: 92px; height: 92px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .hint { box-shadow: 0 0 0 5px rgba(16, 48, 43, .35); } }
-/* A low window: the button that pulses has to be in it, the line that says so may go. With a frozen card no button pulses: then the line is the only one that tells how to go on. */
-@media (max-width: 700px) and (max-height: 700px) { .tell .point:not(.stop) { display: none; } }

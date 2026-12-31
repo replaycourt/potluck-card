@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ours, t } from './i18n.ts';
+import { lang, ours, t } from './i18n.ts';
 import { unusedCards, type Taken } from './reading.ts';
 import { FAMILIES, EACH, COMPANIONS, TRIP } from '../../src/core/example.ts';
 import type { Action, ApiError, Created, Joined, TripView } from '../../src/core/protocol.ts';
@@ -32,7 +32,7 @@ export async function startDemo(): Promise<Demo> {
 }
 
 /** The two links of a trip. The key stands behind the #: browsers never send that part to a server. */
-export const familyLink = (code: string) => `${location.origin}/t/${code}`;
+export const familyLink = (code: string) => `${location.origin}/t/${code}${lang === 'de' ? '?lang=de' : ''}`; // who invites in German is read in German
 export const companionLink = (code: string, key: string) => `${familyLink(code)}#k=${key}`;
 export const keyInLink = () => location.hash.match(/^#k=([\w-]+)$/)?.[1];
 

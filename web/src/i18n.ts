@@ -1,18 +1,18 @@
-// English is written in the code, German comes from de.ts. The page starts in English, and in
-// German where the browser is German; the link at the top changes it for good.
+// English is written in the code, German comes from de.ts. The page starts in English, whatever the
+// browser speaks; the link at the top changes it for good.
 import { COMPANIONS, TRIP, WORDS } from '../../src/core/example.ts';
 import type { TripView } from '../../src/core/protocol.ts';
 import { de } from './de.ts';
 
 export type Lang = 'en' | 'de';
+const KEPT = 'potluck:language';
 const pick = (): Lang => {
   const asked = new URLSearchParams(location.search).get('lang');
   try {
-    if (asked === 'de' || asked === 'en') localStorage.setItem('potluck:lang', asked);
-    const kept = asked ?? localStorage.getItem('potluck:lang');
-    if (kept) return kept === 'de' ? 'de' : 'en';
-  } catch { if (asked) return asked === 'de' ? 'de' : 'en'; }
-  return /^de\b/i.test(navigator.language) ? 'de' : 'en';
+    if (asked === 'de' || asked === 'en') localStorage.setItem(KEPT, asked);
+    const kept = asked ?? localStorage.getItem(KEPT);
+    return kept === 'de' ? 'de' : 'en';
+  } catch { return asked === 'de' ? 'de' : 'en'; }
 };
 export const lang: Lang = pick();
 document.documentElement.lang = lang;

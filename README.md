@@ -66,7 +66,7 @@ The story on the start page is not a film. Every tap acts on a trip of its own o
 
 ## Two languages
 
-English is written in the code, German comes from `web/src/de.ts` through `t()` in `web/src/i18n.ts`. The page starts in English, and in German where the browser is German. `test/texts.test.ts` checks that no text is missing and none is left over.
+English is written in the code, German comes from `web/src/de.ts` through `t()` in `web/src/i18n.ts`. The page starts in English for everybody; the link at the top changes it, and links that are sent from the German page open in German. `test/texts.test.ts` checks that no text is missing and none is left over.
 
 ## Known limits
 

@@ -137,19 +137,24 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
         {own?.notice && !end && <li>{t(own.notice)}</li>}
       </ul>
       {live && theirs && !end && demo && theirs.can.freeze && <OtherCard view={view} me={me} card={theirs} on={sends[who]} brief />}
-      {turn ? <button type="button" class={`btn big ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{moving && step.do?.do === 'load' ? t('The money is on its way') : busy ? t('One moment') : step.go}</button>
+      {turn ? <button type="button" class={`btn ${asked || busy || moving ? 'big' : 'soft'}`} onClick={go} disabled={off}>{step.go}</button>
         : n > 0 && !end && !own && <button type="button" class="btn soft" onClick={() => setNote(t('That would work too. In this story Ms Weber goes first, and Mr Klein has his turn later.'))}>{TAKE}</button>}
     </section>;
   };
-  const asking = step.on === undefined ? '' : stop ? t('{of} card is frozen. To go on, unfreeze it on {other} phone.', { of: of(NAMES[step.on]), other: of(NAMES[1 - step.on]) }) : t('Tap the yellow button on {of} phone.', { of: of(NAMES[step.on]) });
+  // The one button that goes on stands in the same place at every step. On whose phone it is tapped stands before it, and there it lights up.
+  const [near, setNear] = useState(false);
+  // On a phone that button lies at the lower edge of the window for as long as the story is in it.
+  useEffect(() => { const eye = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: '-45% 0px -35% 0px' }); eye.observe(top.current!.closest('.stage')!); return () => eye.disconnect(); }, []);
+  const says = paying ? t('The families are paying in') : moving && step.do?.do === 'load' ? t('The money is on its way') : busy ? t('One moment') : step.on === undefined ? step.go : `${NAMES[step.on]}: ${step.go}`;
   return <>
     <div class="tell" ref={top}>
       <div aria-live="polite"><small>{t('How it works: {n} of {all}', { n: n + 1, all: STEPS.length })}</small><h2>{step.h}</h2><p>{wrong ?? (slow && (busy || moving || paying) ? t('The test service is slow right now. It goes on by itself.') : step.p)}</p></div>
-      <div class="go1">
-        {gone || stuck ? <button type="button" class="btn hint" onClick={onAgain}>{t('Once more from the start')}</button>
-          : end ? <><button type="button" class="btn hint" onClick={onFree}>{t('Try it yourself')}</button><button type="button" class="btn line below" onClick={onAgain}>{t('Once more from the start')}</button></>
+      <div class={`go1 ${near ? 'near' : ''}`}>
+        {gone || stuck ? <button type="button" class="btn big main hint" onClick={onAgain}>{t('Once more from the start')}</button>
+          : end ? <><button type="button" class="btn big main hint" onClick={onFree}>{t('Try it yourself')}</button><button type="button" class="btn line below" onClick={onAgain}>{t('Once more from the start')}</button></>
           : <>
-            {step.on !== undefined ? <p class={`point ${stop ? 'stop' : ''}`}>{asking}</p> : <button type="button" class={`btn ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{paying ? t('The families are paying in') : busy ? t('One moment') : step.go}</button>}
+            <button type="button" class={`btn big main ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{says}</button>
+            {stop && step.on !== undefined && <p class="point">{t('{of} card is frozen. To go on, unfreeze it on {other} phone.', { of: of(NAMES[step.on]), other: of(NAMES[1 - step.on]) })}</p>}
             {n > 0 && <button type="button" class="btn line" disabled={busy || waiting || !!flight} onClick={() => { setNote(null); sends.forEach((s) => s.clear()); setN(n - 1); }}>{t('Back')}</button>}
           </>}
       </div>
@@ -199,7 +204,7 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
       <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This trip has ended.') : view.settled ? t('The trip is over.') : error && !ready ? t('It has not started yet.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
         <p>{error ?? (view.settled ? (view.settling ? t('What was left is on its way back to the families. Do you want to try something else?') : t('What was left is back with the families. Do you want to try something else?')) : ready ? t('Take a card, fetch the money for a bill and pay it. Freeze a card, or report it as lost. The families see everything.') : t('One moment, then it is your turn.'))}</p></div>
       <div class="go1">
-        {error || gone || view.settled ? <button type="button" class="btn hint" onClick={error && !demo ? start : onAgain}>{error && !demo ? t('Try again') : t('Start over')}</button> : null}
+        {error || gone || view.settled ? <button type="button" class="btn big hint" onClick={error && !demo ? start : onAgain}>{error && !demo ? t('Try again') : t('Start over')}</button> : null}
         <button type="button" class={`btn line ${error || gone || view.settled ? 'below' : ''}`} onClick={onStory}>{t('Show me again how it works')}</button>
       </div>
     </div>
