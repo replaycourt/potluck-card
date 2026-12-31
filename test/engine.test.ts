@@ -1866,6 +1866,14 @@ test('a key that was not used in the end gives its place to somebody else', asyn
   const s = await withKey(), wallet = () => s.e.s.wallets![s.kim]; await s.pay(); await s.untilAsked(); assert.equal(wallet().counts, true); await s.idle(); assert.deepEqual([wallet().counts, wallet().silent], [undefined, true]);
 });
 
+test('the place of a key that was used stays taken, and one that was given back goes to the seventh', async () => {
+  { const s = await withKey(), wallet = () => s.e.s.wallets![s.kim]; await s.pay(); await s.sign(await s.untilAsked()); await s.idle(); await s.e.act(s.kim, { do: 'pay', cents: 1000 }); await s.untilAsked(); await s.idle(); assert.deepEqual([wallet().used, wallet().counts, wallet().silent], [true, true, true]); }
+  const s = await setup({ pays: [0], card: false }), all: Awaited<ReturnType<Engine['join']>>[] = []; for (let i = 0; i < 7; i++) all.push(await s.e.join(`F${i}`, undefined, `Phone${i}`));
+  const asked = () => s.e.view().receipts.find((r) => r.toSign);
+  for (const [i, j] of all.entries()) { await s.e.act(j.member, { do: 'pay', cents: 1000 }); for (let k = 0; k < 3 && !asked(); k++) await s.e.step(); const r = asked(); if (r && i !== 2) await s.e.act(j.member, { do: 'sign', receipt: r.id, signature: `Phone${i}: ${r.toSign}` }); await s.idle(); } // the third one stays silent
+  assert.deepEqual(s.e.view().receipts.map((r) => r.own === true), [true, true, false, true, true, true, true]);
+});
+
 test('an address of the demo itself is nobody\'s phone', async () => {
   const s = await setup({ pays: [0] }); await s.e.join('A', undefined, 'addr-bank'); await s.e.join('B', undefined, 'addr-pot'); assert.deepEqual(s.e.s.wallets, {});
 });
