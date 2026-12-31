@@ -137,3 +137,5 @@ function TripPage({ code }: { code: string }) {
 
 const trip = location.pathname.match(/^\/t\/([A-Za-z0-9]{8})\/?$/);
 render(<><CardParts />{trip ? <TripPage code={trip[1].toUpperCase()} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, document.getElementById('app')!);
+// The program is there: the tries of the front door (web/public/_worker.js) to load it begin at zero again.
+try { sessionStorage.removeItem('again'); } catch { /* no storage, no tries */ }
