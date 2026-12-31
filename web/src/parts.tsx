@@ -203,4 +203,3 @@ export const FamilyInvite = ({ url, everyone }: { url: string; /** Friends: ther
   : <Invite title={t('Link for the families')} text={t('Whoever has it pays in and sees every payment, but cannot spend anything.')} url={url} />;
 export const CompanionInvite = ({ url }: { url: string }) => <Invite title={t('Link for those who go along')} text={t('Whoever has it can take a card and spend the money in the pot. Give it only to people who go along.')} url={url} hidden />;
 
-export const Mark = () => <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="#fff" /><path d="M5 14h22v9a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z" fill="#86B86B" /><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="none" stroke={INK} stroke-width="3" stroke-linecap="round" /></svg>;

@@ -1,0 +1,150 @@
+{
+ "page": {
+  "width": 2160,
+  "height": 1080,
+  "sky": "#84d5ec",
+  "coin": {
+   "z": 17,
+   "w": 0.04367,
+   "h": 0.08735,
+   "views": [
+    { "file": "page/coin-0.webp" },
+    { "file": "page/coin-1.webp" },
+    { "file": "page/coin-2.webp" },
+    { "file": "page/coin-3.webp" }
+   ]
+  },
+  "land": {
+   "x": 0.4326,
+   "y": 0.59912
+  },
+  "rim": {
+   "halfWidth": 0.0853,
+   "y": 0.59298
+  },
+  "tap": {
+   "x": 0.88627,
+   "y": 0.59765
+  },
+  "level": {
+   "empty": 0.96141,
+   "full": 0.74746
+  },
+  "potBase": {
+   "x": 0.4326,
+   "y": 0.96141
+  },
+  "layers": [
+   {
+    "name": "back", "file": "page/back.webp", "z": 0, "x": 0, "y": 0, "w": 1, "h": 1 },
+   {
+    "name": "cloud-1", "file": "page/cloud-1.webp", "z": 1, "x": 0.03426, "y": 0.08056, "w": 0.19028, "h": 0.13426 },
+   {
+    "name": "cloud-2", "file": "page/cloud-2.webp", "z": 2, "x": 0.77361, "y": 0.00926, "w": 0.17407, "h": 0.13426 },
+   {
+    "name": "shadow", "file": "page/shadow.webp", "z": 3, "x": 0, "y": 0.63426, "w": 0.88981, "h": 0.36574 },
+   {
+    "name": "shadow-front", "file": "page/shadow-front.webp", "z": 4, "x": 0, "y": 0.64815, "w": 1, "h": 0.35185 },
+   {
+    "name": "row3", "file": "page/row3.webp", "z": 5, "x": 0.15324, "y": 0.325, "w": 0.54722, "h": 0.32315 },
+   {
+    "name": "row2", "file": "page/row2.webp", "z": 6, "x": 0.14028, "y": 0.45463, "w": 0.56019, "h": 0.33611 },
+   {
+    "name": "row1", "file": "page/row1.webp", "z": 7, "x": 0.14722, "y": 0.58796, "w": 0.56574, "h": 0.35926 },
+   {
+    "name": "teacher-left", "file": "page/teacher-left.webp", "z": 8, "x": 0.0287, "y": 0.50648, "w": 0.11759, "h": 0.45926 },
+   {
+    "name": "terminal", "file": "page/terminal.webp", "z": 9, "x": 0.82731, "y": 0.53241, "w": 0.11065, "h": 0.44537 },
+   {
+    "name": "terminal-paid", "file": "page/terminal-paid.webp", "z": 10, "x": 0.82917, "y": 0.53333, "w": 0.10741, "h": 0.23333 },
+   {
+    "name": "teacher-right-a", "file": "page/teacher-right-a.webp", "z": 11, "x": 0.68843, "y": 0.27778, "w": 0.30463, "h": 0.68796 },
+   {
+    "name": "teacher-right-b", "file": "page/teacher-right-b.webp", "z": 12, "x": 0.68843, "y": 0.36296, "w": 0.30833, "h": 0.60278 },
+   {
+    "name": "pot-back", "file": "page/pot-back.webp", "z": 13, "x": 0.33935, "y": 0.58148, "w": 0.18611, "h": 0.39074 },
+   {
+    "name": "green", "file": "page/green.webp", "z": 14, "x": 0.34491, "y": 0.68704, "w": 0.17546, "h": 0.29722 },
+   {
+    "name": "green-top", "file": "page/green-top.webp", "z": 15, "x": 0.34537, "y": 0.72778, "w": 0.17454, "h": 0.04444 },
+   {
+    "name": "pot-coins", "file": "page/pot-coins.webp", "z": 16, "x": 0.37176, "y": 0.68333, "w": 0.12546, "h": 0.08056 },
+   {
+    "name": "pot-front", "file": "page/pot-front.webp", "z": 18, "x": 0.33889, "y": 0.59167, "w": 0.18657, "h": 0.4037 }
+  ]
+ },
+ "phone": {
+  "width": 2160,
+  "height": 1080,
+  "sky": "#84d5ec",
+  "coin": {
+   "z": 17,
+   "w": 0.04367,
+   "h": 0.08735,
+   "views": [
+    { "file": "page/coin-0.webp" },
+    { "file": "page/coin-1.webp" },
+    { "file": "page/coin-2.webp" },
+    { "file": "page/coin-3.webp" }
+   ]
+  },
+  "land": {
+   "x": 0.4326,
+   "y": 0.59912
+  },
+  "rim": {
+   "halfWidth": 0.0853,
+   "y": 0.59298
+  },
+  "tap": {
+   "x": 0.88627,
+   "y": 0.59765
+  },
+  "level": {
+   "empty": 0.96141,
+   "full": 0.74746
+  },
+  "potBase": {
+   "x": 0.4326,
+   "y": 0.96141
+  },
+  "layers": [
+   {
+    "name": "back", "file": "page/back.webp", "z": 0, "x": 0, "y": 0, "w": 1, "h": 1 },
+   {
+    "name": "cloud-1", "file": "page/cloud-1.webp", "z": 1, "x": 0.03426, "y": 0.08056, "w": 0.19028, "h": 0.13426 },
+   {
+    "name": "cloud-2", "file": "page/cloud-2.webp", "z": 2, "x": 0.77361, "y": 0.00926, "w": 0.17407, "h": 0.13426 },
+   {
+    "name": "shadow", "file": "page/shadow.webp", "z": 3, "x": 0, "y": 0.63426, "w": 0.88981, "h": 0.36574 },
+   {
+    "name": "shadow-front", "file": "page/shadow-front.webp", "z": 4, "x": 0, "y": 0.64815, "w": 1, "h": 0.35185 },
+   {
+    "name": "row3", "file": "page/row3.webp", "z": 5, "x": 0.15324, "y": 0.325, "w": 0.54722, "h": 0.32315 },
+   {
+    "name": "row2", "file": "page/row2.webp", "z": 6, "x": 0.14028, "y": 0.45463, "w": 0.56019, "h": 0.33611 },
+   {
+    "name": "row1", "file": "page/row1.webp", "z": 7, "x": 0.14722, "y": 0.58796, "w": 0.56574, "h": 0.35926 },
+   {
+    "name": "teacher-left", "file": "page/teacher-left.webp", "z": 8, "x": 0.0287, "y": 0.50648, "w": 0.11759, "h": 0.45926 },
+   {
+    "name": "terminal", "file": "page/terminal.webp", "z": 9, "x": 0.82731, "y": 0.53241, "w": 0.11065, "h": 0.44537 },
+   {
+    "name": "terminal-paid", "file": "page/terminal-paid.webp", "z": 10, "x": 0.82917, "y": 0.53333, "w": 0.10741, "h": 0.23333 },
+   {
+    "name": "teacher-right-a", "file": "page/teacher-right-a.webp", "z": 11, "x": 0.68843, "y": 0.27778, "w": 0.30463, "h": 0.68796 },
+   {
+    "name": "teacher-right-b", "file": "page/teacher-right-b.webp", "z": 12, "x": 0.68843, "y": 0.36296, "w": 0.30833, "h": 0.60278 },
+   {
+    "name": "pot-back", "file": "page/pot-back.webp", "z": 13, "x": 0.33935, "y": 0.58148, "w": 0.18611, "h": 0.39074 },
+   {
+    "name": "green", "file": "page/green.webp", "z": 14, "x": 0.34491, "y": 0.68704, "w": 0.17546, "h": 0.29722 },
+   {
+    "name": "green-top", "file": "page/green-top.webp", "z": 15, "x": 0.34537, "y": 0.72778, "w": 0.17454, "h": 0.04444 },
+   {
+    "name": "pot-coins", "file": "page/pot-coins.webp", "z": 16, "x": 0.37176, "y": 0.68333, "w": 0.12546, "h": 0.08056 },
+   {
+    "name": "pot-front", "file": "page/pot-front.webp", "z": 18, "x": 0.33889, "y": 0.59167, "w": 0.18657, "h": 0.4037 }
+  ]
+ }
+}

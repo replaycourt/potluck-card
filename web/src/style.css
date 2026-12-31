@@ -57,9 +57,6 @@ ul { list-style: none; padding: 0; }
 .quiet { font-size: 16px; line-height: 1.35; color: var(--dim); }
 
 /* start page */
-.hero { max-width: 1420px; margin: 0 auto; padding: 8px var(--side) 18px; }
-.hero h1 { font-size: clamp(34px, 4vw, 58px); line-height: 1.03; letter-spacing: -.035em; max-width: 22em; }
-.hero p { font-size: clamp(18px, 1.5vw, 21px); line-height: 1.4; margin-top: 10px; max-width: 52em; }
 .stage { max-width: 1420px; margin: 0 auto; padding: 0 var(--side); }
 .tell { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 40px; align-items: center; min-height: 176px; padding: 14px 0 18px; border-top: 2px solid rgba(16, 48, 43, .18); }
 .tell small { font-size: 16px; font-weight: 700; color: var(--dim); }
@@ -141,7 +138,6 @@ ul { list-style: none; padding: 0; }
 @media (max-width: 700px) {
   /* A phone's window is low: the button of each step has to be in it. */
   .top { flex-wrap: wrap; padding: 4px var(--side) 0; gap: 0 16px; } .brand, .right .lang { min-height: 44px; }
-  .hero { padding: 6px var(--side) 12px; } .hero h1 { font-size: clamp(27px, 7.6vw, 44px); } .hero p { font-size: 17px; line-height: 1.35; margin-top: 7px; }
   .tell { position: relative; padding: 10px 0 12px; gap: 10px; } .tell h2 { font-size: 26px; margin: 2px 0 6px; } .tell p { font-size: 17px; line-height: 1.35; } .tell .point { font-size: 17px; padding: 9px 14px; }
   .tell .go1 .btn + .line, .tell .point + .line { position: absolute; top: 0; right: 0; width: auto; min-height: 44px; padding: 0 0 0 20px; font-size: 16px; } .tell div:first-child { min-width: 0; } .tell small { display: block; min-height: 26px; padding-right: 150px; } .right { flex: 1; justify-content: space-between; gap: 12px; } .brand { font-size: 18px; gap: 7px; } .mark { width: 25px; height: 25px; }
   .test { font-size: 14px; padding: 3px 9px; }

@@ -20,8 +20,10 @@ export const de: Record<string, string> = {
   'Bill': 'Rechnung',
   'Shop': 'Laden',
   // start page
-  'One pot for the class trip, and everybody sees what it is spent on.': 'Ein Topf für die Klassenfahrt, und alle sehen, wofür das Geld ausgegeben wird.',
-  'All families pay in before the trip. The teachers pay from it on the way, with a card on their phone. What is left goes back to everyone.': 'Alle Familien zahlen vor der Fahrt ein. Die Lehrer bezahlen davon unterwegs, mit einer Karte auf ihrem Handy. Was übrig bleibt, bekommen alle zurück.',
+  'One pot pays for the class trip.': 'Ein Topf bezahlt die Klassenfahrt.',
+  'All families pay in, and everybody sees what it is spent on. What is left goes back.': 'Alle Familien zahlen ein, und jeder sieht, wofür das Geld ausgegeben wird. Was übrig ist, geht zurück.',
+  'See how it works': 'So funktioniert es',
+  'Class 7b at the sea. The coins of 24 families fill one pot, and the teacher pays for the accommodation with the card.': 'Die Klasse 7b am Meer. Die Münzen von 24 Familien füllen einen Topf, und die Lehrerin bezahlt die Unterkunft mit der Karte.',
   // the story
   'How it works': 'So geht es',
   'How it works: {n} of {all}': 'So geht es: {n} von {all}',

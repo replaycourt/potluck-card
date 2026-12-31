@@ -7,7 +7,7 @@ import { readAmount } from '../web/src/amount.ts';
 import { de } from '../web/src/de.ts';
 
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-const pages = ['main.tsx', 'stage.tsx', 'phone.tsx', 'parts.tsx', 'card.tsx', 'api.ts', 'i18n.ts'].map((n) => read(`web/src/${n}`)).join('\n');
+const pages = ['main.tsx', 'stage.tsx', 'phone.tsx', 'parts.tsx', 'card.tsx', 'opening.tsx', 'api.ts', 'i18n.ts'].map((n) => read(`web/src/${n}`)).join('\n');
 
 /** Every text in the first argument of a t(...) call, also both sides of a choice. What is only compared with is none. */
 function used(source = pages): Set<string> {

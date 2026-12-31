@@ -8,26 +8,21 @@ import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY } from '../../src/core/ledger.ts'
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
 import { lang, list, t, usd } from './i18n.ts';
-import { CardParts } from './card.tsx';
-import { CompanionInvite, FamilyInvite, Mark } from './parts.tsx';
+import { CardParts, Mark } from './card.tsx';
+import { Opening } from './opening.tsx';
+import { CompanionInvite, FamilyInvite } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { Stage } from './stage.tsx';
 
 /** Reloads the page in the other language; it stays that way on this device. */
 const Switch = () => <a class="lang" href={`?lang=${lang === 'de' ? 'en' : 'de'}${location.hash}`} hreflang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
 
-function Shell({ children }: { children: ComponentChildren }) {
-  return <>
-    <header class="top"><a href="/" class="brand"><Mark />Potluck Card</a><span class="right"><Switch /><span class="test">{t('Demo with test money')}</span></span></header>
-    <main>{children}</main>
-  </>;
-}
+const Head = () => <header class="top"><a href="/" class="brand"><Mark />Potluck Card</a><span class="right"><Switch /><span class="test">{t('Demo with test money')}</span></span></header>;
 
-const Home = () => <Shell>
-  <div class="hero">
-    <h1>{t('One pot for the class trip, and everybody sees what it is spent on.')}</h1>
-    <p>{t('All families pay in before the trip. The teachers pay from it on the way, with a card on their phone. What is left goes back to everyone.')}</p>
-  </div>
+const Shell = ({ children }: { children: ComponentChildren }) => <><Head /><main>{children}</main></>;
+
+/** The start page: the photo, then the story, then the questions. */
+const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}><Head /></Opening><main>
   <Stage />
   <section class="facts" aria-label={t('Good questions')}>
     <div class="qa">
@@ -55,7 +50,7 @@ const Home = () => <Shell>
     </div>
     <p class="also">{t('It works just the same for friends on holiday, for clubs or for a joint present. Then everyone who pays in can take a card.')}</p>
   </section>
-</Shell>;
+</main></>;
 
 function NewTrip() {
   const [name, setName] = useState(''), [who, setWho] = useState(''), [suggested, setSuggested] = useState(EACH), [everyone, setEveryone] = useState(false);
