@@ -702,7 +702,8 @@ export class Engine {
   /** This payment goes on without the key of the phone: the demo pays from the address it keeps for this person, as for everyone who has none. Only when what was signed cannot land any more. */
   private async withoutKey(job: ChainJob, /** Nothing is wrong with the key: the next payment may try it again. */ fine = false): Promise<void> {
     job.wallet = job.toSign = job.signed = job.sentAt = job.outSince = job.out = job.misses = undefined; job.since = job.next = this.d.now();
-    const wallet = this.s.wallets?.[job.members![0]]; if (wallet && !fine) wallet.silent = true; // once is enough: everybody waits for it
+    const wallet = this.s.wallets?.[job.members![0]]; if (wallet && !fine) wallet.silent = true;
+    if (wallet && !wallet.used) delete wallet.counts; // no account stays open for it, so somebody else may have the place // once is enough: everybody waits for it
     const receipt = this.s.receipts.find((r) => r.id === job.id)!; delete receipt.toSign; delete receipt.own;
     await this.commit();
   }

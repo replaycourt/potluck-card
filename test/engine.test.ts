@@ -1862,6 +1862,10 @@ test('a key that is trouble costs the trip nothing: refused, not to be prepared,
   { const s = await withKey(); s.chain.refuses = (m) => m.some((x) => x.from === 'KimsPhone' as Move['from']); await s.pay(); const r = await s.untilAsked(); await s.sign(r); await s.idle(); paidWithoutKey(s, r.id); }
 });
 
+test('a key that was not used in the end gives its place to somebody else', async () => {
+  const s = await withKey(), wallet = () => s.e.s.wallets![s.kim]; await s.pay(); await s.untilAsked(); assert.equal(wallet().counts, true); await s.idle(); assert.deepEqual([wallet().counts, wallet().silent], [undefined, true]);
+});
+
 test('an address of the demo itself is nobody\'s phone', async () => {
   const s = await setup({ pays: [0] }); await s.e.join('A', undefined, 'addr-bank'); await s.e.join('B', undefined, 'addr-pot'); assert.deepEqual(s.e.s.wallets, {});
 });
