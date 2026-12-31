@@ -3,11 +3,22 @@
 /** Loads the page once more, a few times at most: by then this deployment has arrived everywhere. */
 const AGAIN = "try { const n = Number(sessionStorage.getItem('again')) || 0; if (n < 5) { sessionStorage.setItem('again', String(n + 1)); setTimeout(() => location.reload(), 800 * (n + 1)); } } catch {}\n";
 
+/** The part of a film that was asked for. iPhones and iPads play nothing without it, and Pages itself only gives whole files. */
+async function part(request, answer) {
+  const headers = new Headers(answer.headers); headers.set('accept-ranges', 'bytes');
+  const asked = request.headers.get('range')?.match(/^bytes=(?:(\d+)-(\d*)|-(\d+))$/); if (!asked || answer.status !== 200) return new Response(answer.body, { status: answer.status, headers });
+  const all = await answer.arrayBuffer(), size = all.byteLength, from = asked[3] ? Math.max(0, size - Number(asked[3])) : Number(asked[1]), to = asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1;
+  if (from > to) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
+  headers.set('content-range', `bytes ${from}-${to}/${size}`); headers.set('content-length', String(to - from + 1));
+  return new Response(all.slice(from, to + 1), { status: 206, headers });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/api/')) return env.API.fetch(request);
     const answer = await env.ASSETS.fetch(request);
+    if (pathname.endsWith('.mp4') && answer.headers.get('content-type')?.startsWith('video/')) return part(request, answer);
     // For a file that is not there Pages answers with the start page, to be kept for a year like every file in /files.
     // While a new version is on its way that hits a real visitor, and the page would stay blank for them.
     if (!pathname.startsWith('/files/') || !answer.headers.get('content-type')?.startsWith('text/html')) return answer;

@@ -35,7 +35,7 @@ It works the same way for friends, a club or a joint present. With the switch "E
 
 ## Costs
 
-$20.10 for each card and 3% on whatever is fetched. The server fetches only what is missing for a bill, but at least $10 the first time and $9 after that; the page says so before it happens. With a real card the bank behind it takes small fees from the card as well (0.2% when paying with the phone, $0.30 under $50, 1 to 2% abroad, $0.40 in another currency), so a few dollars more than the bill have to be on it; the sandbox takes none. The costs are borne in even parts by all who paid in.
+$20.10 for each card and 3% on whatever is fetched. The server fetches only what is missing for a bill, but at least $10 the first time and $9 after that; the page says so before it happens. With a real card the bank behind it takes small fees from the card as well (0.2% when paying with the phone, $0.30 under $50, 1 to 2% abroad, $0.40 in another currency), so a little more than the bill has to be on it; the sandbox takes none. The costs are borne in even parts by all who paid in.
 
 ## How it is built
 

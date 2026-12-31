@@ -151,5 +151,9 @@ test('one visitor cannot use up the demo for everyone', async () => {
   const codes: number[] = [];
   for (let i = 0; i < 42; i++) codes.push((await call('POST', '/api/trips', {}, { 'cf-connecting-ip': '10.9.9.9' })).status);
   assert.deepEqual(codes, [...Array(40).fill(200), 429, 429]);
+  assert.match((await call('POST', '/api/trips', {}, { 'cf-connecting-ip': '10.9.9.9' })).json.error.message, /started from here in the last hour/);
   assert.equal((await call('POST', '/api/trips', {}, { 'cf-connecting-ip': '10.9.9.8' })).status, 200);
+  // Everybody together: ninety in ten minutes, and whoever comes then hears another reason. The last test, the door stays shut after it.
+  let more = 0, last; do last = await call('POST', '/api/trips', {}, { 'cf-connecting-ip': `10.8.0.${++more}` }); while (last.status === 200 && more < 100);
+  assert.equal(last.status, 429); assert.match(last.json.error.message, /starting right now/); assert.ok(more > 10 && more <= 50, String(more));
 });

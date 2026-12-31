@@ -197,10 +197,10 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
   return <>
     <div class="tell">
       <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This trip has ended.') : view.settled ? t('The trip is over.') : error && !ready ? t('It has not started yet.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
-        <p>{error ?? (view.settled ? t('What was left is back with the families. Do you want to try something else?') : ready ? t('Take a card, fetch the money for a bill and pay it. Freeze a card, or report it as lost. The families see everything.') : t('One moment, then it is your turn.'))}</p></div>
+        <p>{error ?? (view.settled ? (view.settling ? t('What was left is on its way back to the families. Do you want to try something else?') : t('What was left is back with the families. Do you want to try something else?')) : ready ? t('Take a card, fetch the money for a bill and pay it. Freeze a card, or report it as lost. The families see everything.') : t('One moment, then it is your turn.'))}</p></div>
       <div class="go1">
         {error || gone || view.settled ? <button type="button" class="btn hint" onClick={error && !demo ? start : onAgain}>{error && !demo ? t('Try again') : t('Start over')}</button> : null}
-        <button type="button" class="btn line" onClick={onStory}>{t('Show me again how it works')}</button>
+        <button type="button" class={`btn line ${error || gone || view.settled ? 'below' : ''}`} onClick={onStory}>{t('Show me again how it works')}</button>
       </div>
     </div>
     <Scene view={view} before={before}>

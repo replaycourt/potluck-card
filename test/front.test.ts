@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const { default: front } = await import(new URL('../web/public/_worker.js', import.meta.url).href) as { default: { fetch(r: Request, env: unknown): Promise<Response> } };
 const KEEP = { 'cache-control': 'public, max-age=31536000, immutable' }, page = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8', ...KEEP } });
-const there: Record<string, () => Response> = { '/files/index-1.js': () => new Response('1', { headers: { 'content-type': 'application/javascript', ...KEEP } }), '/files/a.webp': () => new Response('2', { headers: { 'content-type': 'image/webp', ...KEEP } }) };
+const there: Record<string, () => Response> = { '/film/f.mp4': () => new Response('0123456789', { headers: { 'content-type': 'video/mp4', etag: '"x"' } }), '/files/index-1.js': () => new Response('1', { headers: { 'content-type': 'application/javascript', ...KEEP } }), '/files/a.webp': () => new Response('2', { headers: { 'content-type': 'image/webp', ...KEEP } }) };
 const env = { API: { fetch: (r: Request) => new Response(`api ${new URL(r.url).pathname}`) }, ASSETS: { fetch: (r: Request) => (there[new URL(r.url).pathname] ?? page)() } }; // what is not there: the start page, as Pages does it
 const get = (path: string) => front.fetch(new Request(`https://potluck.test${path}`), env);
 
@@ -37,4 +37,20 @@ test('the page itself counts its tries like the front door, and takes the hint a
   for (const [source, n] of [[main, 'tries'], [door, 'n']] as const) for (const part of ["getItem('again')", "setItem('again', String(" + n + ' + 1))', n + ' < 5', '800 * (' + n + ' + 1)']) assert.ok(source.includes(part), part);
   assert.match(readFileSync(new URL('../web/src/style.css', import.meta.url), 'utf8'), /^:root \{\n {2}--ink: #/, 'what the page looks for to see whether its style sheet is there'); assert.ok(main.includes("getPropertyValue('--ink')"));
   assert.ok(main.indexOf('app.replaceChildren()') > 0 && main.indexOf('app.replaceChildren()') < main.indexOf('render(<>'));
+});
+
+test('a film is given in the parts an iPhone asks for', async () => {
+  const film = async (range?: string) => { const r = await front.fetch(new Request('https://potluck.test/film/f.mp4', range ? { headers: { range } } : {}), env); return [r.status, await r.text(), r.headers.get('content-range'), r.headers.get('accept-ranges')]; };
+  assert.deepEqual(await film(), [200, '0123456789', null, 'bytes']);
+  assert.deepEqual(await film('bytes=0-1'), [206, '01', 'bytes 0-1/10', 'bytes']);
+  assert.deepEqual(await film('bytes=4-'), [206, '456789', 'bytes 4-9/10', 'bytes']);
+  assert.deepEqual(await film('bytes=8-99'), [206, '89', 'bytes 8-9/10', 'bytes']);
+  assert.deepEqual(await film('bytes=-3'), [206, '789', 'bytes 7-9/10', 'bytes']);
+  assert.deepEqual((await film('bytes=10-')).slice(0, 3), [416, '', 'bytes */10']);
+  for (const odd of ['bytes=-', 'bytes=a-b', 'bytes=0-1,4-5']) assert.deepEqual((await film(odd)).slice(0, 2), [200, '0123456789'], odd);
+});
+
+test('nobody who has begun to use the page loses what they have typed to a new try', () => {
+  const main = readFileSync(new URL('../web/src/main.tsx', import.meta.url), 'utf8');
+  assert.match(main, /for \(const e of \['input', 'click'\]\) addEventListener\(e, \(\) => \{ busy = true; \}/); assert.match(main, /if \(!busy\) location\.reload\(\)/);
 });
