@@ -56,7 +56,7 @@ $20.10 for each card and 3% on whatever is fetched. The server fetches only what
 | The class photo at the top of the start page | `web/src/opening.tsx`, `web/src/photo/` |
 | The film, 94 seconds | `web/public/film/` |
 
-The story on the start page is not a film. Every tap acts on a trip of its own on the server, and the next step begins when that trip has got there. Before the first tap the page asks the server for nothing. The 24 families of the example are marked as example families: nobody is behind them.
+The story on the start page is not a film. Every tap acts on a trip of its own on the server, and the next step begins when that trip has got there. Before the first tap the page asks the server for nothing. The 24 families of the example are marked as example families, with made-up first names: nobody is behind them. If somebody who joins has one of these names, the example family takes another one.
 
 **Vibed calls used:** payments for a new card and for loading it, payment status, card, transactions, freeze and unfreeze, signed webhooks, and the sandbox endpoints that stand in for the outside world (customer pays, card switches on, someone buys something). The sandbox decides whether a purchase goes through.
 

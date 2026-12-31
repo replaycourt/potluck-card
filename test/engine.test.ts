@@ -4,7 +4,8 @@ import { Driver } from '../src/worker/driver.ts';
 import { Engine, type CardApi, type Chain, type Deps, type TripState } from '../src/worker/engine.ts';
 import { FakeVibed, emptyFake } from '../src/worker/fake-vibed.ts';
 import { LiveModeError, VibedError, type News } from '../src/worker/vibed.ts';
-import { CARD_PRICE } from '../src/core/ledger.ts';
+import { CARD_PRICE, MAX_MEMBERS } from '../src/core/ledger.ts';
+import { FIRST_NAMES } from '../src/core/names.ts';
 import { mayUnfreeze, offered, type Action, type TripView } from '../src/core/protocol.ts';
 import type { Move, Wallets } from '../src/worker/solana.ts';
 
@@ -1719,7 +1720,7 @@ test('at most eight payments go out side by side', async () => {
 test('example families: in every sum like anyone else, but one transfer in and one out', async () => {
   const s = await setup({ demo: true, pays: [0, 6000], parents: 1, card: false });
   const { e, who, chain, vibed, idle } = s, before = chain!.sent.length;
-  await e.join('Family 2');
+  await e.join('emil');
   for (const a of [{ families: 38, cents: 6000 }, { families: 0, cents: 6000 }, { families: 1.5, cents: 6000 }, { families: 'x', cents: 6000 }]) await assert.rejects(e.act(who[0], { do: 'seed', ...a } as any), /at most 40/);
   for (const cents of [99, 50_001, 1.5]) await assert.rejects(e.act(who[0], { do: 'seed', families: 5, cents }), /Chip in|At most/);
   assert.equal(e.view().members.length, 3, 'and nobody was added');
@@ -1729,7 +1730,7 @@ test('example families: in every sum like anyone else, but one transfer in and o
   let v = e.view();
   const examples = v.members.filter((m) => m.example);
   assert.deepEqual([examples.length, v.pot, v.members[1].example, new Set(v.members.map((m) => m.name)).size], [24, 25 * 6000, undefined, 27]);
-  assert.ok(examples.every((m) => m.paid === 6000 && !m.goes && m.name.startsWith('Family ') && m.name !== 'Family 2'));
+  assert.ok(examples.every((m) => m.paid === 6000 && !m.goes && FIRST_NAMES.includes(m.name) && m.name !== 'Emil'));
   assert.equal(chain!.sent.length, before + 1);
   assert.deepEqual(v.entries, [{ kind: 'in', cents: 150000, fee: 0, people: 25, each: 6000 }]);
   await e.act(who[0], { do: 'take' });
@@ -1747,6 +1748,17 @@ test('example families: in every sum like anyone else, but one transfer in and o
   agree(e, vibed, chain);
   const own = await setup();
   await assert.rejects(own.e.act(own.who[0], { do: 'seed', families: 2, cents: 6000 }), /Only the trip of the demo/);
+});
+
+test('somebody who joins with the name of an example family gets it, and the family takes one that is free', async () => {
+  const { e, who } = await setup({ demo: true, pays: [0], card: false }); await e.act(who[0], { do: 'seed', families: 24, cents: 6000 });
+  const names = () => e.view().members.map((m) => m.name), before = e.view().members.find((m) => m.name === 'Mark')!, all = names(); assert.ok(before.example);
+  const me = await e.join('mark'), now = e.view().members; assert.equal(now.find((m) => m.id === me.member)!.name, 'mark'); assert.equal(now.find((m) => m.id === me.member)!.example, undefined);
+  const other = now.find((m) => m.id === before.id)!; assert.ok(FIRST_NAMES.includes(other.name) && !all.includes(other.name), other.name); assert.deepEqual({ ...other, name: 'Mark' }, before, 'nothing else of it changes');
+  await assert.rejects(e.join('MARK'), /nickname is taken/); assert.equal(e.view().members.length, 26);
+  for (let i = 0; names().length < MAX_MEMBERS; i++) await e.join(FIRST_NAMES[i + 1]); assert.equal(new Set(names().map((n) => n.toLowerCase())).size, MAX_MEMBERS, 'also in a full trip everybody has a name of their own');
+  const full = names(); await assert.rejects(e.join('Aylin'), /at most 40|taken/); assert.deepEqual(names(), full, 'who cannot join takes no name away');
+  assert.ok(new Set(FIRST_NAMES.map((n) => n.toLowerCase())).size === FIRST_NAMES.length && FIRST_NAMES.length >= MAX_MEMBERS);
 });
 
 // ---- all of it at random

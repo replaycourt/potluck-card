@@ -11,6 +11,7 @@
 //    next thing is due. Everything it needs is in TripState, so a restart changes nothing.
 // Every card has its own work, and what goes wrong with one leaves the others alone.
 import * as L from '../core/ledger.ts';
+import { freeName } from '../core/names.ts';
 import { cleanName, mayUnfreeze, NAME_MAX, TRIP_MAX, type Action, type Created, type Joined, type PublicCard, type Receipt, type TripView } from '../core/protocol.ts';
 import { cents as toCents, LiveModeError, VibedError, type Vibed, type VibedCard, type VibedTx, went, type News } from './vibed.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
@@ -192,10 +193,12 @@ export class Engine {
     const token = randomHex(24), hash = await sha256(token), chain = this.d.chain;
     // An address of the demo itself is nobody's phone. Without the network there are no keys at all.
     const ours = chain ? await Promise.all((['bank', 'pot'] as Party[]).map((p) => chain.addressOf(this.s.code, p))) : [wallet];
-    // From here to addMember nothing waits, so two people cannot take the same name.
-    if (this.s.ledger.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) throw new L.RuleError('NAME_TAKEN', 'That nickname is taken on this trip.');
+    // From here to addMember nothing waits, so two people cannot take the same name. An example family is nobody: it takes another one.
+    const members = this.s.ledger.members, same = members.find((m) => m.name.toLowerCase() === name.toLowerCase());
+    if (same && !same.example) throw new L.RuleError('NAME_TAKEN', 'That nickname is taken on this trip.');
     const member = this.id('m');
     L.addMember(this.s.ledger, member, name, { goes });
+    if (same) same.name = freeName(members);
     this.s.tokens[hash] = member;
     const wallets = this.s.wallets ??= {};
     if (wallet && !ours.includes(wallet)) wallets[member] = { address: wallet };
@@ -330,13 +333,12 @@ export class Engine {
    * So all of them together are one transfer into the pot and one out of it: 3 signatures.
    */
   private seed(families: number, cents: number) {
-    const l = this.s.ledger, names = new Set(l.members.map((m) => m.name.toLowerCase())), members: string[] = [];
+    const l = this.s.ledger, members: string[] = [];
     L.checkRoom(l, families);
     L.checkAmount(cents);
-    for (let i = 1; members.length < families; i++) {
-      if (names.has(`family ${i}`)) continue; // somebody calls themselves that
+    while (members.length < families) {
       members.push(this.id('m'));
-      L.addMember(l, members.at(-1)!, `Family ${i}`, { example: true });
+      L.addMember(l, members.at(-1)!, freeName(l.members), { example: true });
     }
     this.queueChain({ kind: 'pay', cents: families * cents, members, moves: [{ from: 'bank', to: 'pot', cents: families * cents }], memo: `${families} example families chip in ${dollars(families * cents)}` });
   }
