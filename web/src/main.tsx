@@ -48,7 +48,7 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
         <li>{t('The waiting. With a real card it takes about a minute until fetched money is there.')}</li>
       </ul></div>
     </div>
-    <p class="also">{t('It works just the same for friends on holiday, for clubs or for a joint present. Then everyone who pays in can take a card.')}</p>
+    <p class="also">{t('It works just the same for friends on holiday, for clubs or for a joint present. Then everyone who pays in can take a card.')} <a href="/film/">{t('The film, 94 seconds, in English')}</a></p>
   </section>
 </main></>;
 

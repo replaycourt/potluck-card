@@ -52,6 +52,7 @@ $20.10 for each card and 3% on whatever is fetched. The server fetches only what
 | The phone in its two roles | `web/src/phone.tsx` |
 | The payment card, as it is drawn everywhere | `web/src/card.tsx` |
 | The class photo at the top of the start page | `web/src/opening.tsx`, `web/src/photo/` |
+| The film, 94 seconds | `web/public/film/` |
 
 The story on the start page is not a film. Every tap acts on a trip of its own on the server, and the next step begins when that trip has got there. Before the first tap the page asks the server for nothing. The 24 families of the example are marked as example families: nobody is behind them.
 

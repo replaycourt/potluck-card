@@ -313,6 +313,7 @@ export const de: Record<string, string> = {
   'The {n} example families, Ms Weber and Mr Klein. Nobody is behind these names.': 'Die {n} Beispiel-Familien, Frau Weber und Herr Klein. Hinter diesen Namen steht niemand.',
   'The waiting. With a real card it takes about a minute until fetched money is there.': 'Das Warten. Mit einer echten Karte dauert es etwa eine Minute, bis geholtes Geld da ist.',
   'It works just the same for friends on holiday, for clubs or for a joint present. Then everyone who pays in can take a card.': 'Das geht genauso für Freunde im Urlaub, für Vereine oder ein gemeinsames Geschenk. Dann kann sich jeder, der einzahlt, eine Karte nehmen.',
+  'The film, 94 seconds, in English': 'Der Film, 94 Sekunden, auf Englisch',
   // a trip of one's own
   'Start a trip': 'Fahrt anlegen',
   'What is the trip called?': 'Wie heißt die Fahrt?',
