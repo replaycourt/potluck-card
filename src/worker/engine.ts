@@ -11,7 +11,7 @@
 //    next thing is due. Everything it needs is in TripState, so a restart changes nothing.
 // Every card has its own work, and what goes wrong with one leaves the others alone.
 import * as L from '../core/ledger.ts';
-import { cleanName, NAME_MAX, TRIP_MAX, type Action, type Created, type Joined, type PublicCard, type Receipt, type TripView } from '../core/protocol.ts';
+import { cleanName, mayUnfreeze, NAME_MAX, TRIP_MAX, type Action, type Created, type Joined, type PublicCard, type Receipt, type TripView } from '../core/protocol.ts';
 import { cents as toCents, LiveModeError, VibedError, type Vibed, type VibedCard, type VibedTx } from './vibed.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { MAX_CALL, MAX_WAIT } from './line.ts';
@@ -89,6 +89,8 @@ const CHAIN_PATIENCE = 25_000;
 const LANDS_WITHIN = 12_000; // what went out late still gets this long to land
 const CARD_PATIENCE = 90_000; // after that the pot may go home without waiting for the card
 const NOW_AND_THEN = 15_000;
+/** A lost card that the card service does not freeze: asked less and less often, but never less than that. */
+const AT_LEAST_EVERY = 10 * 60_000;
 const CARD_GONE = 'This card is gone, and what was on it too. The pot is still there.';
 /** Longer than a request lives after it was given up: what has not shown up by then never arrived. */
 const ARRIVES_WITHIN = 15_000;
@@ -414,6 +416,7 @@ export class Engine {
   private async freeze(w: Work, member: string, on: boolean) {
     const c = this.cardOf(w), no = this.blocked('freeze', c);
     if (no) throw no;
+    if (!on && !mayUnfreeze(c, member)) throw new L.RuleError('NOT_YOURS', 'Only the others can unfreeze it, or report it as lost.');
     // While a question is open, what we have on record proves nothing: it may be frozen here and open there.
     if (c.frozen !== on || w.question) {
       const open = w.question;
@@ -465,7 +468,7 @@ export class Engine {
       if (!(e instanceof VibedError)) done = true; // the card is gone, or all card work is over
       this.d.log?.(`lock: ${e instanceof VibedError ? e.code : e}`);
     }
-    if (done) this.locked(w); else t.next = this.d.now() + NOW_AND_THEN;
+    if (done) this.locked(w); else t.next = this.d.now() + Math.min(Math.max(NOW_AND_THEN, this.d.now() - t.since), AT_LEAST_EVERY);
     await this.commit();
   }
 

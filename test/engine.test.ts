@@ -5,7 +5,7 @@ import { Engine, type CardApi, type Chain, type Deps, type TripState } from '../
 import { FakeVibed, emptyFake } from '../src/worker/fake-vibed.ts';
 import { LiveModeError, VibedError } from '../src/worker/vibed.ts';
 import { CARD_PRICE } from '../src/core/ledger.ts';
-import { offered, type Action, type TripView } from '../src/core/protocol.ts';
+import { mayUnfreeze, offered, type Action, type TripView } from '../src/core/protocol.ts';
 import type { Move } from '../src/worker/solana.ts';
 
 class FakeChain implements Chain {
@@ -1299,6 +1299,42 @@ test('a lost card: no more tries once all card work is over', async () => {
   assert.equal(await s.e.step(), Infinity);
 });
 
+test('somebody else froze my card because my phone is gone: whoever has it cannot unfreeze it, the others can', async () => {
+  const s = await setup({ parents: 1 }), theirs = () => cards(s.vibed)[0].frozen;
+  await s.e.act(s.who[1], freeze(s.e, true));
+  assert.equal(offered(s.e.view(), s.who[0]).freeze, false);
+  await assert.rejects(s.e.act(s.who[0], freeze(s.e, false)), { code: 'NOT_YOURS' });
+  await s.e.act(s.who[0], freeze(s.e, true)); // frozen it is already: no harm, and it stays theirs to undo
+  assert.deepEqual([card(s.e).frozen, card(s.e).frozenBy, theirs()], [true, s.who[1], true]);
+  await s.e.act(s.who[2], freeze(s.e, false));
+  assert.deepEqual([card(s.e).frozen, theirs(), offered(s.e.view(), s.who[0]).freeze], [false, false, true]);
+  await s.e.act(s.who[0], freeze(s.e, true)); // frozen by oneself: that can be undone
+  assert.equal(offered(s.e.view(), s.who[0]).freeze, true);
+  await s.e.act(s.who[1], freeze(s.e, true));
+  await s.e.act(s.who[0], freeze(s.e, false));
+  assert.deepEqual([card(s.e).frozen, theirs()], [false, false]);
+  cards(s.vibed)[0].frozen = true; await s.e.sync({}); // frozen by nobody of this trip
+  assert.deepEqual([card(s.e).frozen, card(s.e).frozenBy], [true, undefined]);
+  await s.e.act(s.who[0], freeze(s.e, false));
+  assert.equal(theirs(), false);
+});
+
+test('a lost card that the card service never freezes: asked less and less often, and still found out within minutes', async () => {
+  let no = true;
+  const vibed = broken({ freeze: () => (no ? new VibedError(400, 'INVALID', 'no') : undefined) });
+  const s = await setup({ vibed });
+  await s.e.act(s.who[1], lose(s.e));
+  await s.idle();
+  const from = s.clock.t, at: number[] = [], before = vibed.calls.freeze;
+  while (s.clock.t < from + 40 * 3_600_000) { const n = vibed.calls.freeze; await s.ring(); if (vibed.calls.freeze > n) at.push(s.clock.t); }
+  assert.ok(vibed.calls.freeze - before < 260, `${vibed.calls.freeze - before} calls in forty hours`);
+  assert.ok(at.filter((t) => t < from + 120_000).length >= 3, 'often at first');
+  assert.ok(at.every((t, i) => !i || t - at[i - 1] <= 10 * 60_000 + 1000), 'and never less than every ten minutes');
+  no = false;
+  await s.ring(); await s.ring();
+  assert.deepEqual([cards(vibed)[0].frozen, card(s.e).notice], [true, null]);
+});
+
 test('a lost card: a refusal or a strange answer does not stand in the way, every try has a key of its own', async () => {
   const s = await setup(), keys: string[] = [], real = s.vibed.freeze.bind(s.vibed);
   const answers = [net(), new VibedError(400, 'INVALID', 'no'), new VibedError(502, 'BAD_ANSWER', 'what?'), 'active', new VibedError(429, 'RATE_LIMITED', 'slow down')];
@@ -1611,7 +1647,7 @@ test('random trips with several cards, lost answers and restarts: everything sti
     agree(e, vibed, s.chain);
     if (e.view().cards.length > 1) saw('several cards');
     if (!e.view().members.some((m) => m.paid)) continue;
-    for (const c of e.view().cards) if (c.frozen && !c.closed && c.left) await e.act(s.who[0], { do: 'freeze', card: c.id, on: false });
+    for (const c of e.view().cards) if (c.frozen && !c.closed && c.left) await e.act(mayUnfreeze(c, s.who[0]) ? s.who[0] : c.frozenBy!, { do: 'freeze', card: c.id, on: false });
     const { pot, cards: open } = e.view(), taken = open.filter((c) => c.status === 'taken').length * CARD_PRICE;
     await e.act(s.who[0], { do: 'settle' });
     await s.idle(e);

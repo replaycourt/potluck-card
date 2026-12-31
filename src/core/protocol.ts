@@ -81,6 +81,9 @@ export type Action =
   | { do: 'settle' }
   | { do: 'seed'; families: number; cents: number }; // the demo, once: example families, each of them has paid in `cents`
 
+/** Somebody else froze it because this phone was gone: whoever holds it now cannot undo that. */
+export const mayUnfreeze = (c: { holder: string; frozen: boolean; frozenBy?: string }, id: string) => !c.frozen || c.holder !== id || !c.frozenBy || c.frozenBy === id;
+
 /**
  * What this person can do right now: exactly what the server accepts from them, up to the amount.
  * load, shop, freeze and lose are about their own card; for the card of somebody else see its `can`.
@@ -91,7 +94,7 @@ export function offered(v: TripView, id: string): Record<Action['do'], boolean> 
   return {
     pay: v.can.pay && mine.length < MAX_PAYMENTS && !mine.some((r) => r.state === 'sending'),
     take: may && v.can.take && !own,
-    load: card('load'), shop: card('shop'), freeze: card('freeze'), lose: card('lose'),
+    load: card('load'), shop: card('shop'), freeze: card('freeze') && mayUnfreeze(own!, id), lose: card('lose'),
     settle: may && v.can.settle, seed: may && v.can.seed,
   };
 }
