@@ -5,7 +5,7 @@ import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import type { Entry, PublicCard, PublicMember, TripView } from '../../src/core/protocol.ts';
 import type { PageView } from './api.ts';
 import { of, said, signed, t, to, usd } from './i18n.ts';
-import { feeBases } from './reading.ts';
+import { feeBases, onCardAtEnd } from './reading.ts';
 
 const INK = '#10302B';
 
@@ -155,13 +155,16 @@ export function cardNews(view: TripView, card: PublicCard, me?: string): string 
 /** Whose the money is that is still on a card when the trip ends, and what can be done with it: there is no way back into the pot. */
 export function leftover(view: TripView, card: PublicCard, me?: string): string | null {
   if (card.closed || !card.left) return null;
-  const own = card.holder === me, { name, back } = holderOf(view, card), amount = usd(card.left), keeps = card.left - card.owes, kept = usd(keeps);
+  const mine = card.holder === me, { name } = holderOf(view, card), { coming, held, own, others, back, full } = onCardAtEnd(view, card);
   return [
-    own ? t('{amount} is still on your card.', { amount }) : t('{amount} is still on {of} card.', { amount, of: of(name) }),
-    t('Money does not go back from a card into the pot.'),
-    keeps > 0 && (own ? t('You keep {kept} of it, and get that much less from the pot: {back} instead of {full}.', { kept, back: usd(back), full: usd(back + keeps) }) : t('{name} keeps {kept} of it, and gets that much less from the pot.', { name, kept })),
-    card.owes > 0 && card.owes < card.left && t('{owes} of it belongs to the others.', { owes: usd(card.owes) }),
-    card.owes > 0 && (!own ? t('{name} can still spend it for everyone.', { name }) : view.settled ? t('You can still spend it for everyone.') : t('Better spend it for everyone first.')),
+    coming > 0 && (view.settled ? t('{amount} had not arrived on {of} card when the trip ended. It is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) }) : t('{amount} is still on its way to {of} card. If the trip ends before it arrives, it is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) })),
+    ...(!held ? [] : [
+      mine ? t('{amount} is still on your card.', { amount: usd(held) }) : t('{amount} is still on {of} card.', { amount: usd(held), of: of(name) }),
+      t('Money does not go back from a card into the pot.'),
+      own > 0 && (mine ? t('You keep {kept} of it, and get that much less from the pot: {back} instead of {full}.', { kept: usd(own), back: usd(back), full: usd(full) }) : t('{name} keeps {kept} of it, and gets that much less from the pot.', { name, kept: usd(own) })),
+      others > 0 && own > 0 && t('{owes} of it belongs to the others.', { owes: usd(others) }),
+      others > 0 && (!mine ? t('{name} can still spend it for everyone.', { name }) : view.settled ? t('You can still spend it for everyone.') : t('Better spend it for everyone first.')),
+    ]),
   ].filter(Boolean).join(' ');
 }
 /** What stays to be said about a card when the trip is over: the money left on it, that it was lost, or that the card service still owes an answer. */

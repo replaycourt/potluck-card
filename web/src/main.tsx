@@ -63,13 +63,17 @@ function NewTrip() {
     try {
       // When joining did not work, the trip is there all the same: the next try joins it instead of making one more.
       const as = JSON.stringify([name, suggested, everyone]);
-      if (made.current?.as !== as || (made.current.asked ?? who) !== who) made.current = { as, trip: await createTrip({ name, suggested, everyonePays: everyone }) };
-      const join = ({ code, key }: { code: string; key: string }) => joinTrip(code, who, everyone ? undefined : key);
+      const make = async () => { made.current = { as, trip: await createTrip({ name, suggested, everyonePays: everyone }) }; };
+      const join = async () => {
+        const m = made.current!; m.asked = who;
+        try { return await joinTrip(m.trip.code, who, everyone ? undefined : m.trip.key); } catch (x) { if (x instanceof ApiFailure && !['OFFLINE', 'HTTP', 'INTERNAL', 'NAME_TAKEN'].includes(x.code)) m.asked = undefined; throw x; } // a plain no: nobody has joined
+      };
+      if (made.current?.as !== as || (made.current.asked ?? who) !== who) await make();
       let joined: Joined;
-      try { joined = await join(made.current.trip); } catch (x) {
+      try { joined = await join(); } catch (x) {
         // Nobody else knows this trip: that is us, and only the answer got lost. Without it this phone cannot be that person, so it begins anew.
-        if (!(x instanceof ApiFailure && x.code === 'NAME_TAKEN')) { if (!(x instanceof ApiFailure) || x.code === 'OFFLINE' || x.code === 'HTTP') made.current.asked = who; throw x; }
-        made.current = { as, trip: await createTrip({ name, suggested, everyonePays: everyone }) }; joined = await join(made.current.trip);
+        if (!(x instanceof ApiFailure && x.code === 'NAME_TAKEN')) throw x;
+        await make(); joined = await join();
       }
       remember(joined);
       location.href = `/t/${joined.code}`;

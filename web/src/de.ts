@@ -202,6 +202,8 @@ export const de: Record<string, string> = {
   'There was no money on it.': 'Es war kein Geld darauf.',
   '{amount} is still on your card.': 'Auf deiner Karte sind noch {amount}.',
   '{amount} is still on {of} card.': 'Auf {of} Karte sind noch {amount}.',
+  '{amount} is still on its way to {of} card. If the trip ends before it arrives, it is lost for everyone.': '{amount} sind noch auf dem Weg zu {of} Karte. Endet die Fahrt, bevor sie da sind, sind sie für alle verloren.',
+  '{amount} had not arrived on {of} card when the trip ended. It is lost for everyone.': '{amount} waren am Ende der Fahrt noch nicht auf {of} Karte angekommen. Sie sind für alle verloren.',
   'Money does not go back from a card into the pot.': 'Von einer Karte kommt Geld nicht zurück in den Topf.',
   'You keep {kept} of it, and get that much less from the pot: {back} instead of {full}.': 'Davon behältst du {kept} und bekommst dafür so viel weniger aus dem Topf: {back} statt {full}.',
   '{name} keeps {kept} of it, and gets that much less from the pot.': '{name} behält davon {kept} und bekommt dafür so viel weniger aus dem Topf.',

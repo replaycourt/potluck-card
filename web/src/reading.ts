@@ -1,6 +1,6 @@
 // What the page works out from what the server tells it. Pure functions, no text.
 import { CARD_PRICE, loadFee, mostToLoad } from '../../src/core/ledger.ts';
-import type { TripView } from '../../src/core/protocol.ts';
+import { mayUnfreeze, type PublicCard, type TripView } from '../../src/core/protocol.ts';
 
 /**
  * On which amount the fee of each entry was taken, or null when that cannot be told. The fee
@@ -27,3 +27,17 @@ export function feeBases(v: Pick<TripView, 'cards' | 'receipts' | 'entries'>): (
 export interface Taken { id: string; holder: string }
 /** Cards that were there before the end and are not after it: they were never made, and their price has come back. */
 export const unusedCards = (before: Taken[], v: Pick<TripView, 'settled' | 'cards'>): Taken[] => (v.settled ? before.filter((b) => !v.cards.some((c) => c.id === b.id)) : []);
+
+/**
+ * What becomes of the money on an open card when the trip ends now, or has ended. `coming`: not there
+ * yet, so lost for everyone. The rest stays on the card: `others` belongs to the others, `own` counts as
+ * the holder's part, so they get `back` from the pot instead of `full`.
+ */
+export function onCardAtEnd(v: Pick<TripView, 'members'>, card: Pick<PublicCard, 'holder' | 'left' | 'owes'>): { coming: number; held: number; own: number; others: number; back: number; full: number } {
+  const { keeps: held, back } = v.members.find((m) => m.id === card.holder)!, own = held - card.owes; // nobody has two open cards, and nothing is left on a closed one
+  return { coming: card.left - held, held, own, others: card.owes, back, full: back + own };
+}
+
+/** The frozen cards with money on them, which hold up the end of the trip, and what this person can do about each. */
+export const heldUp = (v: Pick<TripView, 'cards'>, id: string): { card: PublicCard; way: 'unfreeze' | 'ask the others' | 'unfreeze or lost' }[] =>
+  v.cards.filter((c) => c.frozen && !c.closed && c.left).map((card) => ({ card, way: card.holder !== id ? 'unfreeze or lost' : mayUnfreeze(card, id) ? 'unfreeze' : 'ask the others' }));

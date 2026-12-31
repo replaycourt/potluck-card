@@ -6,7 +6,8 @@ import { mayUnfreeze, offered, type Action, type PublicCard, type PublicMember, 
 import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
-import { afterwards, Amount, cardNews, holderOf, leftover, List, paidIn, PCard, Pot, useBefore } from './parts.tsx';
+import { afterwards, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
+import { heldUp, onCardAtEnd } from './reading.ts';
 
 type Send = (action: Action) => Promise<unknown>;
 
@@ -92,11 +93,11 @@ export function OtherCard({ view, me, card, on, brief }: { view: TripView; me: P
 const whyNotOver = (view: TripView, me: PublicMember): string => view.receipts.some((r) => r.kind === 'pay' && r.state === 'sending') ? t('A payment is still on its way into the pot. Try again in a moment.')
   : view.cards.some((c) => !c.closed && c.loading) ? t('Money is still on its way to a card. Try again in a moment.')
   : view.cards.some((c) => c.checking) ? t('We are still checking the last purchase. Try again in a moment.')
-  : view.cards.filter((c) => c.frozen && !c.closed && c.left).map((c) => { // each of them with the way out that this person has
+  : heldUp(view, me.id).map(({ card: c, way }) => {
     const amount = usd(c.left);
-    return c.holder !== me.id ? t('There is still {amount} on {of} card, and it is frozen. Unfreeze it, or report it as lost.', { amount, of: of(holderOf(view, c).name) })
-      : mayUnfreeze(c, me.id) ? t('There is still {amount} on your card, and it is frozen. Unfreeze it first.', { amount })
-      : t('There is still {amount} on your card, and {by} froze it. Only the others can unfreeze it, or report it as lost.', { amount, by: said(view.members.find((m) => m.id === c.frozenBy)!.name) });
+    return way === 'unfreeze or lost' ? t('There is still {amount} on {of} card, and it is frozen. Unfreeze it, or report it as lost.', { amount, of: of(holderOf(view, c).name) })
+      : way === 'unfreeze' ? t('There is still {amount} on your card, and it is frozen. Unfreeze it first.', { amount })
+      : t('There is still {amount} on your card, and {by} froze it. Only the others can unfreeze it, or report it as lost.', { amount, by: nameOf(view, c.frozenBy) });
   }).join(' ');
 
 /** The end of the trip: first what will happen, then the button that does it. */
@@ -142,6 +143,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
   const first = !me.paid && !me.goes, typed = readAmount(text), cents = open ? typed : Math.min(view.suggested, room), ok = cents !== null && cents >= 100 && cents <= room;
   // Who has nothing left, or never paid in, first shares what was paid before.
   const has = view.members.reduce((s, m) => s + m.left, 0), sofar = (first || open) && ok && !me.left && has < paidIn(view) ? partSoFar(view, has, me.id, cents) : 0;
+  const card = ownCard(view, me.id), kept = card ? onCardAtEnd(view, card).own : 0;
   const pay = async () => { if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } };
   return <section class="payin">
     {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={last} />}</p>}
@@ -157,7 +159,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
         <button type="button" class="btn line" onClick={() => { setOpen(!open); setText(''); }}>{open ? t('Not now') : first ? t('Another amount') : me.paid ? t('Pay in more') : t('Pay something in myself')}</button>
       </>}
     <Problem text={on.error} />
-    {me.paid > 0 && !sending && <p class="note">{me.keeps > 0 ? t('If the trip were over now, you would get {amount} from the pot and keep {kept} on your card.', { amount: usd(me.back), kept: usd(me.keeps) }) : t('If the trip were over now, you would get {amount} back.', { amount: usd(me.back) })}</p>}
+    {me.paid > 0 && !sending && <p class="note">{kept > 0 ? t('If the trip were over now, you would get {amount} from the pot and keep {kept} on your card.', { amount: usd(me.back), kept: usd(kept) }) : t('If the trip were over now, you would get {amount} back.', { amount: usd(me.back) })}</p>}
   </section>;
 }
 
