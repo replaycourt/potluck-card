@@ -104,7 +104,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
     setTimeout(() => setFlight(null), FLIGHT);
   };
   const go = async () => {
-    setNote(null);
+    setNote(null); sends.forEach((s) => s.clear());
     if (!live) { setN(n + 1); return; }
     if (!step.done || step.done(view)) { setN(n + 1); setFurthest(n + 1); return; } // done already: only the answer got lost
     setAsked(true); setBusy(true);
@@ -117,8 +117,9 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   // After an answer that failed, or money that came back, the button is there again.
   const mine = step.on === undefined ? undefined : cardOf(view, step.on), moving = live && !!mine && (mine.loading > 0 || mine.checking);
   const paying = !!demo && n === 0 && (!view.entries.length); // the families' money is on its way into the pot
-  const off = live && (busy || !!flight || moving || stop || paying || gone);
-  const sends = [useSend((a) => act(demo!.who[0], a)), useSend((a) => act(demo!.who[1], a))], wrong = note ?? sends[0].error ?? sends[1].error;
+  const stuck = live && !gone && !mine && (step.do?.do === 'load' || step.do?.do === 'shop');
+  const off = live && (busy || !!flight || moving || stop || paying || gone || stuck);
+  const sends = [useSend((a) => act(demo!.who[0], a)), useSend((a) => act(demo!.who[1], a))], wrong = stuck ? t('This card is gone, and what was on it too. The pot is still there.') : note ?? sends[0].error ?? sends[1].error;
 
   const phone = (who: 0 | 1) => {
     const me = shown.members.find((m) => m.name === NAMES[who])!, other = (1 - who) as 0 | 1, own = cardOf(shown, who), theirs = cardOf(shown, other), bill = BILLS[who], turn = step.on === who;
@@ -142,11 +143,11 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
     <div class="tell" ref={top}>
       <div aria-live="polite"><small>{t('How it works: {n} of {all}', { n: n + 1, all: STEPS.length })}</small><h2>{step.h}</h2><p>{wrong ?? (slow && (busy || moving || paying) ? t('The test service is slow right now. It goes on by itself.') : step.p)}</p></div>
       <div class="go1">
-        {gone ? <button type="button" class="btn hint" onClick={onAgain}>{t('Once more from the start')}</button>
+        {gone || stuck ? <button type="button" class="btn hint" onClick={onAgain}>{t('Once more from the start')}</button>
           : end ? <><button type="button" class="btn hint" onClick={onFree}>{t('Try it yourself')}</button><button type="button" class="btn line" onClick={onAgain}>{t('Once more from the start')}</button></>
           : <>
             {step.on !== undefined ? <p class="point">{asking}</p> : <button type="button" class={`btn ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{paying ? t('The families are paying in') : busy ? t('One moment') : step.go}</button>}
-            {n > 0 && <button type="button" class="btn line" disabled={busy || waiting || !!flight} onClick={() => { setNote(null); setN(n - 1); }}>{t('Back')}</button>}
+            {n > 0 && <button type="button" class="btn line" disabled={busy || waiting || !!flight} onClick={() => { setNote(null); sends.forEach((s) => s.clear()); setN(n - 1); }}>{t('Back')}</button>}
           </>}
       </div>
     </div>

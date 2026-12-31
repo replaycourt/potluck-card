@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_BILL, MAX_CARDS, MAX_PAY, mayAct, MIN_BILL, MIN_LOAD, mostToLoad, ownCard, partSoFar, TAKE_COST, toLoad, whereItWent } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_BILL, MAX_CARDS, MAX_PAY, mayAct, MIN_BILL, MIN_FIRST_LOAD, MIN_LOAD, mostToLoad, ownCard, partSoFar, TAKE_COST, toLoad, whereItWent } from '../../src/core/ledger.ts';
 import { SHOPS } from '../../src/core/example.ts';
 import { mayUnfreeze, offered, type Action, type PublicCard, type PublicMember, type Receipt, type TripView } from '../../src/core/protocol.ts';
 import { readAmount } from './amount.ts';
@@ -17,7 +17,7 @@ export function useSend(send: Send) {
     setBusy(true); setError(null);
     try { await send(action); return true; } catch (e) { setError(e instanceof ApiFailure ? e.message : t('Something went wrong. Try again.')); return false; } finally { setBusy(false); }
   };
-  return { busy, error, run };
+  return { busy, error, run, clear: () => setError(null) };
 }
 type Run = ReturnType<typeof useSend>;
 
@@ -43,9 +43,9 @@ export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMem
 
 /** One field for the bill, and one button: it fetches what is missing on the card, and then it pays. */
 function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: PublicCard; on: Run }) {
-  const [sum, setSum] = useState(card.balance ? plain(card.balance) : ''), [what, setWhat] = useState('');
+  const [sum, setSum] = useState(card.balance ? plain(card.balance) : ''), [what, setWhat] = useState(''), [typed, setTyped] = useState(false);
   const mine = view.purchases.filter((p) => p.card === card.id), last = mine.at(-1), known = useRef(mine.length), [told, setTold] = useState(false);
-  useEffect(() => { if (mine.length === known.current) return; known.current = mine.length; setTold(true); if (last?.approved) { setSum(''); setWhat(''); } }, [mine.length]);
+  useEffect(() => { if (mine.length === known.current) return; known.current = mine.length; setTold(true); if (last?.approved) { setSum(''); setWhat(''); setTyped(false); } }, [mine.length]);
   const cents = readAmount(sum), ok = cents !== null && cents >= MIN_BILL && cents <= MAX_BILL, need = ok ? toLoad(card, cents) : 0, enough = ok && !need;
   const most = mostToLoad(view.pot), moving = card.loading > 0, waiting = moving || card.checking;
   const news = cardNews(view, card, me.id);
@@ -53,14 +53,13 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
   return <>
     {news && <p class={`news ${card.frozen ? 'cold' : ''}`} role="status">{news}</p>}
     {told && last && !on.busy && <p class={`news ${last.approved ? 'fresh' : ''}`} role="status">{last.approved ? last.merchant === 'Bill' ? t('Paid: {amount}', { amount: usd(last.cents) }) : t('Paid: {amount} for {what}.', { amount: usd(last.cents), what: said(last.merchant) }) : last.reason === 'frozen' ? t('Not paid: the card is frozen. No money has gone.') : last.reason === 'limit' ? t('Not paid: there is not enough on the card. No money has gone.') : t('Not paid: the card service said no. No money has gone.')}</p>}
-    {moving ? <p class="news fresh" role="status">{t(card.status === 'issuing' ? 'Your card is being made, and {amount} is on its way to it.' : '{amount} is on its way to your card.', { amount: usd(card.loading) })}</p> : !card.checking && <form class="bill" onSubmit={(e) => e.preventDefault()}>
-      <Money id={`sum-${card.id}`} label={t('How much is the bill?')} value={sum} onInput={(v) => { setSum(v); setTold(false); }} />
+    {moving ? <p class="news fresh" role="status">{t(card.status === 'issuing' ? 'Your card is being made, and {amount} is on its way to it.' : '{amount} is on its way to your card.', { amount: usd(card.loading) })}</p> : card.checking ? null : card.frozen ? enough && pay('soft', t('Try to pay all the same')) : <form class="bill" onSubmit={(e) => e.preventDefault()}>
+      <Money id={`sum-${card.id}`} label={t('How much is the bill?')} value={sum} onInput={(v) => { setSum(v); setTyped(v.trim() !== ''); setTold(false); }} />
       <label class="field" for={`what-${card.id}`}><span>{t('What is it for?')}</span><input id={`what-${card.id}`} value={what} maxLength={24} autocomplete="off" onInput={(e) => setWhat(e.currentTarget.value)} /></label>
-      <div class="chips">{SHOPS.map((s) => <button type="button" key={s.merchant} aria-pressed={said(s.merchant) === what} onClick={() => { setWhat(said(s.merchant)); setTold(false); if (view.demo) setSum(plain(s.cents)); }}>{said(s.merchant)}</button>)}</div>
+      <div class="chips">{SHOPS.map((s) => <button type="button" key={s.merchant} aria-pressed={said(s.merchant) === what} onClick={() => { setWhat(said(s.merchant)); setTold(false); if (view.demo && !typed) setSum(plain(s.cents)); /* an amount to play with, never over one that somebody typed */ }}>{said(s.merchant)}</button>)}</div>
       {sum.trim() !== '' && !ok ? <p class="note">{t('Pick an amount between $0.50 and $5,000.')}</p>
-        : card.frozen ? enough && pay('soft', t('Try to pay all the same'))
         : enough ? <><p class="note">{t('Now hold your phone to the card terminal.')}</p>{pay('big', t('Pay {amount} now', { amount: usd(cents) }))}</>
-        : need > 0 && loadCost(need) > view.pot ? <p class="note">{most >= MIN_LOAD ? t('The pot is not enough for that. {percent}% is added to whatever is fetched, so it is enough for a bill of up to {amount}.', { percent: LOAD_FEE_PERCENT, amount: usd(card.balance + most) }) : t('There is too little left in the pot to fetch money for that.')}</p>
+        : need > 0 && loadCost(need) > view.pot ? <p class="note">{most >= (card.status === 'active' ? MIN_LOAD : MIN_FIRST_LOAD) ? t('The pot is not enough for that. {percent}% is added to whatever is fetched, so it is enough for a bill of up to {amount}.', { percent: LOAD_FEE_PERCENT, amount: usd(card.balance + most) }) : t('There is too little left in the pot to fetch money for that.')}</p>
         : <>
           <button type="button" class="btn big" disabled={on.busy || !need || !card.can.load} onClick={() => on.run({ do: 'load', cents: cents! })}>{need ? t('Fetch {amount} onto the card', { amount: usd(need) }) : t('Fetch the money from the pot')}</button>
           <p class="price">{need ? t('The card service takes {percent}% for that: {fee}, also from the pot.', { percent: LOAD_FEE_PERCENT, fee: usd(loadFee(need)) }) : t('The card service takes {percent}% for that, also from the pot.', { percent: LOAD_FEE_PERCENT })}</p>

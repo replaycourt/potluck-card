@@ -1319,6 +1319,32 @@ test('somebody else froze my card because my phone is gone: whoever has it canno
   assert.equal(theirs(), false);
 });
 
+test('somebody froze my card, the answer got lost, and it turns out to be frozen only later: it is still theirs to undo', async () => {
+  let down = false, how: 'after' | 'before' = 'after';
+  const vibed = broken({ freeze: () => (down ? how : undefined), card: () => (down ? 'before' : undefined), transactions: () => (down ? 'before' : undefined) });
+  const s = await setup({ vibed });
+  down = true;
+  await s.e.act(s.who[1], freeze(s.e, true));
+  assert.deepEqual([card(s.e).frozen, card(s.e).checking], [false, true], 'nobody knows yet');
+  down = false;
+  const e = s.restart();
+  await s.idle(e); for (let i = 0; i < 9 && card(e).checking; i++) await s.ring(e);
+  assert.deepEqual([card(e).frozen, card(e).checking, card(e).frozenBy], [true, false, s.who[1]]);
+  await assert.rejects(e.act(s.who[0], freeze(e, false)), { code: 'NOT_YOURS' });
+  down = true; // and the other way round: unfrozen without an answer, then frozen by nobody we know
+  await e.act(s.who[1], freeze(e, false));
+  down = false;
+  await s.idle(e); for (let i = 0; i < 9 && card(e).checking; i++) await s.ring(e);
+  assert.deepEqual([card(e).frozen, card(e).frozenBy], [false, undefined]);
+  cards(vibed)[0].frozen = true; await e.sync({});
+  assert.deepEqual([card(e).frozen, card(e).frozenBy], [true, undefined]);
+  down = true; how = 'before'; // an unfreezing that never arrived makes nobody the one who froze it
+  await e.act(s.who[1], freeze(e, false));
+  down = false;
+  await s.idle(e); for (let i = 0; i < 9 && card(e).checking; i++) await s.ring(e);
+  assert.deepEqual([card(e).frozen, card(e).frozenBy], [true, undefined]);
+});
+
 test('a lost card that the card service never freezes: asked less and less often, and still found out within minutes', async () => {
   let no = true;
   const vibed = broken({ freeze: () => (no ? new VibedError(400, 'INVALID', 'no') : undefined) });

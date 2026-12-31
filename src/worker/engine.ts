@@ -39,6 +39,8 @@ interface Question extends Timed {
   readFrom: number;
   /** A purchase whose result we have not seen. It is given up when it can no longer arrive. */
   purchase?: { merchant: string; cents: number; until: number };
+  /** Froze it, and the answer never came: theirs, should it turn out to be frozen. */
+  by?: string;
   told?: boolean;
 }
 
@@ -363,6 +365,7 @@ export class Engine {
     const mine = want && txs.find((t) => !before.has(t.id) && Math.abs(toCents(t.amount_usd)) === want.cents && t.description.toUpperCase() === want.merchant.toUpperCase());
     if (mine) this.s.names[mine.id] = want.merchant;
     L.observe(this.s.ledger, w.id, { balance: toCents(card.balance_usd), frozen: card.frozen === true }, txs.map((t) => this.purchase(t)));
+    if (q?.by && this.cardOf(w).frozen) this.cardOf(w).frozenBy ??= q.by;
     if (!q || q !== w.question) return;
     if (q.purchase && (mine || began >= q.purchase.until)) delete q.purchase;
     if (!q.purchase && began >= q.readFrom) w.question = undefined;
@@ -431,6 +434,7 @@ export class Engine {
         if (!lost(e)) { if (!open) w.question = undefined; throw e; }
         if (this.over(w)) return;
         this.doubt(w, this.d.now() + ARRIVES_WITHIN); // it may still arrive: look once more when it cannot any longer
+        if (on) w.question!.by ??= member;
         await this.tryLook(w);
       }
       if (!w.question && c.frozen !== on) throw new L.RuleError('CARD_SERVICE', 'The card did not change. Try again.');

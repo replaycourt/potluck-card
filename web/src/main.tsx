@@ -1,7 +1,7 @@
 import '@fontsource-variable/parkinsans/index.css';
 import './style.css';
 import { render, type ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
@@ -57,10 +57,14 @@ const Home = () => <Shell>
 function NewTrip() {
   const [name, setName] = useState(''), [who, setWho] = useState(''), [suggested, setSuggested] = useState(EACH), [everyone, setEveryone] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const made = useRef<{ as: string; trip: Awaited<ReturnType<typeof createTrip>> } | null>(null);
   const go = async (e: Event) => {
     e.preventDefault(); setBusy(true); setError(null);
     try {
-      const { code, key } = await createTrip({ name, suggested, everyonePays: everyone });
+      // When joining did not work, the trip is there all the same: the next try joins it instead of making one more.
+      const as = JSON.stringify([name, suggested, everyone]);
+      if (made.current?.as !== as) made.current = { as, trip: await createTrip({ name, suggested, everyonePays: everyone }) };
+      const { code, key } = made.current.trip;
       remember(await joinTrip(code, who, everyone ? undefined : key));
       location.href = `/t/${code}`;
     } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Something went wrong. Try again.')); setBusy(false); }

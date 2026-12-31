@@ -189,6 +189,7 @@ export const de: Record<string, string> = {
   'Your card is frozen. Nobody can pay with it.': 'Deine Karte ist gesperrt. Niemand kann damit bezahlen.',
   'You froze {of} card. Nobody can pay with it.': 'Du hast {of} Karte gesperrt. Niemand kann damit bezahlen.',
   '{by} froze {of} card. Nobody can pay with it.': '{by} hat {of} Karte gesperrt. Niemand kann damit bezahlen.',
+  '{name} froze their own card. Nobody can pay with it.': '{name} hat die eigene Karte gesperrt. Niemand kann damit bezahlen.',
   '{of} card is frozen. Nobody can pay with it.': '{of} Karte ist gesperrt. Niemand kann damit bezahlen.',
   'We are asking the card service about your card. Until the answer is there, nobody can pay with it.': 'Wir fragen beim Kartendienst wegen deiner Karte nach. Bis die Antwort da ist, kann niemand damit bezahlen.',
   'We are asking the card service about {of} card. Until the answer is there, nobody can pay with it.': 'Wir fragen beim Kartendienst wegen {of} Karte nach. Bis die Antwort da ist, kann niemand damit bezahlen.',

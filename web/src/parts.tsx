@@ -147,7 +147,7 @@ export function cardNews(view: TripView, card: PublicCard, me?: string): string 
   if (card.frozen) {
     const by = nameOf(view, card.frozenBy);
     if (own) return card.frozenBy === me ? t('You froze your card. Nobody can pay with it.') : by ? t('{by} froze your card. Nobody can pay with it.', { by }) : t('Your card is frozen. Nobody can pay with it.');
-    return card.frozenBy === me ? t('You froze {of} card. Nobody can pay with it.', { of: whose }) : by ? t('{by} froze {of} card. Nobody can pay with it.', { by, of: whose }) : t('{of} card is frozen. Nobody can pay with it.', { of: whose });
+    return card.frozenBy === me ? t('You froze {of} card. Nobody can pay with it.', { of: whose }) : card.frozenBy === card.holder ? t('{name} froze their own card. Nobody can pay with it.', { name: by! }) : by ? t('{by} froze {of} card. Nobody can pay with it.', { by, of: whose }) : t('{of} card is frozen. Nobody can pay with it.', { of: whose });
   }
   return card.notice ? t(card.notice) : null;
 }
