@@ -506,9 +506,9 @@ export class Engine {
     // The card of a stand-in is not theirs.
     const theirs = this.s.cards.filter((w) => w.cardId && !w.standIn), about = theirs.filter((w) => w.cardId === d.card_id), named = (about.length ? about : theirs).filter((w) => !this.over(w));
     // A card that is still being made: its first load is news before we know the card. Its job looks for itself, and the other cards have nothing to do with it.
-    const made = !about.length && typeof d.card_id === 'string' ? this.s.cards.find((w) => !w.cardId && !w.standIn && w.job) : undefined;
-    if (made) {
-      made.heard = this.s.ledger.loads.filter((x) => x.card === made.id).map((x) => `load${x.at}`);
+    const making = !about.length && typeof d.card_id === 'string' ? this.s.cards.filter((w) => !w.cardId && !w.standIn && w.job) : [];
+    if (making.length) {
+      making.some((w) => this.expected(w, { ...d, card_id: w.cardId })); // with two at once, the one whose load it is
       return this.commit();
     }
     if (!named.length) return;
