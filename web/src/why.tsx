@@ -15,7 +15,7 @@ const Reason = ({ title, today, here, children }: { title: string; today: string
 export const Why = () => <section class="why" aria-labelledby="why">
   <h2 id="why">{t('Four good reasons for this card')}</h2>
   <div class="reasons">
-    <Reason title={t('Nobody pays in advance')} today={t('A teacher pays {amount} for everyone and then runs after {n} families.', { amount: usd(HOTEL.cents), n: FAMILIES })} here={t('The families pay in first. The card pays for the accommodation straight from the pot.')}>
+    <Reason title={t('No teacher lays out the money')} today={t('A teacher pays {amount} for everyone and then runs after {n} families.', { amount: usd(HOTEL.cents), n: FAMILIES })} here={t('The families pay in first. The card pays for the accommodation straight from the pot.')}>
       <Card look="loaded" amount={usd(HOTEL.cents)} holder={t('Ms Weber')} label="">{t('ready to pay')}</Card>
     </Reason>
     <Reason title={t('Everybody sees where the money goes')} today={t('After the trip there is a bag full of receipts, and somebody has to explain them.')} here={t('{amount} for the bus: every family sees it on the phone while Mr Klein is still standing at the bus.', { amount: usd(BUS.cents) })}>

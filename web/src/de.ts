@@ -320,7 +320,7 @@ export const de: Record<string, string> = {
   'Today': 'Heute',
   'With Potluck Card': 'Mit Potluck Card',
   'Four good reasons for this card': 'Vier gute Gründe für diese Karte',
-  'Nobody pays in advance': 'Niemand legt Geld aus',
+  'No teacher lays out the money': 'Niemand legt Geld aus',
   'A teacher pays {amount} for everyone and then runs after {n} families.': 'Eine Lehrerin bezahlt {amount} für alle und läuft dann {n} Familien hinterher.',
   'The families pay in first. The card pays for the accommodation straight from the pot.': 'Die Familien zahlen vorher ein. Die Karte bezahlt die Unterkunft direkt aus dem Topf.',
   'Everybody sees where the money goes': 'Alle sehen, wofür das Geld ausgegeben wird',
