@@ -164,7 +164,7 @@ export function leftover(view: TripView, card: PublicCard, me?: string): string 
       t('Money does not go back from a card into the pot.'),
       own > 0 && !others && (mine ? t('You keep {kept} of it, and get {back} from the pot: {all} together.', { kept: usd(own), back: usd(back), all: usd(back + own) }) : t('{name} keeps {kept} of it, and gets {back} from the pot: {all} together.', { name, kept: usd(own), back: usd(back), all: usd(back + own) })),
       own > 0 && others > 0 && (mine ? t('{owes} of it belongs to the others, {kept} to you.', { owes: usd(others), kept: usd(own) }) : t('{owes} of it belongs to the others, {kept} to {name}.', { owes: usd(others), kept: usd(own), name })),
-      others > 0 && (!mine ? t('{name} can still spend it for everyone.', { name }) : view.settled ? t('You can still spend it for everyone.') : t('Better spend it for everyone first.')),
+      others > 0 && (view.settled ? (mine ? t('With a real card you could still spend it for everyone. This demo ends here.') : t('With a real card, {name} could still spend it for everyone. This demo ends here.', { name })) : !mine ? t('{name} can still spend it for everyone.', { name }) : t('Better spend it for everyone first.')),
     ]),
   ].filter(Boolean).join(' ');
 }

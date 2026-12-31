@@ -37,7 +37,7 @@ const TAKE = t('I take a card'), PAY = t('Pay now');
 const STEPS: Step[] = [
   { h: t('Class 7b is going to the sea.'), p: t('Everything the trip costs is paid from one shared pot: accommodation, bus, food and outings. For that, each of the {n} families scans a QR code and pays in {each} on their own phone. So nobody has to lay out money and run after it later.', { n: FAMILIES, each: usd(EACH) }), go: t('All families pay in'), done: (v) => v.pot > 0 },
   { h: t('{amount} is in the pot now.', { amount: usd(FAMILIES * EACH) }), p: t('Ms Weber and Mr Klein go along. Only they can take a card to pay with. A card costs {card} once, paid from the pot. Ms Weber goes first.', { card: usd(CARD_PRICE) }), go: TAKE, on: 0, do: { do: 'take' }, done: hasCard(0) },
-  { h: t('Ms Weber has a card now.'), p: t('It is digital, on her phone, not made of plastic. It comes from the card service Vibed. There is no money on it yet.'), go: t('Next: the accommodation') },
+  { h: t('Ms Weber has a card now.'), p: t('It is digital, on her phone, not made of plastic. The card service Vibed makes it when the first money goes onto it.'), go: t('Next: the accommodation') },
   { h: t('The accommodation costs {amount}.', { amount: usd(HOTEL.cents) }), p: t('Meals are included. Ms Weber types in the amount and fetches {amount} from the pot onto her card. The card service takes {percent}% for that, so {fee}, also from the pot.', { amount: usd(HOTEL.cents), percent: LOAD_FEE_PERCENT, fee: fee(HOTEL) }), go: t('Fetch {amount} onto the card', { amount: usd(HOTEL.cents) }), on: 0, do: { do: 'load', cents: HOTEL.cents }, done: loaded(0, HOTEL) },
   { h: t('There is {amount} on Ms Weber’s card now.', { amount: usd(HOTEL.cents) }), p: t('She holds her phone to the card terminal at the youth hostel.'), go: PAY, on: 0, do: { do: 'shop', ...HOTEL }, done: paid(0) },
   { h: t('The accommodation is paid.'), p: t('Ms Weber’s card is empty again. All families see the payment on their phones at once.'), go: t('Next: Mr Klein is at the bus') },
@@ -133,7 +133,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
         {n === bill.at && <li class="fresh"><b>{t('Bill: {amount}', { amount: usd(bill.cents) })}</b>{bill.where}</li>}
         {n === bill.at + 1 && (own?.frozen ? <li><b>{t('The card is frozen')}</b>{t('Nobody can pay with it.')}</li> : <li class="fresh"><b>{t('Hold the phone to the card terminal')}</b></li>)}
         {n === bill.at + 2 && <li class="fresh"><b>{t('Paid: {amount}', { amount: usd(bill.cents) })}</b>{t('for the whole class')}</li>}
-        {end && <li><b>{t('Everything is settled')}</b>{t('What was left is back with the families.')}</li>}
+        {end && <li><b>{t('Everything is settled')}</b>{shown.settling ? t('What was left is on its way back to the families.') : t('What was left is back with the families.')}</li>}
         {own?.notice && !end && <li>{t(own.notice)}</li>}
       </ul>
       {live && theirs && !end && demo && theirs.can.freeze && <OtherCard view={view} me={me} card={theirs} on={sends[who]} brief />}
@@ -147,7 +147,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
       <div aria-live="polite"><small>{t('How it works: {n} of {all}', { n: n + 1, all: STEPS.length })}</small><h2>{step.h}</h2><p>{wrong ?? (slow && (busy || moving || paying) ? t('The test service is slow right now. It goes on by itself.') : step.p)}</p></div>
       <div class="go1">
         {gone || stuck ? <button type="button" class="btn hint" onClick={onAgain}>{t('Once more from the start')}</button>
-          : end ? <><button type="button" class="btn hint" onClick={onFree}>{t('Try it yourself')}</button><button type="button" class="btn line" onClick={onAgain}>{t('Once more from the start')}</button></>
+          : end ? <><button type="button" class="btn hint" onClick={onFree}>{t('Try it yourself')}</button><button type="button" class="btn line below" onClick={onAgain}>{t('Once more from the start')}</button></>
           : <>
             {step.on !== undefined ? <p class={`point ${stop ? 'stop' : ''}`}>{asking}</p> : <button type="button" class={`btn ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{paying ? t('The families are paying in') : busy ? t('One moment') : step.go}</button>}
             {n > 0 && <button type="button" class="btn line" disabled={busy || waiting || !!flight} onClick={() => { setNote(null); sends.forEach((s) => s.clear()); setN(n - 1); }}>{t('Back')}</button>}
@@ -196,7 +196,7 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
   const others = view.members.filter((m) => !m.example && !NAMES.includes(m.name)).map((m) => m.name);
   return <>
     <div class="tell">
-      <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This trip has ended.') : view.settled ? t('The trip is over.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
+      <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This trip has ended.') : view.settled ? t('The trip is over.') : error && !ready ? t('It has not started yet.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
         <p>{error ?? (view.settled ? t('What was left is back with the families. Do you want to try something else?') : ready ? t('Take a card, fetch the money for a bill and pay it. Freeze a card, or report it as lost. The families see everything.') : t('One moment, then it is your turn.'))}</p></div>
       <div class="go1">
         {error || gone || view.settled ? <button type="button" class="btn hint" onClick={error && !demo ? start : onAgain}>{error && !demo ? t('Try again') : t('Start over')}</button> : null}
@@ -224,5 +224,5 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
 
 function Settled({ view, me }: { view: TripView; me: PublicMember }) {
   const own = ownCard(view, me.id), left = own && leftover(view, own, me.id);
-  return <>{own ? <PCard view={view} card={own} title={t('{of} card', { of: of(me.name) })} /> : <div class="none">{t('No card')}</div>}<ul class="feed"><li><b>{t('Everything is settled')}</b>{t('What was left is back with the families.')}</li></ul>{left && <p class="news">{left}</p>}</>;
+  return <>{own ? <PCard view={view} card={own} title={t('{of} card', { of: of(me.name) })} /> : <div class="none">{t('No card')}</div>}<ul class="feed"><li><b>{t('Everything is settled')}</b>{view.settling ? t('What was left is on its way back to the families.') : t('What was left is back with the families.')}</li></ul>{left && <p class="news">{left}</p>}</>;
 }

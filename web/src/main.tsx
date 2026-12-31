@@ -4,7 +4,7 @@ import './card.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
-import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY, MIN_FIRST_LOAD, MIN_LOAD } from '../../src/core/ledger.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
 import { lang, list, t, usd } from './i18n.ts';
@@ -28,7 +28,7 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
     <div class="qa">
       <article><h3>{t('Who can pay?')}</h3><p>{t('Only who goes along and takes a card. The families pay in and see every payment.')}</p></article>
       <article><h3>{t('Where does a card come from?')}</h3><p>{t('You tap “I take a card”. The page then gets it from the card service Vibed and pays for it from the pot, {card} once for each card.', { card: usd(CARD_PRICE) })}</p></article>
-      <article><h3>{t('How does money get onto it?')}</h3><p>{t('You fetch it from the pot, as much as the bill is. The card service takes {percent}% for that, also from the pot. After paying, the card is empty again.', { percent: LOAD_FEE_PERCENT })}</p></article>
+      <article><h3>{t('How does money get onto it?')}</h3><p>{t('You fetch it from the pot, as much as the bill is. The card service takes {percent}% for that, also from the pot. After paying, the card is empty again. Only small bills leave something on it for the next one: the card service puts at least {first} on a new card, and at least {later} at a time after that.', { percent: LOAD_FEE_PERCENT, first: usd(MIN_FIRST_LOAD), later: usd(MIN_LOAD) })}</p></article>
       <article><h3>{t('What if the pot is not enough?')}</h3><p>{t('The page says how big a bill it is still enough for. The families can pay in more at any time, {max} each in all at most.', { max: usd(MAX_PAY) })}</p></article>
       <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
       <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. At the end of the example above that is {costs} for each family, of {each}. With a real card the bank behind it takes small fees from the card as well: {phone}% when paying with the phone, {small} on payments under {under}, 1 to 2% abroad, {other} in another currency. So a few dollars more than the bill have to be on it then.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH), phone: lang === 'de' ? '0,2' : '0.2', small: usd(30), under: usd(5000), other: usd(40) })}</p></article>
