@@ -25,8 +25,8 @@ const COINS = Array.from({ length: FAMILIES }, (_, i) => {
   };
 });
 
-/** Puts the photo into `root` and plays it, or shows it at rest at once. `german`: with what is written in it in German. Returns what stops it. */
-export function playPhoto(root: HTMLElement, name: SceneName, still: boolean, german: boolean): () => void {
+/** Puts the photo into `root` and plays it, or shows it at rest at once. `german`: with what is written in it in German. `onStart`: it begins to move. Returns what stops it. */
+export function playPhoto(root: HTMLElement, name: SceneName, still: boolean, german: boolean, onStart?: () => void): () => void {
   const scene = layers[name], up = UP[name], phone = name === 'phone', parts: Record<string, Part> = {};
   const place = (at: Place, file?: string): Part => {
     const el = document.createElement('div'); Object.assign(el.style, { left: `${at.x * 100}%`, top: `${at.y * 100}%`, width: `${at.w * 100}%`, height: `${at.h * 100}%`, zIndex: String(at.z) });
@@ -98,6 +98,6 @@ export function playPhoto(root: HTMLElement, name: SceneName, still: boolean, ge
   const resized = () => { if (over) pose(END); }; addEventListener('resize', resized);
   let gone = false; pose(still ? END : 0);
   // It begins when every picture is there: a class without faces would be worse than a moment of sky.
-  void Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {}))).then(() => { if (gone) return; root.classList.add('there'); if (still) return rest(); root.classList.add('moves'); frame = requestAnimationFrame(loop); });
+  void Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {}))).then(() => { if (gone) return; root.classList.add('there'); if (still) return rest(); root.classList.add('moves'); onStart?.(); frame = requestAnimationFrame(loop); });
   return () => { gone = true; cancelAnimationFrame(frame); removeEventListener('resize', resized); };
 }

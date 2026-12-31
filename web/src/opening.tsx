@@ -13,7 +13,7 @@ export function Opening({ children, onStart }: { children: ComponentChildren; on
   const [phone, setPhone] = useState(small.matches), photo = useRef<HTMLDivElement>(null), played = useRef(false), name = phone ? 'phone' : 'page';
   useEffect(() => { const change = () => setPhone(small.matches); small.addEventListener('change', change); return () => small.removeEventListener('change', change); }, []);
   // It comes to life once. Who turns the phone over sees the other picture at rest.
-  useEffect(() => { const stop = playPhoto(photo.current!, name, played.current || calm.matches, lang === 'de'); played.current = true; return stop; }, [name]);
+  useEffect(() => playPhoto(photo.current!, name, played.current || calm.matches, lang === 'de', () => { played.current = true; }), [name]);
   const { sky, width, height, layers: parts } = layers[name], heads = Math.min(...parts.filter((p) => p.name.startsWith('row')).map((p) => p.y));
   return <div class="opening" style={{ background: sky, '--ratio': `${width / height}`, '--heads': `${heads}` }}>
     {children}
