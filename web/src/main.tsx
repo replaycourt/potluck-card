@@ -3,7 +3,7 @@ import './style.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
-import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY } from '../../src/core/ledger.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
 import { lang, list, t, usd } from './i18n.ts';
@@ -32,6 +32,7 @@ const Home = () => <Shell>
       <article><h3>{t('Who can pay?')}</h3><p>{t('Only who goes along and takes a card. The families pay in and see every payment.')}</p></article>
       <article><h3>{t('Where does a card come from?')}</h3><p>{t('You tap “I take a card”. The page then gets it from the card service Vibed and pays for it from the pot, {card} once for each card.', { card: usd(CARD_PRICE) })}</p></article>
       <article><h3>{t('How does money get onto it?')}</h3><p>{t('You fetch it from the pot, as much as the bill is. The card service takes {percent}% for that, also from the pot. After paying, the card is empty again.', { percent: LOAD_FEE_PERCENT })}</p></article>
+      <article><h3>{t('What if the pot is not enough?')}</h3><p>{t('The page says how big a bill it is still enough for. The families can pay in more at any time, {max} each in all at most.', { max: usd(MAX_PAY) })}</p></article>
       <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
       <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. At the end of the example above that is {costs} for each family, of {each}. The bank behind the card may add a small fee on some payments, such as abroad.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH) })}</p></article>
     </div>
@@ -40,8 +41,8 @@ const Home = () => <Shell>
     <div class="real">
       <div><h3>{t('Real')}</h3><ul>
         <li>{t('The trip itself: everything you do happens on our server, and every phone on the trip sees it.')}</li>
-        <li>{t('The calls to the card service. The cards are test cards from Vibed, a service that makes payment cards for other apps. They are made, loaded, used and frozen in the same way as cards with real money (Vibed Cards API, sandbox). If there is no room for a card there, our own server plays it, and the page says so.')}</li>
-        <li>{t('The way of the money into the pot and back. These are transfers on the test network of Solana, a network for digital money: Circle’s test USDC on devnet, one ten-thousandth of the amount shown.')}</li>
+        <li>{t('The cards. They are test cards from Vibed, a card service, and are made, loaded, used and frozen just like cards with real money. If Vibed has given out all its test cards, our own server imitates one, and the page says so. (For experts: Vibed Cards API, sandbox.)')}</li>
+        <li>{t('The way of the money into the pot and back. Every payment is a real transfer in a network for digital money, but in its test version, with money that is worth nothing. (For experts: Circle’s test USDC on Solana devnet, one ten-thousandth of the amount shown.)')}</li>
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>

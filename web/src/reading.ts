@@ -49,7 +49,7 @@ export const areFamilies = (v: { everyonePays: boolean; members: { paid: number;
  * Cards that were taken and never made: what they cost comes back at the end. `included`: how much of
  * that is in the sum for everyone, or in what `member` gets: all of it, a part, or nothing to speak of.
  */
-export function neverUsed(v: { cards: { status: string; holder: string }[]; members: { id: string; paid: number; back: number }[] }, member?: string): { holders: string[]; cents: number; included: 'all' | 'part' | 'nothing' } {
+export function neverUsed(v: { cards: { status: string; holder: string }[]; members: { id: string; back: number }[] }, member?: string): { holders: string[]; cents: number; included: 'all' | 'part' | 'nothing' } {
   const holders = v.cards.filter((c) => c.status === 'taken').map((c) => c.holder), gets = v.members.find((m) => m.id === member)?.back;
-  return { holders, cents: holders.length * CARD_PRICE, included: !holders.length || gets === 0 ? 'nothing' : member !== undefined && v.members.filter((m) => m.paid).length > 1 ? 'part' : 'all' };
+  return { holders, cents: holders.length * CARD_PRICE, included: !holders.length || gets === 0 ? 'nothing' : member !== undefined && v.members.filter((m) => m.back).length > 1 ? 'part' : 'all' };
 }

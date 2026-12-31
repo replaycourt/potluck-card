@@ -143,5 +143,5 @@ test('what an unused card cost comes back: all of it to one, a part of it to eac
   assert.deepEqual([said(), said('k'), said('b'), told(l).members[1].back], ['all', 'part', 'part', 1000]);
   L.take(l, 'b', 'c2'); L.load(l, 'c1', 20_000); land('c1'); buy('c1', 20_000);
   assert.deepEqual([neverUsed(told(l)).holders, told(l).members[1].back], [['b'], 0], 'a card with money on it was made, and what Ben paid in is used up');
-  assert.deepEqual([said(), said('k'), said('b')], ['all', 'part', 'nothing']);
+  assert.deepEqual([said(), said('k'), said('b')], ['all', 'all', 'nothing'], 'and all of it goes to Kim');
 });

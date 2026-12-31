@@ -44,7 +44,7 @@ const STEPS: Step[] = [
   { h: t('The bus costs {amount}.', { amount: usd(BUS.cents) }), p: t('Mr Klein does the same as Ms Weber: he fetches {amount} from the pot onto his card. The fee is {fee} here.', { amount: usd(BUS.cents), fee: fee(BUS) }), go: t('Fetch {amount} onto the card', { amount: usd(BUS.cents) }), on: 1, do: { do: 'load', cents: BUS.cents }, done: loaded(1, BUS) },
   { h: t('There is {amount} on Mr Klein’s card now.', { amount: usd(BUS.cents) }), p: t('He holds his phone to the card terminal in the bus.'), go: PAY, on: 1, do: { do: 'shop', ...BUS }, done: paid(1) },
   { h: t('The bus is paid.'), p: t('Both have paid from the same pot. An outing or ice cream for everyone works just the same. The families see every payment.'), go: t('The trip is over: pay back the rest'), do: { do: 'settle' }, done: (v) => v.settled },
-  { h: t('Every family gets {amount} back.', { amount: usd(BACK) }), p: t('Of their {each}, every family has spent {trip} on accommodation and bus, and {costs} on the two cards and on loading them.', { each: usd(EACH), trip: usd(SPENT), costs: usd(COSTS) }), go: '' },
+  { h: t('Every family gets {amount} back.', { amount: usd(BACK) }), p: t('Of their {each}, every family has spent {trip} on accommodation and bus, and {costs} on the two cards and the fees.', { each: usd(EACH), trip: usd(SPENT), costs: usd(COSTS) }), go: '' },
 ];
 const LAST = STEPS.length - 1;
 /** Where each of the two is at with their bill: the step before the money is fetched. */
@@ -66,7 +66,7 @@ export function Stage() {
       : <Free key={round} demo={demo} setDemo={keep} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}
     {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
     {demo && view?.engine === 'local' && <p class="aside">{t('The cards here are imitations. The card service is not part of it right now.')}</p>}
-    {demo && view?.potAddress && view.chain === 'devnet' && <p class="aside"><a href={`https://explorer.solana.com/address/${view.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See this pot on the test network (Solana devnet)')}</a></p>}
+    {demo && view?.potAddress && view.chain === 'devnet' && <p class="aside"><a href={`https://explorer.solana.com/address/${view.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('For experts: see this pot on the test network (Solana devnet)')}</a></p>}
   </section>;
 }
 

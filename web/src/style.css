@@ -89,7 +89,7 @@ ul { list-style: none; padding: 0; }
 .join { margin-top: 30px; } .join > p { margin: 6px 0 16px; max-width: 46em; } .join h2 { font-size: 28px; line-height: 1.1; }
 .facts { max-width: 1420px; margin: 0 auto; padding: 50px var(--side) 70px; }
 .facts h2 { font-size: clamp(26px, 2.4vw, 36px); line-height: 1.08; }
-.qa { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 26px 30px; }
+.qa { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 26px 30px; }
 .facts h3 { font-size: 21px; line-height: 1.2; } .qa p { margin-top: 5px; }
 .own-trip { background: #fff; border-radius: 24px; padding: 24px 28px; display: flex; gap: 20px 40px; align-items: center; justify-content: space-between; margin: 44px 0; } .own-trip .btn { width: auto; min-width: 220px; } .own-trip p { margin-top: 6px; max-width: 44em; }
 .real { display: grid; grid-template-columns: 1.4fr 1fr; gap: 26px 44px; margin-top: 16px; } .real ul { list-style: disc; padding-left: 20px; } .real li { margin-top: 8px; }
