@@ -53,7 +53,7 @@ export function Pot({ view, glass }: { view: TripView; glass?: Ref<HTMLDivElemen
   const per = !areFamilies(view) ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
   return <div class="glass" ref={glass}>
     {!paid ? <div class="away" style={{ flexGrow: 1 }}><b>{t('Still empty')}</b></div>
-      : view.settled ? <div class="away" style={{ flexGrow: 1 }}><b>{view.settling ? t('Empty: what was left is on its way back.') : view.everyonePays ? t('Empty: what was left is back with everyone.') : t('Empty: what was left is back with the families.')}</b></div>
+      : view.settled ? <div class="away" style={{ flexGrow: 1 }}><b>{view.settling ? t('Empty: what was left is on its way back.') : !areFamilies(view) ? t('Empty: what was left is back with everyone.') : t('Empty: what was left is back with the families.')}</b></div>
       : <>
         {view.pot > 0 && <div class="here" style={{ flexGrow: view.pot }}><b>{t('Left: {amount}', { amount: usd(view.pot) })}</b><span>{per}</span></div>}
         {away > 0 && <div class="away" style={{ flexGrow: away }}><b>{t('Not in the pot any more: {amount}', { amount: usd(away) })}</b></div>}

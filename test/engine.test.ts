@@ -16,8 +16,8 @@ class FakeChain implements Chain {
   hold: Promise<void> | null = null;
   /** Transfers that never go through. */
   refuses: (moves: Move[]) => boolean = () => false;
-  /** Set: every transfer from the bank is more than there is. */
-  empty = false;
+  /** Set: every transfer from here is more than there is, as far as the network knows. */
+  empty?: string;
   /** How many looks it takes until a sent transaction shows up as confirmed. */
   looks = 0;
   /** How often the network was asked. */
@@ -36,7 +36,7 @@ class FakeChain implements Chain {
     this.calls++;
     const w = this.wires[id];
     if (this.mode === 'send-down' || this.refuses(w.moves)) throw new Error('no network');
-    if (this.empty && w.moves.some((m) => m.from === 'bank')) throw Object.assign(new Error('There is not enough test money left.'), { empty: true });
+    if (this.empty === w.moves[0].from) throw Object.assign(new Error('There is not enough test money left.'), { empty: true });
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
     if (w.looks !== undefined) return; // sent again while it is landing
     w.looks = this.looks;
@@ -1366,7 +1366,7 @@ test('a lost card that the card service never freezes: asked less and less often
 });
 
 test('no test money left: the trip goes on at once, and says that nothing was really sent', async () => {
-  const chain = new FakeChain(); chain.empty = true;
+  const chain = new FakeChain(); chain.empty = 'bank';
   const s = await setup({ chain, pays: [0, 0], card: false }), from = s.clock.t;
   await s.e.act(s.who[1], { do: 'pay', cents: 12000 });
   await s.idle();
@@ -1376,6 +1376,17 @@ test('no test money left: the trip goes on at once, and says that nothing was re
   assert.equal(chain.sent.length, 0);
   await s.e.act(s.who[0], { do: 'settle' }); await s.idle();
   assert.equal(s.e.view().settling, false);
+});
+
+test('a network that does not know yet what was paid in: the pot is asked again, not given up', async () => {
+  const chain = new FakeChain(), s = await setup({ chain, card: false });
+  chain.empty = 'pot';
+  await s.e.act(s.who[0], { do: 'settle' });
+  await s.e.step(); s.clock.t += 1000; await s.e.step();
+  assert.deepEqual(s.e.view().receipts.filter((r) => r.kind === 'back').map((r) => r.state), ['sending']);
+  chain.empty = undefined;
+  s.clock.t += 5000; await s.idle();
+  assert.deepEqual([s.e.view().receipts.at(-1)!.state, chain.balance.pot, s.e.view().chain], ['confirmed', 0, 'devnet']);
 });
 
 test('a trip from the start page ends sooner than one that somebody made', async () => {

@@ -21,7 +21,7 @@ export type CardApi = Pick<Vibed, 'payForCard' | 'payForLoad' | 'payment' | 'car
 export interface Chain {
   addressOf(trip: string, party: Party): Promise<string>;
   prepare(trip: string, moves: Move[], memo: string, create: boolean): Promise<{ signature: string; wire: string }>;
-  /** An error with `empty`: there is not enough test money for it, now or later. */
+  /** An error with `empty`: the sender does not have that much. */
   send(wire: string): Promise<void>;
   status(signature: string): Promise<'confirmed' | 'failed' | 'waiting'>;
 }
@@ -658,7 +658,8 @@ export class Engine {
     } catch (e) {
       job.misses = (job.misses ?? 0) + 1;
       this.d.log?.(`chain ${job.kind} ${job.id}: ${e instanceof Error ? e.message : e}`);
-      if ((e as { empty?: boolean }).empty && job.outSince === undefined) return this.chainDone(job, false);
+      // The demo has no test money left. A pot that looks empty is another matter: that node may not know yet what was paid in.
+      if ((e as { empty?: boolean }).empty && job.outSince === undefined && job.moves[0].from === 'bank') return this.chainDone(job, false);
     }
     const mayLand = job.outSince !== undefined && this.d.now() - job.outSince < LANDS_WITHIN;
     if (!mayLand && this.d.now() - since >= CHAIN_PATIENCE) return this.chainDone(job, false);
