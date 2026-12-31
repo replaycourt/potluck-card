@@ -78,6 +78,13 @@ ul { list-style: none; padding: 0; }
 .fly { position: fixed; z-index: 9; background: var(--yellow); font-weight: 800; font-size: 26px; padding: 9px 18px; border-radius: 99px; pointer-events: none; transition: transform .9s cubic-bezier(.45, .05, .25, 1); box-shadow: 0 6px 0 -2px rgba(16, 48, 43, .2); }
 .aside { margin-top: 14px; font-size: 16px; color: var(--dim); } .aside a { display: inline-flex; align-items: center; min-height: 44px; }
 .join { margin-top: 30px; } .join > p { margin: 6px 0 16px; max-width: 46em; } .join h2 { font-size: 28px; line-height: 1.1; }
+/* why somebody would do it this way */
+.why { max-width: 1420px; margin: 0 auto; padding: 56px var(--side) 0; } .why h2 { font-size: clamp(30px, 3vw, 44px); line-height: 1.05; letter-spacing: -.03em; }
+.reasons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 18px; margin-top: 20px; }
+.reason { background: #fff; border-radius: 28px; padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 12px; } .reason h3 { font-size: 24px; line-height: 1.1; letter-spacing: -.025em; }
+.piece { height: 232px; border-radius: 18px; background: var(--ground); padding: 0 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; } .piece .pc { max-width: 258px; animation: none; } .piece .list { width: 100%; } .piece .home { width: 100%; } .piece .tag { margin: 0; }
+.reason p b { display: block; font-size: 15px; } .reason .today, .reason .here-now { line-height: 1.35; } .today { color: var(--dim); } .here-now { background: var(--fresh); border-radius: 14px; padding: 10px 13px; margin-top: auto; }
+.why .also { margin-top: 22px; }
 .facts { max-width: 1420px; margin: 0 auto; padding: 50px var(--side) 70px; }
 .facts h2 { font-size: clamp(26px, 2.4vw, 36px); line-height: 1.08; }
 .qa { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 26px 30px; }

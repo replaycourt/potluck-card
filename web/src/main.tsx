@@ -14,6 +14,7 @@ import { CompanionInvite, FamilyInvite } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { tripIn } from './reading.ts';
 import { Stage } from './stage.tsx';
+import { Why } from './why.tsx';
 
 /** Reloads the page in the other language; it stays that way on this device. */
 const Switch = () => <a class="lang" onClick={() => choose(lang === 'de' ? 'en' : 'de')} href={`?lang=${lang === 'de' ? 'en' : 'de'}${location.hash}`} hreflang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
@@ -25,6 +26,7 @@ const Shell = ({ children }: { children: ComponentChildren }) => <><Head /><main
 /** The start page: the photo, then the story, then the questions. */
 const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}><Head /></Opening><main>
   <Stage />
+  <Why />
   <section class="facts" aria-label={t('Good questions')}>
     <div class="qa">
       <article><h3>{t('Who can pay?')}</h3><p>{t('Only who goes along and takes a card. The families pay in and see every payment.')}</p></article>
@@ -50,7 +52,6 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
         <li>{t('The waiting. With a real card fetched money is usually there after about a minute, now and then only after an hour, and from {large} on the card service checks it by hand first. So for a large bill it is best fetched well ahead.', { large: usd(80000) })}</li>
       </ul></div>
     </div>
-    <p class="also">{t('It works just the same for friends on holiday, for clubs or for a joint present. Then everyone who pays in can take a card.')}</p>
     <p class="also"><a href="/film/">{t('The film, 94 seconds, in English')}</a></p>
   </section>
 </main></>;
