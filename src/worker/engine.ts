@@ -41,7 +41,7 @@ interface CardJob extends Timed {
 interface Question extends Timed {
   readFrom: number;
   /** A purchase whose result we have not seen. It is given up when it can no longer arrive. */
-  purchase?: { merchant: string; cents: number; until: number };
+  purchase?: { merchant: string; cents: number; without?: string[]; until: number };
   /** Froze it, and the answer never came: theirs, should it turn out to be frozen. */
   by?: string;
   told?: boolean;
@@ -79,6 +79,7 @@ export interface TripState {
   halted?: boolean; // an answer looked like real money: no more card work on this trip
   notice: string | null;
   names: Record<string, string>; // what a phone called the shop, by purchase
+  without?: Record<string, string[]>; // who is not part of it, by purchase
   n: number;
 }
 
@@ -256,7 +257,7 @@ export class Engine {
         if (cents) { w!.job = { id: this.id('j'), kind, cents, since: this.d.now(), next: this.d.now() }; w!.notice = null; }
         break;
       }
-      case 'shop': await this.serial(w!, () => this.shop(w!, a.merchant, a.cents)); break;
+      case 'shop': await this.serial(w!, () => this.shop(w!, a.merchant, a.cents, a.without)); break;
       case 'freeze': await this.serial(w!, () => this.freeze(w!, member, a.on === true)); break;
       case 'lose': await this.serial(w!, () => this.lose(w!, member)); break;
       case 'settle': this.settle(); break;
@@ -396,7 +397,7 @@ export class Engine {
     // Our own purchase among the new ones: it gets the name the phone gave it.
     const want = q?.purchase;
     const mine = want && txs.find((t) => !before.has(t.id) && Math.abs(toCents(t.amount_usd)) === want.cents && t.description.toUpperCase() === want.merchant.toUpperCase());
-    if (mine) this.s.names[mine.id] = want.merchant;
+    if (mine) this.called(mine.id, want);
     L.observe(this.s.ledger, w.id, { balance: toCents(card.balance_usd), frozen: card.frozen === true }, txs.map((t) => this.purchase(t)));
     if (q?.by && this.cardOf(w).frozen) this.cardOf(w).frozenBy ??= q.by;
     if (!q || q !== w.question) return;
@@ -404,12 +405,16 @@ export class Engine {
     if (!q.purchase && began >= q.readFrom) w.question = undefined;
   }
 
+  /** What the phone said about a payment that the card service cannot know. */
+  private called(id: string, { merchant, without }: { merchant: string; without?: string[] }) { this.s.names[id] = merchant; if (without?.length) (this.s.without ??= {})[id] = without; }
+
   private purchase(t: VibedTx): Omit<L.Purchase, 'card'> {
     const why = (t.decline_reason ?? '').toLowerCase();
     const approved = went(t.status);
     return {
       id: t.id, cents: Math.abs(toCents(t.amount_usd)), approved,
       merchant: this.s.names[t.id] ?? (cleanName(t.description, 24).toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Shop'),
+      ...(this.s.without?.[t.id] ? { without: this.s.without[t.id] } : {}),
       ...(approved ? {} : { reason: why.includes('frozen') ? 'frozen' as const : why.includes('insufficient') ? 'limit' as const : 'declined' as const }),
     };
   }
@@ -420,26 +425,34 @@ export class Engine {
     try { await this.look(w); } catch (e) { if (!(e instanceof VibedError || e instanceof L.RuleError)) throw e; this.d.log?.(`look: ${e.code}`); }
   }
 
-  private async shop(w: Work, rawMerchant: unknown, cents: number) {
+  /** Who is not part of a bill: people of this trip, each once. Somebody who has paid in has to be left to bear it. */
+  private notPart(raw: unknown): string[] {
+    const l = this.s.ledger, out = Array.isArray(raw) ? [...new Set(raw.slice(0, L.MAX_MEMBERS))].filter((id): id is string => l.members.some((m) => m.id === id)) : [];
+    if (out.length && !l.members.some((m) => m.paid > 0 && !out.includes(m.id))) throw new L.RuleError('NOBODY', 'Somebody who has paid in has to be part of it.');
+    return out;
+  }
+
+  private async shop(w: Work, rawMerchant: unknown, cents: number, rawWithout?: unknown) {
     const l = this.s.ledger, c = this.cardOf(w);
     if (w.question) await this.tryLook(w);
     const no = this.blocked('shop', c);
     if (no) throw no;
     const merchant = cleanName(rawMerchant, 24) || 'Shop';
     L.checkBill(cents);
+    const without = this.notPart(rawWithout);
     if (l.purchases.length >= MAX_PURCHASES) throw this.full();
-    this.doubt(w, this.d.now(), { merchant, cents, until: this.d.now() + DONE_WITHIN });
+    this.doubt(w, this.d.now(), { merchant, cents, without, until: this.d.now() + DONE_WITHIN });
     await this.commit(); // on record before it is sent
     try {
       const { transaction: t, balance_usd } = await this.ask(w, (v) => v.simulatePurchase(w.cardId!, cents, merchant));
-      this.s.names[t.id] = merchant;
+      this.called(t.id, { merchant, without });
       L.observe(l, w.id, { balance: toCents(balance_usd), frozen: c.frozen }, [...l.purchases.filter((p) => p.card === w.id && p.id !== t.id), this.purchase(t)]);
       w.question = undefined;
     } catch (e) {
       // Refused for good: nothing was bought. A lost answer proves nothing, only looking does.
       if (!lost(e)) { w.question = undefined; throw e; }
       if (this.over(w)) return;
-      this.doubt(w, this.d.now(), { merchant, cents, until: this.d.now() + ARRIVES_WITHIN });
+      this.doubt(w, this.d.now(), { merchant, cents, without, until: this.d.now() + ARRIVES_WITHIN });
       await this.tryLook(w);
     }
   }

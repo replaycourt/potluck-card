@@ -86,7 +86,7 @@ export type Action =
   // All of these only for companions, or on a trip where everyone pays for whoever has paid in.
   | { do: 'take' } // a card of one's own
   | { do: 'load'; cents: number } // the bill: what is missing for it goes from the pot to one's own card
-  | { do: 'shop'; merchant: string; cents: number } // with one's own card
+  | { do: 'shop'; merchant: string; cents: number; /** Who is not part of this bill. */ without?: string[] } // with one's own card
   | { do: 'freeze'; card: string; on: boolean }
   | { do: 'lose'; card: string } // for good
   | { do: 'settle' }

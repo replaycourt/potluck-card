@@ -29,7 +29,7 @@ function play() {
   });
   const rest = l.pot, end = L.settle(l), i = COMPANIONS.length; // the first family; all get the same
   const members = l.members.map((m, k) => ({ ...m, back: end.back[k], keeps: end.keeps[k], lost: end.lost[k] }));
-  return { rest, back: end.back[i], went: L.whereItWent({ ...l, cards: [], members }, `f0`) };
+  return { rest, back: end.back[i], went: L.whereItWent({ ...l, entries: L.entries(l), cards: [], members }, `f0`) };
 }
 const { rest, back, went } = play();
 /** What is left in the pot at the end, and what each family gets of it. */

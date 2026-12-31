@@ -35,6 +35,8 @@ export interface Purchase {
   cents: number;
   approved: boolean;
   reason?: 'frozen' | 'limit' | 'declined';
+  /** Who is not part of this bill, said before it was paid. The others share it, with its fee. */
+  without?: string[];
 }
 
 export interface Card {
@@ -247,43 +249,61 @@ function money(l: Ledger, c: Card): { held: number; lost: number } {
 
 // ---- who has what ------------------------------------------------------------------
 
-type Shares = { members: Pick<Member, 'id' | 'paid'>[] };
+type Payer = Pick<Member, 'id' | 'paid'>;
+type Shares = { members: Payer[] };
+/** A bill that not everybody is part of. */
+interface Apart { cents: number; fee: number; without: string[] }
+const apart = (list: Pick<Entry, 'cents' | 'fee' | 'without'>[]): Apart[] => list.flatMap((e) => (e.without?.length ? [{ cents: -e.cents, fee: -e.fee, without: e.without }] : []));
+/** Those bills of a trip: the page has the list already, here it is made. */
+const apartOf = (l: Ledger | { entries: Entry[] }): Apart[] => apart('entries' in l ? l.entries : entries(l));
 
 /** Even parts that add up exactly; the odd cents go to the last ones. */
 export const evenly = (cents: number, n: number): number[] => Array.from({ length: n }, (_, i) => Math.floor((cents + i) / n));
 
-/** What is shared is split evenly between everyone who has paid in. */
-function evenPart(l: Shares, id: string, cents: number): number {
-  const payers = l.members.filter((m) => m.paid > 0), i = payers.findIndex((m) => m.id === id);
+/** What is shared is split evenly between everyone who has paid in, but for who is not part of it. */
+function evenPart(l: Shares, id: string, cents: number, without: string[] = []): number {
+  const payers = l.members.filter((m) => m.paid > 0 && !without.includes(m.id)), i = payers.findIndex((m) => m.id === id);
   return i < 0 ? 0 : evenly(cents, payers.length)[i];
 }
 
-/** Takes `gone` from what everyone has, in even parts. Whoever has less gives that, and the others bear the rest. */
-function bear(has: number[], gone: number): number[] {
+/** Takes `gone` from what they have, in even parts. Whoever has less gives that, and the others bear the rest. `over`: what nobody of them could bear. */
+function bearBy(has: number[], gone: number, part: (i: number) => boolean): { left: number[]; over: number } {
   const left = [...has];
-  let who = left.map((_, i) => i).filter((i) => left[i] > 0);
+  let who = left.map((_, i) => i).filter((i) => left[i] > 0 && part(i));
   while (who.length) {
     const parts = evenly(gone, who.length), short = who.filter((i, k) => left[i] < parts[k]);
-    if (!short.length) { who.forEach((i, k) => { left[i] -= parts[k]; }); break; }
+    if (!short.length) { who.forEach((i, k) => { left[i] -= parts[k]; }); gone = 0; break; }
     for (const i of short) { gone -= left[i]; left[i] = 0; }
     who = who.filter((i) => !short.includes(i));
   }
-  return left;
+  return { left, over: gone };
 }
+const bear = (has: number[], gone: number): number[] => bearBy(has, gone, () => true).left;
 
 /**
  * What is left of everyone's money while the group still has `has`. All that is gone, costs
- * included, is borne in even parts by all who have paid in: nobody ever owes anything.
+ * included, is borne in even parts by all who have paid in: nobody ever owes anything. A bill
+ * that somebody is not part of is borne by the others, and only what they do not have any more
+ * by everyone.
  */
-const shares = (l: Shares, has: number): number[] => bear(l.members.map((m) => m.paid), totalPaid(l) - has);
+function shares(l: Shares, has: number, own: Apart[]): number[] {
+  const gone = totalPaid(l) - has;
+  let ofSome = Math.max(0, Math.min(gone, sum(own.map((b) => b.cents + b.fee)))), over = 0; // more than ever left the pot can be reported as spent
+  let left = bear(l.members.map((m) => m.paid), gone - ofSome);
+  for (const b of own) {
+    const cents = Math.min(ofSome, b.cents + b.fee), now = bearBy(left, cents, (i) => !b.without.includes(l.members[i].id));
+    ofSome -= cents; left = now.left; over += now.over;
+  }
+  return over ? bear(left, over) : left;
+}
 
 /** Everyone's part of what the group still has, in the pot and on the cards. */
-export const holdings = (l: Ledger): number[] => shares(l, l.pot + sum(l.cards.map((c) => (c.closed ? 0 : onCard(l, c.id)))));
+export const holdings = (l: Ledger): number[] => shares(l, l.pot + sum(l.cards.map((c) => (c.closed ? 0 : onCard(l, c.id)))), apartOf(l));
 
 /** How much of a payment of `cents` goes to what was shared so far, for someone who has nothing left or never paid in. `has`: what the group still has. */
-export function partSoFar(l: Shares, has: number, id: string, cents: number): number {
+export function partSoFar(l: Ledger | (Shares & { entries: Entry[] }), has: number, id: string, cents: number): number {
   const i = l.members.findIndex((m) => m.id === id);
-  return Math.max(0, cents - shares({ members: l.members.map((m, k) => (k === i ? { ...m, paid: m.paid + cents } : m)) }, has + cents)[i]);
+  return Math.max(0, cents - shares({ members: l.members.map((m, k) => (k === i ? { ...m, paid: m.paid + cents } : m)) }, has + cents, apartOf(l))[i]);
 }
 
 export interface Outcome {
@@ -305,7 +325,7 @@ export interface Outcome {
 export function outcome(l: Ledger): Outcome {
   const pot = l.pot + CARD_PRICE * l.cards.filter((c) => c.status === 'taken').length; // those were never made, so they cost nothing
   const cards = l.cards.map((c) => ({ ...money(l, c), id: c.id, who: l.members.findIndex((m) => m.id === c.holder) }));
-  const held = sum(cards.map((c) => c.held)), part = shares(l, pot + held), whole = shares(l, pot + held + sum(cards.map((c) => c.lost)));
+  const held = sum(cards.map((c) => c.held)), own = apartOf(l), part = shares(l, pot + held, own), whole = shares(l, pot + held + sum(cards.map((c) => c.lost)), own);
   const lost = whole.map((x, i) => Math.max(0, x - part[i])), keeps = part.map(() => 0), owes: Record<string, number> = {};
   for (const c of cards) {
     const own = Math.min(c.held, part[c.who]);
@@ -347,6 +367,8 @@ export interface Entry {
   fee: number;
   card?: string;
   merchant?: string;
+  /** bill: who is not part of it. */
+  without?: string[];
   /** in, back: how many people. */
   people?: number;
   /** in, back: how much each, if it is the same for all. */
@@ -362,7 +384,7 @@ export function entries(l: Ledger): Entry[] {
     let told = 0; // the fees of these loads stand somewhere already
     const fee = (until: number) => { let f = 0; while (told < loads.length && loads[told].at < until) f += loads[told++].fee; return -f || 0; };
     // The fee stands with the bill the money was fetched for: the next one on this card.
-    for (const p of bills) list.push({ kind: 'bill', card: c.id, merchant: p.merchant, cents: -p.cents, fee: fee(l.seen[p.id]), at: l.seen[p.id] });
+    for (const p of bills) list.push({ kind: 'bill', card: c.id, merchant: p.merchant, cents: -p.cents, fee: fee(l.seen[p.id]), ...(p.without?.length ? { without: p.without } : {}), at: l.seen[p.id] });
     const rest = sum(loads.map((x) => x.cents)) - spent(l, c.id), last = loads.at(-1)?.at ?? c.at, open = fee(Infinity);
     const lost = c.closed ? Math.max(0, rest) : l.end ? Math.min(c.loading, Math.max(0, rest)) : 0;
     if (rest < 0) list.push({ kind: 'over', card: c.id, cents: -rest, fee: open, at: last });
@@ -381,13 +403,14 @@ export function entries(l: Ledger): Entry[] {
  * a holder has more on the card than their part, the others bear that; then it is above zero for
  * them and below zero for that person.
  */
-export function whereItWent(trip: Pick<Ledger, 'fees' | 'purchases'> & { cards: { holder: string; owes: number }[]; members: { id: string; paid: number; back: number; keeps: number; lost: number }[] }, id: string): { spent: number; carried: number; costs: number } {
-  const used = (m: { paid: number; back: number; keeps: number; lost: number }) => m.paid - m.back - m.keeps - m.lost;
+export function whereItWent(trip: Pick<Ledger, 'fees' | 'purchases'> & { entries: Entry[]; cards: { holder: string; owes: number }[]; members: { id: string; paid: number; back: number; keeps: number; lost: number }[] }, id: string): { spent: number; carried: number; costs: number } {
+  const used = (m: { paid: number; back: number; keeps: number; lost: number }) => m.paid - m.back - m.keeps - m.lost, own = apart(trip.entries);
   // More than ever went to the cards can be reported as spent, but not from this pot.
-  const bought = Math.min(spent(trip), sum(trip.members.map(used)) - trip.fees);
-  const mine = evenPart(trip, id, bought), rest = used(memberOf(trip, id)) - mine, more = rest - evenPart(trip, id, trip.fees);
+  let bought = Math.min(spent(trip), sum(trip.members.map(used)) - trip.fees), fees = trip.fees, mine = 0, even = 0;
+  for (const b of own) { const cents = Math.min(bought, b.cents); bought -= cents; fees -= b.fee; mine += evenPart(trip, id, cents, b.without); even += evenPart(trip, id, b.fee, b.without); }
+  mine += evenPart(trip, id, bought); even += evenPart(trip, id, fees);
   // A few cents are rounding and go with the costs, so that the amounts are the ones named elsewhere.
-  const owes = sum(trip.cards.map((c) => (c.holder === id ? c.owes : 0))), carried = Math.abs(more + owes) > ROUNDING ? more : -owes || 0;
+  const rest = used(memberOf(trip, id)) - mine, more = rest - even, owes = sum(trip.cards.map((c) => (c.holder === id ? c.owes : 0))), carried = Math.abs(more + owes) > ROUNDING + own.length ? more : -owes || 0;
   return { spent: mine, carried, costs: rest - carried };
 }
 const ROUNDING = 4;

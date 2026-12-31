@@ -44,10 +44,11 @@ function ended(l: L.Ledger) {
   assert.equal(sum(end.keeps) + lost, sum(l.cards.map((c) => left[c.id])), 'every cent on a card is with its holder or lost');
   assert.ok(Math.abs(sum(end.lost) - lost) <= n, 'what is lost is shared by all who paid in');
   const members = l.members.map((m, i) => ({ ...m, back: end.back[i], keeps: end.keeps[i], lost: end.lost[i] })), cards = l.cards.map((c) => ({ ...c, owes: end.owes[c.id] ?? 0 }));
-  const went = members.map((m) => L.whereItWent({ ...l, cards, members }, m.id));
+  const went = members.map((m) => L.whereItWent({ ...l, entries: L.entries(l), cards, members }, m.id));
+  const cents = 4 + L.entries(l).filter((e) => e.without).length; // so much is rounding, for each of them
   went.forEach((w, i) => assert.equal(w.spent + w.carried + w.costs, members[i].paid - members[i].back - members[i].keeps - members[i].lost, 'adds up to what is gone'));
-  assert.ok(Math.abs(sum(went.map((w) => w.carried))) <= 4 * n, `carried ${went.map((w) => w.carried)}: what some bear, others were given`);
-  assert.ok(Math.abs(sum(went.map((w) => w.costs)) - l.fees) <= 4 * n, `costs ${went.map((w) => w.costs)}, fees ${l.fees}`);
+  assert.ok(Math.abs(sum(went.map((w) => w.carried))) <= cents * n, `carried ${went.map((w) => w.carried)}: what some bear, others were given`);
+  assert.ok(Math.abs(sum(went.map((w) => w.costs)) - l.fees) <= cents * n, `costs ${went.map((w) => w.costs)}, fees ${l.fees}`);
   assert.ok(went.every((w, i) => w.spent >= 0 && w.costs >= 0 && (members[i].paid || (!w.spent && !w.costs))), JSON.stringify(went));
   return { ...end, went, pot, at };
 }
@@ -443,7 +444,7 @@ test('an amount raised above what was on the card: the pot pays out what it has,
 
 test('random trips always balance, nobody goes below zero, and the pot pays out exactly what it has', () => {
   let seed = 7;
-  const seen = { trips: 0, big: 0, friends: 0, onlyTaken: 0, first: 0, more: 0, declined: 0, poor: 0, free: 0, failed: 0, corrected: 0, onCard: 0, owes: 0, short: 0, lost: 0, gone: 0, late: 0, frozen: 0, cards2: 0, cards3: 0, again: 0, refused: 0 };
+  const seen = { trips: 0, big: 0, friends: 0, onlyTaken: 0, first: 0, more: 0, declined: 0, poor: 0, free: 0, failed: 0, corrected: 0, onCard: 0, owes: 0, short: 0, lost: 0, gone: 0, late: 0, frozen: 0, cards2: 0, cards3: 0, again: 0, refused: 0, apart: 0 };
   const rnd = (n: number) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
   for (let t = 0; t < 900; t++) {
     const friends = !rnd(3), big = !rnd(6), l = trip(Array.from({ length: big ? 20 + rnd(17) : 1 + rnd(6) }, () => (rnd(4) ? rnd(30000) : rnd(1500))).map((x) => (x < 100 ? 0 : x)), 1 + rnd(3), friends);
@@ -479,6 +480,10 @@ test('random trips always balance, nobody goes below zero, and the pot pays out 
       const ok = cents <= c.balance && rnd(5) > 0;
       if (!ok) seen.declined++;
       buy(l, cents, ok, c.id);
+      if (ok && !rnd(3)) { // somebody is not part of it: any of them, also who has not paid in, but never all who have
+        const out = l.members.filter(() => !rnd(3)).map((m) => m.id);
+        if (out.length && l.members.some((m) => m.paid && !out.includes(m.id))) { l.purchases.at(-1)!.without = out; seen.apart++; }
+      }
       balanced(l);
       if (!rnd(3)) {
         const k = rnd(l.members.length), has = L.holdings(l), first = !l.members[k].paid, more = 100 + rnd(5000);
@@ -521,4 +526,26 @@ test('random trips always balance, nobody goes below zero, and the pot pays out 
     if (!owes && end.went.some((w) => w.carried < 0)) seen.short++;
   }
   for (const [what, n] of Object.entries(seen)) assert.ok(n > 10, `${what} only ${n} times`);
+});
+
+// ---- a bill that not everybody is part of
+
+test('who is not part of a bill bears nothing of it and of its fee, and the others share it', () => {
+  const l = usual(Array(24).fill(15000)), all = l.members.filter((m) => m.paid).map((m) => m.id), ill = all[5];
+  bill(l, 228000, 'c0', 'Accommodation'); const before = L.holdings(l); bill(l, 14400, 'c0', 'Museum'); l.purchases.at(-1)!.without = [ill];
+  const after = L.holdings(l), at = (id: string) => l.members.findIndex((m) => m.id === id), cost = 14400 + 432;
+  assert.equal(after[at(ill)], before[at(ill)], 'not a cent'); for (const id of all) if (id !== ill) assert.ok(Math.abs(before[at(id)] - after[at(id)] - cost / 23) < 2, String(before[at(id)] - after[at(id)]));
+  assert.deepEqual(L.entries(l).filter((e) => e.without).map((e) => [e.merchant, e.cents, e.fee, e.without]), [['Museum', -14400, -432, [ill]]]);
+  const { back, went } = ended(l); assert.equal(back[at(ill)] - back[at(all[0])] >= cost / 23 - 2, true); assert.equal(went[at(all[0])].spent - went[at(ill)].spent, Math.floor(14400 / 23)); assert.ok(went.every((w) => !w.carried), 'nobody bears anything for somebody else');
+});
+
+test('what those who are part of it do not have any more is borne by all, and nobody ever owes', () => {
+  const l = usual([1000, 9000]), [a, b] = l.members.filter((m) => m.paid).map((m) => m.id), at = (id: string) => l.members.findIndex((m) => m.id === id);
+  const had = L.holdings(l); bill(l, 5000); l.purchases.at(-1)!.without = [b]; const has = L.holdings(l);
+  assert.equal(has[at(a)], 0); assert.equal(had[at(a)] + had[at(b)] - has[at(b)], 5150); ended(l);
+});
+
+test('who pays in later shares what was before, but not what they were left out of', () => {
+  const l = usual([10000, 10000]); L.addMember(l, 'new', 'New'); bill(l, 3000); l.purchases.at(-1)!.without = ['new']; const has = L.holdings(l), told = L.partSoFar(l, sum(has), 'new', 9000);
+  L.pay(l, 'new', 9000); const now = L.holdings(l).at(-1)!; assert.equal(9000 - now, told); assert.ok(Math.abs(told - (l.fees - 90) / 3) < 2, `${told}`);
 });
