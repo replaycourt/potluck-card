@@ -148,7 +148,10 @@ test('what an unused card cost comes back: all of it to one, a part of it to eac
 
 test('the pot is not enough: nobody is told to ask people who cannot pay in more', () => {
   const m = (paid: number, more = {}) => ({ paid, goes: false, ...more }), weber = m(0, { goes: true }), example = m(15_000, { example: true });
-  const from = (members: any[], demo = false) => moreFrom({ demo, members });
-  assert.deepEqual([from([weber]), from([weber, m(15_000)]), from([weber, m(50_000)]), from([weber, m(50_000), m(49_900)]), from([weber, m(50_000), m(49_950)])], ['them', 'them', 'nobody', 'them', 'nobody']);
-  assert.deepEqual([from([weber, example], true), from([weber, example, m(0)], true)], ['somebody new', 'them'], 'nobody is behind the example families');
+  const from = (members: any[], everyonePays = false) => moreFrom({ everyonePays, members });
+  assert.deepEqual([from([weber, m(15_000)]), from([weber, m(50_000), m(49_900)])], ['them', 'them']);
+  assert.deepEqual([from([weber, m(50_000)]), from([weber, m(50_000), m(49_950)])], ['somebody new', 'somebody new'], 'all families have paid in the most they may');
+  assert.deepEqual([from([weber, example]), from([weber, example, m(0)]), from([weber, example, m(50_000)])], ['somebody new', 'them', 'somebody new'], 'nobody is behind the example families');
+  assert.deepEqual([from([m(1000, { goes: true }), example]), from([m(1000, { goes: true })], true)], ['somebody new', 'them'], 'somebody who goes along is a family only where everyone pays');
+  assert.equal(from([weber, ...Array.from({ length: L.MAX_MEMBERS - 1 }, () => m(50_000))]), 'nobody', 'and nobody else can join');
 });

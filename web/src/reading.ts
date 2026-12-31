@@ -1,5 +1,5 @@
 // What the page works out from what the server tells it. Pure functions, no text.
-import { CARD_PRICE, loadFee, MAX_PAY, mostToLoad } from '../../src/core/ledger.ts';
+import { CARD_PRICE, loadFee, MAX_MEMBERS, MAX_PAY, mostToLoad } from '../../src/core/ledger.ts';
 import { mayUnfreeze, type PublicCard, type TripView } from '../../src/core/protocol.ts';
 
 /**
@@ -54,8 +54,12 @@ export function neverUsed(v: { cards: { status: string; holder: string }[]; memb
   return { holders, cents: holders.length * CARD_PRICE, included: !holders.length || gets === 0 ? 'nothing' : member !== undefined && v.members.filter((m) => m.back).length > 1 ? 'part' : 'all' };
 }
 
-/** Where more money can come from when the pot is not enough: from those who pay in, only from somebody who joins (nobody is behind the example families), or from nobody, because all have paid in the most they may. */
-export function moreFrom(v: { demo: boolean; members: { example?: boolean; goes: boolean; paid: number }[] }): 'them' | 'somebody new' | 'nobody' {
-  const people = v.members.filter((m) => !m.example && (!m.goes || m.paid));
-  return people.some((m) => MAX_PAY - m.paid >= 100) ? 'them' : people.length ? 'nobody' : v.demo ? 'somebody new' : 'them';
+/**
+ * Where more money can come from when the pot is not enough: from those who pay in, or else from
+ * somebody who joins to pay in, as long as there is room. Nobody is behind the example families, and
+ * somebody who goes along is no family, even if they have paid in something.
+ */
+export function moreFrom(v: { everyonePays: boolean; members: { example?: boolean; goes: boolean; paid: number }[] }): 'them' | 'somebody new' | 'nobody' {
+  const payers = v.members.filter((m) => !m.example && (v.everyonePays || !m.goes));
+  return payers.some((m) => MAX_PAY - m.paid >= 100) ? 'them' : v.members.length < MAX_MEMBERS ? 'somebody new' : 'nobody';
 }

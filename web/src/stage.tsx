@@ -66,6 +66,7 @@ export function Stage() {
       : <Free key={round} demo={demo} setDemo={keep} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}
     {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
     {demo && view?.engine === 'local' && <p class="aside">{t('The cards here are imitations. The card service is not part of it right now.')}</p>}
+    {demo && view?.chain === 'off' && <p class="aside">{t('The test network is not part of it right now. No transfers are sent.')}</p>}
     {demo && view?.potAddress && view.chain === 'devnet' && <p class="aside"><a href={`https://explorer.solana.com/address/${view.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('For experts: see this pot on the test network (Solana devnet)')}</a></p>}
   </section>;
 }

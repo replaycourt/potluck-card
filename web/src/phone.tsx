@@ -31,7 +31,7 @@ const Money = ({ id, label, value, onInput }: { id: string; label: string; value
 /** The pot is not enough: what can be done about it. */
 const moreNote = (view: TripView): string | null => ({
   them: view.everyonePays ? t('If more is needed, everyone can pay in more.') : t('If more is needed, the families can pay in more.'),
-  'somebody new': t('If more is needed, somebody has to join with the link for the families and pay in.'), nobody: null,
+  'somebody new': view.everyonePays ? t('If more is needed, somebody else has to join and pay in.') : t('If more is needed, somebody has to join with the link for the families and pay in.'), nobody: null,
 })[moreFrom(view)];
 
 /** Their own card: take one, fetch the money for a bill, pay it. `label`: what stands on the card. */
