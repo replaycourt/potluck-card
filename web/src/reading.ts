@@ -79,7 +79,7 @@ export const tripIn = (path: string): string | null => { const m = path.match(/^
 
 /** Who can be left out of a bill: whoever has paid in, or can still do so. Alone nobody can leave anybody out. */
 export const mayStayOut = (v: Pick<TripView, 'members' | 'everyonePays'>) => { const all = v.members.filter((m) => m.paid > 0 || (!m.goes && !v.everyonePays)); return all.filter((m) => m.paid > 0).length > 1 ? all : []; };
-/** How many share a bill, and about how much that is for each: the bill, and the fee for what is fetched for it. */
-export function sharedBy(v: Pick<TripView, 'members'>, out: string[], cents: number, fetched: number): { n: number; each: number } {
-  const n = v.members.filter((m) => m.paid > 0 && !out.includes(m.id)).length; return { n, each: n ? Math.ceil((cents + loadFee(fetched)) / n) : 0 };
+/** How many share a bill, and about how much that is for each: the bill, the fee for what still has to be fetched for it, and the one for what was fetched already and stands with no bill yet. */
+export function sharedBy(v: Pick<TripView, 'members' | 'entries'>, card: string, out: string[], cents: number, fetch: number): { n: number; each: number } {
+  const waits = -(v.entries.find((e) => e.kind === 'load' && e.card === card)?.fee ?? 0), n = v.members.filter((m) => m.paid > 0 && !out.includes(m.id)).length; return { n, each: n ? Math.ceil((cents + loadFee(fetch) + waits) / n) : 0 };
 }

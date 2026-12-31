@@ -65,7 +65,7 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
   const cents = readAmount(sum), ok = cents !== null && cents >= MIN_BILL && cents <= MAX_BILL, need = ok ? toLoad(card, cents) : 0, enough = ok && !need;
   const most = mostToLoad(view.pot), moving = card.loading > 0, waiting = moving || card.checking;
   const news = cardNews(view, card, me.id);
-  const people = mayStayOut(view), share = ok ? sharedBy(view, out, cents, need) : null, nobody = out.length > 0 && !sharedBy(view, out, 0, 0).n;
+  const people = mayStayOut(view), share = ok ? sharedBy(view, card.id, out, cents, need) : null, nobody = out.length > 0 && !sharedBy(view, card.id, out, 0, 0).n;
   const pay = (look: string, text: string) => <button type="button" class={`btn ${look}`} disabled={on.busy || !card.can.shop || nobody} onClick={() => on.run({ do: 'shop', merchant: unsaid(what.trim()) || 'Bill', cents: cents!, ...(out.length ? { without: out } : {}) })}>{text}</button>;
   return <>
     {news && <p class={`news ${card.frozen ? 'cold' : ''}`} role="status">{news}</p>}

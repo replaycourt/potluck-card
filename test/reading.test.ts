@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
-import { areFamilies, billAgain, feeBases, heldUp, moreFrom, neverUsed, onCardAtEnd, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
+import { areFamilies, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -170,4 +170,14 @@ test('a bill that was paid meanwhile does not come back when the page is loaded 
 
 test('every link to a trip is known as one, also a torn one', () => {
   for (const [path, code] of [['/t/ABCDEFGH', 'ABCDEFGH'], ['/t/abcdefgh/', 'ABCDEFGH'], ['/t/ABCDEFGH.', 'ABCDEFGH'], ['/t/ABC123', 'ABC123'], ['/t/', '0'], ['/', null], ['/new', null], ['/trips', null], ['/film/', null]] as const) assert.equal(tripIn(path), code, path);
+});
+
+test('who can be left out of a bill, and what is then told is what the rules take', () => {
+  const people = (...paid: number[]) => ({ everyonePays: false, members: paid.map((p, i) => ({ id: `m${i}`, paid: p, goes: i === 0 })) }) as never;
+  assert.deepEqual((mayStayOut(people(0, 100, 100, 0)) as { id: string }[]).map((m) => m.id), ['m1', 'm2', 'm3'], 'also who has not paid in yet, but not the companion who does not'); assert.deepEqual(mayStayOut(people(0, 100, 0)), [], 'alone nobody can');
+  const l = L.newLedger(); L.addMember(l, 'g', 'G', { goes: true }); for (const f of ['a', 'b', 'c']) { L.addMember(l, f, f); L.pay(l, f, 15000); } L.take(l, 'g', 'c0');
+  const see = () => ({ members: l.members, entries: L.entries(l) }) as never, out = ['c'], told = sharedBy(see(), 'c0', out, 6000, L.toLoad(L.cardOf(l, 'c0'), 6000)); assert.deepEqual(told, { n: 2, each: 3090 });
+  L.load(l, 'c0', 6000); L.landLoad(l, 'c0'); L.observe(l, 'c0', { balance: 6000, frozen: false }); assert.deepEqual(sharedBy(see(), 'c0', out, 6000, 0), told, 'the same once the money is on the card');
+  const before = L.holdings(l); L.observe(l, 'c0', { balance: 0, frozen: false }, [{ id: 'p', merchant: 'Museum', cents: 6000, approved: true, without: out }]); const now = L.holdings(l);
+  assert.ok(Math.abs(L.outcome(l).back[3] - L.outcome(l).back[1] - told.each) <= 1, JSON.stringify([before, now])); assert.deepEqual(sharedBy(see(), 'c0', ['a', 'b', 'c'], 0, 0), { n: 0, each: 0 });
 });

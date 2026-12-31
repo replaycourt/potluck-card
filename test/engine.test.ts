@@ -1838,9 +1838,11 @@ test('a restart while the phone is asked changes nothing', async () => {
   assert.equal(again.view().receipts.find((x) => x.id === r.id)!.own, true); assert.equal(chain.balance.pot, 19000);
 });
 
-test('at most six keys per trip, and none without the network', async () => {
-  const s = await setup({ pays: [0] }); for (let i = 0; i < 8; i++) await s.e.join(`F${i}`, undefined, `Phone${i}`);
-  assert.equal(Object.keys(s.e.s.wallets!).length, 6);
+test('at most six people per trip pay in with a key of their own, whoever comes first, and none without the network', async () => {
+  const s = await setup({ pays: [0], card: false }), all: Awaited<ReturnType<Engine['join']>>[] = []; for (let i = 0; i < 9; i++) all.push(await s.e.join(`F${i}`, undefined, `Phone${i}`));
+  const asked = () => s.e.view().receipts.filter((r) => r.toSign);
+  for (const j of all.slice(2)) { await s.e.act(j.member, { do: 'pay', cents: 1000 }); for (let i = 0; i < 3 && !asked().length; i++) await s.e.step(); for (const r of asked()) await s.e.act(r.members![0], { do: 'sign', receipt: r.id, signature: `Phone${all.findIndex((x) => x.member === r.members![0])}: ${r.toSign}` }); await s.idle(); }
+  const own = s.e.view().receipts.filter((r) => r.own).map((r) => all.findIndex((x) => x.member === r.members![0])); assert.deepEqual(own, [2, 3, 4, 5, 6, 7], 'the first two never pay in and take nobody\'s place'); assert.ok(s.e.view().receipts.every((r) => r.state === 'confirmed'));
   const off = await setup({ chain: null, pays: [0] }), j = await off.e.join('Kim', undefined, 'KimsPhone'); await off.e.act(j.member, { do: 'pay', cents: 5000 }); await off.idle(); assert.equal(off.e.view().receipts.at(-1)!.state, 'offline');
 });
 
@@ -1854,7 +1856,8 @@ test('a key that is trouble costs the trip nothing: refused, not to be prepared,
   { const s = await withKey(), prepare = s.chain.prepare.bind(s.chain); s.chain.prepare = async (...a) => { if (Object.keys(a[4] ?? {}).length) throw new Error('two signers with one address'); return prepare(...a); };
     await s.pay(); await s.idle(); paidWithoutKey(s, s.e.view().receipts.at(-1)!.id); }
   { const s = await withKey(), prepare = s.chain.prepare.bind(s.chain); s.chain.prepare = async (...a) => { if (Object.keys(a[4] ?? {}).length) throw Object.assign(new Error('low'), { noRoom: true }); return prepare(...a); };
-    const t0 = s.clock.t; await s.pay(); await s.idle(); paidWithoutKey(s, s.e.view().receipts.at(-1)!.id); assert.ok(s.clock.t - t0 < 3000, 'at once'); }
+    const t0 = s.clock.t; await s.pay(); await s.idle(); paidWithoutKey(s, s.e.view().receipts.at(-1)!.id); assert.ok(s.clock.t - t0 < 3000, 'at once');
+    s.chain.prepare = prepare; await s.pay(); await s.sign(await s.untilAsked()); await s.idle(); assert.equal(s.e.view().receipts.at(-1)!.own, true, 'and with money there again it is asked again'); }
   { const s = await withKey(); s.chain.fails = (m) => m.some((x) => x.from === 'KimsPhone' as Move['from']); await s.pay(); const r = await s.untilAsked(); await s.sign(r); await s.idle(); paidWithoutKey(s, r.id); }
   { const s = await withKey(); s.chain.refuses = (m) => m.some((x) => x.from === 'KimsPhone' as Move['from']); await s.pay(); const r = await s.untilAsked(); await s.sign(r); await s.idle(); paidWithoutKey(s, r.id); }
 });

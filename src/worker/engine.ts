@@ -63,7 +63,7 @@ interface Work {
 }
 
 /** An address whose key only the phone of this person has. `used`: a payment came from it, so it can also be paid back to. */
-interface Wallet { address: string; used?: boolean; /** It did not sign, or something was wrong with it: it is not asked again. */ silent?: boolean }
+interface Wallet { address: string; used?: boolean; /** It did not sign, or something was wrong with it: it is not asked again. */ silent?: boolean; /** One of the few that may pay in this way. */ counts?: boolean }
 
 export interface TripState {
   wallets?: Record<string, Wallet>; // by member
@@ -198,7 +198,7 @@ export class Engine {
     L.addMember(this.s.ledger, member, name, { goes });
     this.s.tokens[hash] = member;
     const wallets = this.s.wallets ??= {};
-    if (wallet && !ours.includes(wallet) && Object.keys(wallets).length < MAX_WALLETS) wallets[member] = { address: wallet };
+    if (wallet && !ours.includes(wallet)) wallets[member] = { address: wallet };
     await this.commit();
     return { code: this.s.code, member, token, goes, ...(goes ? { key: key as string } : {}) };
   }
@@ -231,7 +231,9 @@ export class Engine {
         if (mine.some((r) => r.state === 'sending')) throw new L.RuleError('PAYING', 'Your last payment is still on its way. Try again in a moment.');
         if (mine.length >= L.MAX_PAYMENTS) throw new L.RuleError('FULL', `At most ${L.MAX_PAYMENTS} payments per person in this demo.`);
         // The demo hands out the test money and passes it on in the same transaction.
-        this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}`, ...(this.s.wallets?.[member] && !this.s.wallets[member].silent ? { wallet: this.s.wallets[member].address } : {}) });
+        const all = this.s.wallets ?? {}, phone = all[member], mayUse = phone && !phone.silent && (phone.counts || Object.values(all).filter((w) => w.counts).length < MAX_WALLETS);
+        if (mayUse) phone.counts = true;
+        this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}`, ...(mayUse ? { wallet: phone.address } : {}) });
         break;
       }
       case 'sign': {
@@ -698,9 +700,9 @@ export class Engine {
   }
 
   /** This payment goes on without the key of the phone: the demo pays from the address it keeps for this person, as for everyone who has none. Only when what was signed cannot land any more. */
-  private async withoutKey(job: ChainJob): Promise<void> {
+  private async withoutKey(job: ChainJob, /** Nothing is wrong with the key: the next payment may try it again. */ fine = false): Promise<void> {
     job.wallet = job.toSign = job.signed = job.sentAt = job.outSince = job.out = job.misses = undefined; job.since = job.next = this.d.now();
-    const wallet = this.s.wallets?.[job.members![0]]; if (wallet) wallet.silent = true; // once is enough: everybody waits for it
+    const wallet = this.s.wallets?.[job.members![0]]; if (wallet && !fine) wallet.silent = true; // once is enough: everybody waits for it
     const receipt = this.s.receipts.find((r) => r.id === job.id)!; delete receipt.toSign; delete receipt.own;
     await this.commit();
   }
@@ -742,7 +744,7 @@ export class Engine {
       job.misses = (job.misses ?? 0) + 1;
       this.d.log?.(`chain ${job.kind} ${job.id}: ${e instanceof Error ? e.message : e}`);
       // The demo has no test money left. A pot that looks empty is another matter: that node may not know yet what was paid in.
-      if ((e as { noRoom?: boolean }).noRoom && job.wallet) return this.withoutKey(job);
+      if ((e as { noRoom?: boolean }).noRoom && job.wallet) return this.withoutKey(job, true);
       if ((e as { empty?: boolean }).empty && job.outSince === undefined && job.moves[0].from === 'bank') return this.chainDone(job, false);
     }
     // With the key of a phone something may be wrong that nobody else has to do with. Surely nothing went out, so it can be begun anew.
