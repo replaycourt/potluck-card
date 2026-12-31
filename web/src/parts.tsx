@@ -110,11 +110,13 @@ export function Tally({ view, before }: { view: PageView; before?: Entry[] }) {
 }
 
 const number = (m: PublicMember) => m.name.replace(/\D+/g, '');
-/** Some people of a trip in a few words: by name, example families by their numbers, and many of them only counted. */
+/** 1, 2, 3, 5 as "1–3", never broken at the end of a line, and "5". */
+const ranges = (all: number[]) => all.reduce<number[][]>((r, n) => { const last = r.at(-1); if (last?.at(-1) === n - 1) last.push(n); else r.push([n]); return r; }, []).flatMap((r) => (r.length > 2 ? [`${r[0]}\u2060–\u2060${r.at(-1)}`] : r.map(String)));
+/** Some people of a trip in a few words: by name, example families by their numbers. Only when they are most of all who have paid in, they are counted. */
 export function named(view: TripView, who: PublicMember[]): string {
-  if (who.length > 3) return areFamilies(view) ? t('{n} families', { n: who.length }) : t('{n} people', { n: who.length });
-  const examples = who.filter((m) => m.example).map(number);
-  return list([...who.filter((m) => !m.example).map((m) => m.name), ...(examples.length ? [t(examples.length > 1 ? 'example families {numbers}' : 'example family {numbers}', { numbers: list(examples) })] : [])]);
+  if (who.length > 3 && who.length * 2 > view.members.filter((m) => m.paid > 0).length) return areFamilies(view) ? t('{n} families', { n: who.length }) : t('{n} people', { n: who.length });
+  const examples = who.filter((m) => m.example);
+  return list([...who.filter((m) => !m.example).map((m) => m.name), ...(examples.length ? [t(examples.length > 1 ? 'example families {numbers}' : 'example family {numbers}', { numbers: list(ranges(examples.map((m) => Number(number(m))))) })] : [])]);
 }
 /** Who is not part of a bill. */
 export const without = (view: TripView, ids: string[]) => t('without {names}', { names: named(view, view.members.filter((m) => ids.includes(m.id))) });
@@ -128,7 +130,7 @@ const upper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 /** Who is part of a bill: everybody at first. A tap takes somebody out, and another one takes them in again. */
 export function Who({ view, out, onOut }: { view: TripView; out: string[]; onOut(out: string[]): void }) {
   const people = mayStayOut(view), examples = people.filter((m) => m.example), real = people.filter((m) => !m.example);
-  const one = (m: PublicMember, text: string) => <label key={m.id} class={out.includes(m.id) ? 'out' : ''}><input type="checkbox" checked={!out.includes(m.id)} onChange={(e) => onOut(e.currentTarget.checked ? out.filter((x) => x !== m.id) : [...out, m.id])} /><span>{text}</span></label>;
+  const one = (m: PublicMember, text: string) => <label key={m.id} class={out.includes(m.id) ? 'out' : ''}><input type="checkbox" aria-label={m.example ? upper(named(view, [m])) : undefined} checked={!out.includes(m.id)} onChange={(e) => onOut(e.currentTarget.checked ? out.filter((x) => x !== m.id) : [...out, m.id])} /><span>{text}</span></label>;
   if (!people.length) return null;
   return <details class="who"><summary><span>{out.length ? without(view, out) : t('Everybody is part of it')}</span><b class="more">{t('Change')}</b><b class="less">{t('Done')}</b></summary>
     <p>{t('Is somebody not part of this bill? Tap them, before it is paid. The others share it.')}</p>

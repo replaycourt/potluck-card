@@ -1,5 +1,5 @@
 // What the page works out from what the server tells it. Pure functions, no text.
-import { CARD_PRICE, loadFee, MAX_MEMBERS, MAX_PAY, mostToLoad } from '../../src/core/ledger.ts';
+import { CARD_PRICE, loadFee, MAX_MEMBERS, MAX_PAY, mostToLoad, takes } from '../../src/core/ledger.ts';
 import { mayUnfreeze, type PublicCard, type TripView } from '../../src/core/protocol.ts';
 
 /**
@@ -79,15 +79,23 @@ export const tripIn = (path: string): string | null => { const m = path.match(/^
 
 /** Who can be left out of a bill: whoever has paid in, or can still do so. Alone nobody can leave anybody out. */
 export const mayStayOut = (v: Pick<TripView, 'members' | 'everyonePays'>) => { const all = v.members.filter((m) => m.paid > 0 || (!m.goes && !v.everyonePays)); return all.filter((m) => m.paid > 0).length > 1 ? all : []; };
-/** How many share a bill, and about how much that is for each: the bill, the fee for what still has to be fetched for it, and the one for what was fetched already and stands with no bill yet. */
-export function sharedBy(v: Pick<TripView, 'members' | 'entries'>, card: string, out: string[], cents: number, fetch: number): { n: number; each: number } {
-  const waits = -(v.entries.find((e) => e.kind === 'load' && e.card === card)?.fee ?? 0), n = v.members.filter((m) => m.paid > 0 && !out.includes(m.id)).length; return { n, each: n ? Math.ceil((cents + loadFee(fetch) + waits) / n) : 0 };
+/**
+ * How many share a bill, and from `least` to `most` how much that is for each: the bill, the fee for what still has to be
+ * fetched for it, and the one for what was fetched already and stands with no bill yet. `rest`: what they do not have any
+ * more, so that who is not part of it pays that.
+ */
+export function sharedBy(v: Pick<TripView, 'members' | 'entries'>, card: string, out: string[], cents: number, fetch: number): { n: number; least: number; most: number; rest: number } {
+  const waits = -(v.entries.find((e) => e.kind === 'load' && e.card === card)?.fee ?? 0), has = v.members.reduce((s, m) => s + m.left, 0);
+  const parts = takes(v, has, { cents, fee: loadFee(fetch), waits, without: out }), of = (some: boolean) => parts.filter((_, i) => v.members[i].paid > 0 && out.includes(v.members[i].id) !== some), mine = of(true);
+  return { n: mine.length, least: mine.length ? Math.min(...mine) : 0, most: Math.max(0, ...mine), rest: Math.max(0, of(false).reduce((s, x) => s + x, 0)) };
 }
+/** So many cents apart is still the same: every bill that somebody is not part of is rounded for itself, and the odd cent goes to the same people each time. */
+export const rounding = (v: Pick<TripView, 'entries'>) => 3 + v.entries.filter((e) => e.without?.length).length;
 
 /** What comes back, told in groups: who gets the same, but for a few cents of rounding, stands together. The largest group first. `cents`: the least of it. */
-export function backGroups(v: Pick<TripView, 'members'>): { cents: number; who: TripView['members'] }[] {
-  const groups: { cents: number; who: TripView['members'] }[] = [];
-  for (const m of v.members.filter((m) => m.paid > 0).sort((a, b) => a.back - b.back)) { const g = groups.at(-1); if (g && m.back - g.cents <= 3) g.who.push(m); else groups.push({ cents: m.back, who: [m] }); }
+export function backGroups(v: Pick<TripView, 'members' | 'entries'>): { cents: number; who: TripView['members'] }[] {
+  const groups: { cents: number; who: TripView['members'] }[] = [], same = rounding(v);
+  for (const m of v.members.filter((m) => m.paid > 0).sort((a, b) => a.back - b.back)) { const g = groups.at(-1); if (g && m.back - g.cents <= same) g.who.push(m); else groups.push({ cents: m.back, who: [m] }); }
   for (const g of groups) g.who.sort((a, b) => a.seat - b.seat);
   return groups.sort((a, b) => b.who.length - a.who.length || b.cents - a.cents);
 }

@@ -306,6 +306,15 @@ export function partSoFar(l: Ledger | (Shares & { entries: Entry[] }), has: numb
   return Math.max(0, cents - shares({ members: l.members.map((m, k) => (k === i ? { ...m, paid: m.paid + cents } : m)) }, has + cents, apartOf(l))[i]);
 }
 
+/**
+ * What a bill would take from each if it were paid now, in member order. `fee`: for what still has
+ * to be fetched for it. `waits`: the one paid already for what is on the card and has no bill yet.
+ */
+export function takes(l: Ledger | (Shares & { entries: Entry[] }), has: number, bill: { cents: number; fee: number; waits: number; without: string[] }): number[] {
+  const own = apartOf(l), before = shares(l, has + bill.waits, own), after = shares(l, has - bill.cents - bill.fee, [...own, { cents: bill.cents, fee: bill.fee + bill.waits, without: bill.without }]);
+  return before.map((x, i) => x - after[i]);
+}
+
 export interface Outcome {
   /** From the pot, in member order. Adds up to the whole pot. */
   back: number[];

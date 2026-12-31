@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
+import { BUS, HOTEL } from '../src/core/example.ts';
 import { areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
@@ -176,15 +177,39 @@ test('who can be left out of a bill, and what is then told is what the rules tak
   const people = (...paid: number[]) => ({ everyonePays: false, members: paid.map((p, i) => ({ id: `m${i}`, paid: p, goes: i === 0 })) }) as never;
   assert.deepEqual((mayStayOut(people(0, 100, 100, 0)) as { id: string }[]).map((m) => m.id), ['m1', 'm2', 'm3'], 'also who has not paid in yet, but not the companion who does not'); assert.deepEqual(mayStayOut(people(0, 100, 0)), [], 'alone nobody can');
   const l = L.newLedger(); L.addMember(l, 'g', 'G', { goes: true }); for (const f of ['a', 'b', 'c']) { L.addMember(l, f, f); L.pay(l, f, 15000); } L.take(l, 'g', 'c0');
-  const see = () => ({ members: l.members, entries: L.entries(l) }) as never, out = ['c'], told = sharedBy(see(), 'c0', out, 6000, L.toLoad(L.cardOf(l, 'c0'), 6000)); assert.deepEqual(told, { n: 2, each: 3090 });
+  const see = () => ({ members: l.members.map((m, i) => ({ ...m, left: L.holdings(l)[i] })), entries: L.entries(l) }) as never, out = ['c'], told = sharedBy(see(), 'c0', out, 6000, L.toLoad(L.cardOf(l, 'c0'), 6000)); assert.deepEqual(told, { n: 2, least: 3090, most: 3090, rest: 0 });
   L.load(l, 'c0', 6000); L.landLoad(l, 'c0'); L.observe(l, 'c0', { balance: 6000, frozen: false }); assert.deepEqual(sharedBy(see(), 'c0', out, 6000, 0), told, 'the same once the money is on the card');
   const before = L.holdings(l); L.observe(l, 'c0', { balance: 0, frozen: false }, [{ id: 'p', merchant: 'Museum', cents: 6000, approved: true, without: out }]); const now = L.holdings(l);
-  assert.ok(Math.abs(L.outcome(l).back[3] - L.outcome(l).back[1] - told.each) <= 1, JSON.stringify([before, now])); assert.deepEqual(sharedBy(see(), 'c0', ['a', 'b', 'c'], 0, 0), { n: 0, each: 0 });
+  assert.ok(Math.abs(L.outcome(l).back[3] - L.outcome(l).back[1] - told.most) <= 1, JSON.stringify([before, now])); assert.deepEqual(sharedBy(see(), 'c0', ['a', 'b', 'c'], 0, 0), { n: 0, least: 0, most: 0, rest: 0 });
+});
+
+/** 24 families have paid in $150 each, and the companion has a card. */
+function classTrip() {
+  const l = L.newLedger(); for (let i = 0; i < 24; i++) { L.addMember(l, `f${i}`, `Family ${i + 1}`); L.pay(l, `f${i}`, 15000); } L.addMember(l, 'g', 'G', { goes: true }); L.take(l, 'g', 'c0');
+  const buy = (cents: number, without?: string[]) => { L.load(l, 'c0', cents); L.landLoad(l, 'c0'); L.observe(l, 'c0', { balance: 0, frozen: false }, [...l.purchases, { id: `p${l.purchases.length}`, merchant: 'X', cents, approved: true, ...(without ? { without } : {}) }]); };
+  const see = () => { const { back } = L.outcome(l), left = L.holdings(l); return { members: l.members.map((m, seat) => ({ ...m, seat, left: left[seat], back: back[seat] })), entries: L.entries(l) } as never; };
+  return { l, buy, see };
+}
+
+test('when those who share a bill do not have enough, the page says before it is paid what the others pay of it', () => {
+  const { l, buy, see } = classTrip(), out = Array.from({ length: 10 }, (_, i) => `f${i}`); buy(HOTEL.cents);
+  const before = L.holdings(l), told = sharedBy(see(), 'c0', out, BUS.cents, BUS.cents), all = BUS.cents + L.loadFee(BUS.cents); buy(BUS.cents, out);
+  const paid = before.map((x, i) => x - L.holdings(l)[i]), mine = paid.slice(10, 24), others = paid.slice(0, 10);
+  assert.ok(others.every((x) => x > 1000), `${others}`); assert.deepEqual(told, { n: 14, least: Math.min(...mine), most: Math.max(...mine), rest: others.reduce((a, b) => a + b) }); assert.equal(paid.reduce((a, b) => a + b), all);
+});
+
+test('one of those who share a bill has less than the others: from how much to how much it is', () => {
+  const { l, buy, see } = classTrip(); L.addMember(l, 'h', 'H'); L.pay(l, 'h', 6000); buy(100_00); buy(110_000);
+  const before = L.holdings(l), told = sharedBy(see(), 'c0', ['f0'], 80_000, 80_000); buy(80_000, ['f0']); const paid = before.map((x, i) => x - L.holdings(l)[i]);
+  assert.equal(told.least, paid[25]); assert.equal(told.most, Math.max(...paid)); assert.ok(told.most - told.least > 1000, JSON.stringify(told)); assert.equal(told.rest, 0); assert.equal(paid[0], 0); assert.equal(told.n, 24);
+});
+
+test('many bills without the same family: the others still stand together', () => {
+  for (const n of [3, 9]) { const { buy, see } = classTrip(); for (let i = 0; i < n; i++) buy(n === 3 ? 14_400 : 5_000, ['f0']); const groups = backGroups(see()); assert.deepEqual(groups.map((g) => g.who.length), [23, 1], `${n}: ${groups.map((g) => g.cents)}`); assert.equal(groups[1].who[0].id, 'f0'); }
 });
 
 test('who gets the same back stands together, a few cents of rounding do not count, and the largest group comes first', () => {
-  const l = L.newLedger(); for (let i = 0; i < 24; i++) { L.addMember(l, `f${i}`, `Family ${i + 1}`); L.pay(l, `f${i}`, 15000); } L.addMember(l, 'g', 'G', { goes: true }); L.take(l, 'g', 'c0');
-  const buy = (cents: number, without?: string[]) => { L.load(l, 'c0', cents); L.landLoad(l, 'c0'); L.observe(l, 'c0', { balance: 0, frozen: false }, [...l.purchases, { id: `p${l.purchases.length}`, merchant: 'X', cents, approved: true, ...(without ? { without } : {}) }]); };
-  const told = () => { const { back } = L.outcome(l); return backGroups({ members: l.members.map((m, seat) => ({ ...m, seat, back: back[seat] })) as never }).map((g) => [g.cents, g.who.length > 3 ? g.who.length : g.who.map((m) => m.id).join()]); };
+  const { buy, see } = classTrip();
+  const told = () => backGroups(see()).map((g) => [g.cents, g.who.length > 3 ? g.who.length : g.who.map((m) => m.id).join()]);
   assert.deepEqual(told(), [[15000, 24]]); buy(14400, ['f0', 'f1']); buy(6240, ['f4', 'f5']); assert.deepEqual(told(), [[13948, 20], [14625, 'f0,f1'], [14243, 'f4,f5']]);
 });

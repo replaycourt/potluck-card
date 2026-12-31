@@ -6,7 +6,7 @@ import type { Action, Entry, PublicMember, TripView } from '../../src/core/proto
 import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo, type PageView } from './api.ts';
 import { list, of, t, usd } from './i18n.ts';
 import { afterwards, Amount, BackGroups, named, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
-import { Companion, NOBODY, OtherCard, Problem, Settle, useSend } from './phone.tsx';
+import { Companion, OtherCard, Problem, Settle, useSend } from './phone.tsx';
 import { backGroups, unsentBack } from './reading.ts';
 
 /** Ms Weber and Mr Klein, in the language of the page. */
@@ -214,7 +214,7 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
         <button type="button" class={`btn line ${error || gone || view.settled ? 'below' : ''}`} onClick={onStory}>{t('Show me again how it works')}</button>
       </div>
     </div>
-    <Scene view={view} before={before} end={ready && !view.settled && <><Settle view={view} me={NOBODY} on={ending} /><Problem text={ending.error} /></>}>
+    <Scene view={view} before={before} end={ready && !view.settled && <><Settle view={view} me={nobody('', -1)} on={ending} /><Problem text={ending.error} /></>}>
       {([0, 1] as const).map((who) => {
         const me = view.members.find((m) => m.name === NAMES[who])!;
         return <section key={`${demo?.code}${who}`} class={`box phone1 ${ready ? '' : 'off'}`} aria-label={t('{of} phone', { of: of(me.name) })}>
