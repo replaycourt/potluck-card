@@ -15,6 +15,7 @@ import { Phone } from './phone.tsx';
 import { tripIn } from './reading.ts';
 import { Stage } from './stage.tsx';
 import { Why } from './why.tsx';
+import { ownKey, useSigning } from './wallet.ts';
 
 /** Reloads the page in the other language; it stays that way on this device. */
 const Switch = () => <a class="lang" onClick={() => choose(lang === 'de' ? 'en' : 'de')} href={`?lang=${lang === 'de' ? 'en' : 'de'}${location.hash}`} hreflang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
@@ -42,7 +43,7 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
       <div><h3>{t('Real')}</h3><ul>
         <li>{t('The trip itself: everything you do happens on our server, and every phone on the trip sees it.')}</li>
         <li>{t('The cards. They are test cards from Vibed, a card service, and are made, loaded, used and frozen with the same commands as cards with real money. If Vibed has given out all its test cards, our own server imitates one, and the page says so. (For experts: Vibed Cards API, sandbox.)')}</li>
-        <li>{t('The way of the money into the pot and back. These are real transfers in a network for digital money, but in its test version, with money that is worth nothing. The example families share one in and one back. If that network is down, the page says so. (For experts: Circle’s test USDC on Solana devnet, one ten-thousandth of the amount shown.)')}</li>
+        <li>{t('The way of the money into the pot and back. These are real transfers in a network for digital money, but in its test version, with money that is worth nothing. Who pays in on a phone of their own signs there, with a key that never leaves it. The example families share one in and one back. If that network is down, the page says so. (For experts: Circle’s test USDC on Solana devnet, one ten-thousandth of the amount shown.)')}</li>
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>
@@ -68,7 +69,7 @@ function NewTrip() {
       const make = async () => { made.current = { as, trip: await createTrip({ name, suggested, everyonePays: everyone }) }; };
       const join = async () => {
         const m = made.current!; m.asked = who;
-        try { return await joinTrip(m.trip.code, who, everyone ? undefined : m.trip.key); } catch (x) { if (x instanceof ApiFailure && !['OFFLINE', 'HTTP', 'INTERNAL', 'NAME_TAKEN'].includes(x.code)) m.asked = undefined; throw x; } // a plain no: nobody has joined
+        try { return await joinTrip(m.trip.code, who, everyone ? undefined : m.trip.key, await ownKey()); } catch (x) { if (x instanceof ApiFailure && !['OFFLINE', 'HTTP', 'INTERNAL', 'NAME_TAKEN'].includes(x.code)) m.asked = undefined; throw x; } // a plain no: nobody has joined
       };
       if (made.current?.as !== as || (made.current.asked ?? who) !== who) await make();
       let joined: Joined;
@@ -99,7 +100,7 @@ function Join({ view, known, onJoin, onStay }: { view: TripView; /** Who this ph
   const key = view.everyonePays ? undefined : keyInLink(), going = view.members.filter((m) => m.goes).map((m) => m.name);
   const join = async (e: Event) => {
     e.preventDefault(); setBusy(true); setError(null);
-    try { onJoin(await joinTrip(view.code, name, key)); } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Something went wrong. Try again.')); } finally { setBusy(false); }
+    try { onJoin(await joinTrip(view.code, name, key, await ownKey())); } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Something went wrong. Try again.')); } finally { setBusy(false); }
   };
   return <Shell><form class="form" onSubmit={join}>
     <h1>{view.name}</h1>
@@ -118,6 +119,7 @@ function Join({ view, known, onJoin, onStay }: { view: TripView; /** Who this ph
 function TripPage({ code }: { code: string }) {
   const { view, online, gone } = useTrip(code);
   const [who, setWho] = useState<Joined | null>(() => recall(code)), [stay, setStay] = useState(false), [inviting, setInviting] = useState<boolean>();
+  useSigning(view, who);
   const me = who && view?.members.find((m) => m.id === who.member), asCompanion = !!keyInLink() && !!me && !me.goes && !view?.everyonePays && !view?.settled && !stay;
   // Alone on the trip: the links come first, and stay until they are closed.
   useEffect(() => { if (view && me) setInviting((now) => now ?? view.members.length === 1); }, [!!view, !!me]);

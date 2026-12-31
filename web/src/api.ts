@@ -19,7 +19,7 @@ async function call<T>(path: string, body?: unknown, token?: string): Promise<T>
 export const createTrip = (input: { name: string; suggested: number; everyonePays?: boolean; demo?: boolean }) => call<Created>('/api/trips', input);
 const readTrip = (code: string) => call<TripView>(`/api/trips/${code}`);
 /** With the key somebody joins as one of the people who go along. */
-export const joinTrip = (code: string, name: string, key?: string) => call<Joined>(`/api/trips/${code}/join`, { name, ...(key ? { key } : {}) });
+export const joinTrip = (code: string, name: string, key?: string, /** The public half of the key of this phone. */ wallet?: string) => call<Joined>(`/api/trips/${code}/join`, { name, ...(key ? { key } : {}), ...(wallet ? { wallet } : {}) });
 export const act = (who: Joined, action: Action) => call<{ ok: true }>(`/api/trips/${who.code}/act`, action, who.token);
 
 /** The trip of the story: both companions are on this page, and the example families have paid in. */

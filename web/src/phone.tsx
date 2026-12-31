@@ -175,6 +175,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
   const pay = async () => { if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } };
   return <section class="payin">
     {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={last} />}</p>}
+    {!sending && last?.own && last.state === 'confirmed' && <p class="note">{t('For experts: this phone signed it with a key that only this phone has.')}</p>}
     {sending ? <p class="news fresh" role="status">{t('Your {amount} is on its way into the pot.', { amount: usd(last!.cents) })}</p>
       : !offered(view, me.id).pay || room < 100 ? null
       : <>
