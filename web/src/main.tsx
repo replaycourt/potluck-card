@@ -31,24 +31,26 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
       <article><h3>{t('How does money get onto it?')}</h3><p>{t('You fetch it from the pot, as much as the bill is. The card service takes {percent}% for that, also from the pot. After paying, the card is empty again.', { percent: LOAD_FEE_PERCENT })}</p></article>
       <article><h3>{t('What if the pot is not enough?')}</h3><p>{t('The page says how big a bill it is still enough for. The families can pay in more at any time, {max} each in all at most.', { max: usd(MAX_PAY) })}</p></article>
       <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
-      <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. At the end of the example above that is {costs} for each family, of {each}. The bank behind the card may add a small fee on some payments, such as abroad.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH) })}</p></article>
+      <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. At the end of the example above that is {costs} for each family, of {each}. With a real card the bank behind it takes small fees from the card as well: {phone}% when paying with the phone, {small} on payments under {under}, 1 to 2% abroad, {other} in another currency. So a few dollars more than the bill have to be on it then.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH), phone: lang === 'de' ? '0,2' : '0.2', small: usd(30), under: usd(5000), other: usd(40) })}</p></article>
     </div>
     <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links, each with a QR code to scan: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href="/new">{t('Start a trip')}</a></div>
     <h2>{t('What is real here, and what is acted out')}</h2>
     <div class="real">
       <div><h3>{t('Real')}</h3><ul>
         <li>{t('The trip itself: everything you do happens on our server, and every phone on the trip sees it.')}</li>
-        <li>{t('The cards. They are test cards from Vibed, a card service, and are made, loaded, used and frozen just like cards with real money. If Vibed has given out all its test cards, our own server imitates one, and the page says so. (For experts: Vibed Cards API, sandbox.)')}</li>
+        <li>{t('The cards. They are test cards from Vibed, a card service, and are made, loaded, used and frozen with the same commands as cards with real money. If Vibed has given out all its test cards, our own server imitates one, and the page says so. (For experts: Vibed Cards API, sandbox.)')}</li>
         <li>{t('The way of the money into the pot and back. These are real transfers in a network for digital money, but in its test version, with money that is worth nothing. The example families share one in and one back. If that network is down, the page says so. (For experts: Circle’s test USDC on Solana devnet, one ten-thousandth of the amount shown.)')}</li>
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>
+        <li>{t('Paying in. Here one tap does it. With real money the families would pay in USDC, digital dollars. Paying in and getting money back by bank transfer is not part of it yet.')}</li>
         <li>{t('The card terminal at the till. Here you only press “Pay now”.')}</li>
         <li>{t('The {n} example families, Ms Weber and Mr Klein. Nobody is behind these names.', { n: FAMILIES })}</li>
-        <li>{t('The waiting. With a real card it takes about a minute until fetched money is there.')}</li>
+        <li>{t('The waiting. With a real card fetched money is usually there after about a minute, now and then only after an hour, and from {large} on the card service checks it by hand first. So for a large bill it is best fetched well ahead.', { large: usd(80000) })}</li>
       </ul></div>
     </div>
-    <p class="also">{t('It works just the same for friends on holiday, for clubs or for a joint present. Then everyone who pays in can take a card.')} <a href="/film/">{t('The film, 94 seconds, in English')}</a></p>
+    <p class="also">{t('It works just the same for friends on holiday, for clubs or for a joint present. Then everyone who pays in can take a card.')}</p>
+    <p class="also"><a href="/film/">{t('The film, 94 seconds, in English')}</a></p>
   </section>
 </main></>;
 

@@ -35,7 +35,7 @@ It works the same way for friends, a club or a joint present. With the switch "E
 
 ## Costs
 
-$20.10 for each card and 3% on whatever is fetched. The server fetches only what is missing for a bill, but at least $10 the first time and $9 after that; the page says so before it happens. The bank behind the card may add a small fee on some payments, such as abroad. The costs are borne in even parts by all who paid in.
+$20.10 for each card and 3% on whatever is fetched. The server fetches only what is missing for a bill, but at least $10 the first time and $9 after that; the page says so before it happens. With a real card the bank behind it takes small fees from the card as well (0.2% when paying with the phone, $0.30 under $50, 1 to 2% abroad, $0.40 in another currency), so a few dollars more than the bill have to be on it; the sandbox takes none. The costs are borne in even parts by all who paid in.
 
 ## How it is built
 
@@ -71,12 +71,12 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 ## Known limits
 
 - Up to 40 people, three cards and 100 payments per trip, $500 per person and $5,000 per bill. Trips are deleted after 48 hours, those from the start page after 4, and all of them 6 hours after they were settled. Then their test money goes back to the demo.
-- The card terminal is acted out: a tap on "Pay now" stands for it. In the sandbox fetched money arrives within seconds; with a real card it takes about a minute.
+- The card terminal is acted out: a tap on "Pay now" stands for it. In the sandbox fetched money arrives within seconds; with a real card usually about a minute, now and then up to an hour, and the card service checks loads of $800 and more by hand first.
 - A card that somebody else froze cannot be unfrozen from its own phone. But whoever holds an unlocked phone with the link for people who go along could join once more under another name. So against a phone that stays gone, only reporting the card as lost helps.
 - Someone who joined as a family cannot turn into someone who goes along. They join once more with the other link.
 - The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, our own stand-in plays the new cards, and the page says so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
-- One visitor can start 20 trips per hour.
+- 40 trips per hour can be started from one address, 90 in ten minutes from all together.
 
 ## Run it
 

@@ -149,7 +149,7 @@ test('bad requests get an answer, not a crash', async () => {
 
 test('one visitor cannot use up the demo for everyone', async () => {
   const codes: number[] = [];
-  for (let i = 0; i < 22; i++) codes.push((await call('POST', '/api/trips', {}, { 'cf-connecting-ip': '10.9.9.9' })).status);
-  assert.deepEqual(codes, [...Array(20).fill(200), 429, 429]);
+  for (let i = 0; i < 42; i++) codes.push((await call('POST', '/api/trips', {}, { 'cf-connecting-ip': '10.9.9.9' })).status);
+  assert.deepEqual(codes, [...Array(40).fill(200), 429, 429]);
   assert.equal((await call('POST', '/api/trips', {}, { 'cf-connecting-ip': '10.9.9.8' })).status, 200);
 });

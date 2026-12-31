@@ -186,9 +186,8 @@ export default {
       const input = await body(request);
       if (!input) return fail(400, 'BAD_JSON', 'Bad body.');
       const ip = await hash(`${request.headers.get('cf-connecting-ip') ?? 'local'}`);
-      const mine = await env.DOOR.get(env.DOOR.idFromName(ip)).pass(20, HOUR);
-      const all = mine && await env.DOOR.get(env.DOOR.idFromName('everyone')).pass(45, 10 * 60_000);
-      if (!all) return fail(429, 'BUSY', 'A lot of trips are starting right now. Try again in a few minutes.');
+      if (!await env.DOOR.get(env.DOOR.idFromName(ip)).pass(40, HOUR)) return fail(429, 'BUSY', 'A lot of trips were started from here in the last hour. Try again a little later.'); // a whole office or a mobile network may stand behind one address
+      if (!await env.DOOR.get(env.DOOR.idFromName('everyone')).pass(90, 10 * 60_000)) return fail(429, 'BUSY', 'A lot of trips are starting right now. Try again in a few minutes.');
       const code = newCode();
       return env.TRIP.get(env.TRIP.idFromName(code)).create(code, input);
     }

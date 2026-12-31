@@ -84,7 +84,7 @@ ul { list-style: none; padding: 0; }
 .facts h3 { font-size: 21px; line-height: 1.2; } .qa p { margin-top: 5px; }
 .own-trip { background: #fff; border-radius: 24px; padding: 24px 28px; display: flex; gap: 20px 40px; align-items: center; justify-content: space-between; margin: 44px 0; } .own-trip .btn { width: auto; min-width: 220px; } .own-trip p { margin-top: 6px; max-width: 44em; }
 .real { display: grid; grid-template-columns: 1.4fr 1fr; gap: 26px 44px; margin-top: 16px; } .real ul { list-style: disc; padding-left: 20px; } .real li { margin-top: 8px; }
-.also { margin-top: 36px; font-size: 18px; color: var(--dim); max-width: 46em; }
+.also { margin-top: 36px; font-size: 18px; color: var(--dim); max-width: 46em; } .also a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 
 /* what a companion does, on their own phone and on the start page */
 .own, .bill, .others, .settle, .payin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
