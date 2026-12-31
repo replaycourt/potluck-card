@@ -123,7 +123,7 @@ export const without = (view: TripView, ids: string[]) => t('without {names}', {
 
 /** Who gets how much back, when it is not the same for all. */
 export function BackGroups({ view }: { view: TripView }) {
-  return <div class="tally groups">{backGroups(view).map((g) => <div key={g.who[0].id}><span>{upper(named(view, g.who))}</span><span>{g.who.length > 1 ? t('{amount} each', { amount: usd(g.cents) }) : usd(g.cents)}</span></div>)}</div>;
+  return <div class="tally">{backGroups(view).map((g) => <div key={g.who[0].id}><span>{g.who.every((m) => m.example) ? upper(named(view, g.who)) : named(view, g.who)}</span><span>{g.who.length > 1 ? t('{amount} each', { amount: usd(g.cents) }) : usd(g.cents)}</span></div>)}</div>;
 }
 const upper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 
