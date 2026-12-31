@@ -155,13 +155,13 @@ export function cardNews(view: TripView, card: PublicCard, me?: string): string 
 /** Whose the money is that is still on a card when the trip ends, and what can be done with it: there is no way back into the pot. */
 export function leftover(view: TripView, card: PublicCard, me?: string): string | null {
   if (card.closed || !card.left) return null;
-  const mine = card.holder === me, { name } = holderOf(view, card), { coming, held, own, others, back, full } = onCardAtEnd(view, card);
+  const mine = card.holder === me, { name } = holderOf(view, card), { coming, held, own, others, back } = onCardAtEnd(view, card);
   return [
     coming > 0 && (view.settled ? t('{amount} had not arrived on {of} card when the trip ended. It is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) }) : t('{amount} is still on its way to {of} card. If the trip ends before it arrives, it is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) })),
     ...(!held ? [] : [
       mine ? t('{amount} is still on your card.', { amount: usd(held) }) : t('{amount} is still on {of} card.', { amount: usd(held), of: of(name) }),
       t('Money does not go back from a card into the pot.'),
-      own > 0 && (mine ? t('You keep {kept} of it, and get that much less from the pot: {back} instead of {full}.', { kept: usd(own), back: usd(back), full: usd(full) }) : t('{name} keeps {kept} of it, and gets that much less from the pot.', { name, kept: usd(own) })),
+      own > 0 && (mine ? t('You keep {kept} of it, and get {back} from the pot: {all} together.', { kept: usd(own), back: usd(back), all: usd(back + own) }) : t('{name} keeps {kept} of it, and gets {back} from the pot: {all} together.', { name, kept: usd(own), back: usd(back), all: usd(back + own) })),
       others > 0 && own > 0 && t('{owes} of it belongs to the others.', { owes: usd(others) }),
       others > 0 && (!mine ? t('{name} can still spend it for everyone.', { name }) : view.settled ? t('You can still spend it for everyone.') : t('Better spend it for everyone first.')),
     ]),

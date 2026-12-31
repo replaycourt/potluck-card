@@ -31,11 +31,11 @@ export const unusedCards = (before: Taken[], v: Pick<TripView, 'settled' | 'card
 /**
  * What becomes of the money on an open card when the trip ends now, or has ended. `coming`: not there
  * yet, so lost for everyone. The rest stays on the card: `others` belongs to the others, `own` counts as
- * the holder's part, so they get `back` from the pot instead of `full`.
+ * the holder's part, and `back` is what they get from the pot.
  */
-export function onCardAtEnd(v: Pick<TripView, 'members'>, card: Pick<PublicCard, 'holder' | 'left' | 'owes'>): { coming: number; held: number; own: number; others: number; back: number; full: number } {
+export function onCardAtEnd(v: Pick<TripView, 'members'>, card: Pick<PublicCard, 'holder' | 'left' | 'owes'>): { coming: number; held: number; own: number; others: number; back: number } {
   const { keeps: held, back } = v.members.find((m) => m.id === card.holder)!, own = held - card.owes; // nobody has two open cards, and nothing is left on a closed one
-  return { coming: card.left - held, held, own, others: card.owes, back, full: back + own };
+  return { coming: card.left - held, held, own, others: card.owes, back };
 }
 
 /** The frozen cards with money on them, which hold up the end of the trip, and what this person can do about each. */

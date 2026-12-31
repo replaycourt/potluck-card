@@ -82,14 +82,12 @@ test('money on a card at the end: what the holder keeps, what is the others’, 
   const { l, land } = trip(); L.pay(l, 'a', 10_000); // Kim has paid in $500, Ann $100
   L.take(l, 'a', 'c1'); L.load(l, 'c1', 2000);
   const after = L.outcome(l).back[0];
-  assert.deepEqual(atEnd(l), { coming: 2000, held: 0, own: 0, others: 0, back: after, full: after }, 'on its way: she keeps nothing of it');
+  assert.deepEqual(atEnd(l), { coming: 2000, held: 0, own: 0, others: 0, back: after }, 'on its way: she keeps nothing of it');
   land('c1');
-  const { back, ...rest } = atEnd(l), without = (60_000 - 2010 - 60) / 2; // both have to bear the same
-  assert.deepEqual(rest, { coming: 0, held: 2000, own: 2000, others: 0, full: back + 2000 });
-  assert.ok(back + 2000 <= without + 1);
+  assert.deepEqual(atEnd(l), { coming: 0, held: 2000, own: 2000, others: 0, back: 10_000 - (2010 + 60) / 2 - 2000 }, 'each of the two bears half of the costs');
   L.load(l, 'c1', 30_000); land('c1');
   const much = atEnd(l);
-  assert.deepEqual([much.held, much.own + much.others, much.back, much.full], [30_000, 30_000, 0, much.own], 'more than her part: she gets nothing from the pot');
+  assert.deepEqual([much.held, much.own + much.others, much.back], [30_000, 30_000, 0], 'more than her part: she gets nothing from the pot');
   assert.ok(much.own > 0 && much.others > 0);
   L.settle(l);
   assert.deepEqual(atEnd(l), much, 'and the end says the same');
@@ -97,9 +95,19 @@ test('money on a card at the end: what the holder keeps, what is the others’, 
 
 test('a holder who has not paid in keeps nothing, whether it has arrived or not', () => {
   const { l, land } = trip(); L.take(l, 'a', 'c1'); L.load(l, 'c1', 22_800);
-  assert.deepEqual(atEnd(l), { coming: 22_800, held: 0, own: 0, others: 0, back: 0, full: 0 });
+  assert.deepEqual(atEnd(l), { coming: 22_800, held: 0, own: 0, others: 0, back: 0 });
   land('c1');
-  assert.deepEqual(atEnd(l), { coming: 0, held: 22_800, own: 0, others: 22_800, back: 0, full: 0 });
+  assert.deepEqual(atEnd(l), { coming: 0, held: 22_800, own: 0, others: 22_800, back: 0 });
+});
+
+test('money on two cards, more than one of the holders has: together it is still everything there is', () => {
+  const l = L.newLedger(); for (const id of ['a', 'b', 'c']) { L.addMember(l, id, id, { goes: true }); L.pay(l, id, 10_000); }
+  for (const [card, who, cents] of [['c1', 'a', 3000], ['c2', 'b', 20_000]] as const) { L.take(l, who, card); L.load(l, card, cents); L.landLoad(l, card); L.observe(l, card, { balance: cents, frozen: false }); }
+  const [x, y] = [atEnd(l), atEnd(l, 1)];
+  assert.deepEqual([x.held, x.own, x.others, y.held, y.back], [3000, 3000, 0, 20_000, 0]);
+  assert.ok(y.others > 0);
+  assert.equal(x.back + y.back + L.outcome(l).back[2], l.pot);
+  assert.equal(x.own + y.own + y.others, 23_000);
 });
 
 test('the way out that somebody really has when a frozen card holds up the end', () => {

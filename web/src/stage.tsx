@@ -128,7 +128,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
       {own ? <PCard card={own} title={t('{of} card', { of: of(me.name) })} box={cards[who]} /> : <div class="none">{t('No card yet')}</div>}
       <ul class="feed">
         {n === bill.at && <li class="fresh"><b>{t('Bill: {amount}', { amount: usd(bill.cents) })}</b>{bill.where}</li>}
-        {n === bill.at + 1 && <li class="fresh"><b>{t('Hold the phone to the card terminal')}</b></li>}
+        {n === bill.at + 1 && (own?.frozen ? <li><b>{t('The card is frozen')}</b>{t('Nobody can pay with it.')}</li> : <li class="fresh"><b>{t('Hold the phone to the card terminal')}</b></li>)}
         {n === bill.at + 2 && <li class="fresh"><b>{t('Paid: {amount}', { amount: usd(bill.cents) })}</b>{t('for the whole class')}</li>}
         {end && <li><b>{t('Everything is settled')}</b>{t('What was left is back with the families.')}</li>}
         {own?.notice && !end && <li>{t(own.notice)}</li>}
