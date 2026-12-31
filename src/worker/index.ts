@@ -6,7 +6,7 @@ import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
 import { Devnet, masked, type Party } from './solana.ts';
 import { Line, passOn } from './line.ts';
-import { validSignature, Vibed, VibedError } from './vibed.ts';
+import { CODE, takeNews, Vibed, VibedError } from './vibed.ts';
 
 export interface Env {
   TRIP: DurableObjectNamespace<Trip>;
@@ -20,7 +20,7 @@ export interface Env {
 }
 
 const HOUR = 3_600_000;
-const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
+
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const fail = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
@@ -164,18 +164,16 @@ async function body(request: Request): Promise<Record<string, unknown> | null> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.split('/').filter(Boolean); // api / trips / CODE / verb
     if (path[0] !== 'api') return fail(404, 'NOT_FOUND', 'Not found.');
     const post = request.method === 'POST';
 
     if (path[1] === 'vibed' && path[2] === 'webhook' && post) {
-      const raw = await request.text();
-      if (!env.VIBED_WEBHOOK_SECRET || !(await validSignature(env.VIBED_WEBHOOK_SECRET, raw, request.headers.get('x-vibed-signature')))) return fail(401, 'BAD_SIGNATURE', 'Bad signature.');
-      let event: any; try { event = JSON.parse(raw); } catch { return fail(400, 'BAD_JSON', 'Bad body.'); }
-      const code = String(event?.data?.client_ref ?? '');
-      if (event?.livemode === false && event?.type === 'card.transaction' && CODE.test(code)) await env.TRIP.get(env.TRIP.idFromName(code)).sync(event.data);
+      const status = await takeNews(env.VIBED_WEBHOOK_SECRET, await request.text(), request.headers.get('x-vibed-signature'), (code, data) => env.TRIP.get(env.TRIP.idFromName(code)).sync(data), (work) => ctx.waitUntil(work));
+      if (status === 401) return fail(401, 'BAD_SIGNATURE', 'Bad signature.');
+      if (status === 400) return fail(400, 'BAD_JSON', 'Bad body.');
       return json({ ok: true });
     }
 

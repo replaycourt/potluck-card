@@ -91,3 +91,18 @@ export async function validSignature(secret: string, raw: string, signature: str
   const bytes = Uint8Array.from(signature.match(/../g)!, (h) => parseInt(h, 16));
   return crypto.subtle.verify('HMAC', key, bytes, new TextEncoder().encode(raw));
 }
+
+export const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
+/**
+ * News from Vibed, checked and passed on to its trip. Returns the status to answer with, and never
+ * waits for the trip: Vibed holds a purchase back until its news is answered, and the trip takes the
+ * news only when that purchase is through. Each would wait for the other until one of them gives up.
+ */
+export async function takeNews(secret: string | undefined, raw: string, signature: string | null, tell: (code: string, data: unknown) => Promise<unknown>, later: (work: Promise<unknown>) => void): Promise<200 | 400 | 401> {
+  if (!secret || !(await validSignature(secret, raw, signature))) return 401;
+  let event: any;
+  try { event = JSON.parse(raw); } catch { return 400; }
+  const code = String(event?.data?.client_ref ?? '');
+  if (event?.livemode === false && event?.type === 'card.transaction' && CODE.test(code)) later(tell(code, event.data).catch(() => { /* the trip looks for itself */ }));
+  return 200;
+}

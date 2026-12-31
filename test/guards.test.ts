@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { LiveModeError, validSignature, Vibed, VibedError } from '../src/worker/vibed.ts';
+import { LiveModeError, takeNews, validSignature, Vibed, VibedError } from '../src/worker/vibed.ts';
 import { Devnet, masked } from '../src/worker/solana.ts';
 
 const answer = (body: unknown, status = 200) => (async () => Response.json(body, { status })) as unknown as typeof fetch;
@@ -36,6 +36,22 @@ test('webhook signatures', async () => {
   assert.equal(await validSignature('s3cret', '{"a":2}', good), false);
   assert.equal(await validSignature('other', '{"a":1}', good), false);
   for (const bad of [null, '', 'zz', good.slice(2)]) assert.equal(await validSignature('s3cret', '{"a":1}', bad), false);
+});
+
+test('news from Vibed is answered at once, however long its trip takes: the purchase it is about waits for that answer', async () => {
+  const told: [string, unknown][] = [], work: Promise<unknown>[] = [], sign = (raw: string) => createHmac('sha256', 's').update(raw).digest('hex');
+  let through = () => {};
+  const purchase = new Promise<void>((r) => { through = r; });
+  const news = (event: unknown, signature?: string, tell = async (code: string, data: unknown) => { await purchase; told.push([code, data]); }) => { const raw = typeof event === 'string' ? event : JSON.stringify(event); return takeNews('s', raw, signature ?? sign(raw), tell, (w) => { work.push(w); }); };
+  const event = { type: 'card.transaction', livemode: false, data: { client_ref: 'ABCDEFGH', id: 'tx' } };
+  const first = await Promise.race([news(event), new Promise((r) => setTimeout(r, 500, 'waited'))]);
+  assert.deepEqual([first, told.length, work.length], [200, 0, 1], 'answered before the trip was through');
+  through(); await Promise.all(work);
+  assert.deepEqual(told, [['ABCDEFGH', event.data]]);
+  for (const other of [{ ...event, livemode: true }, { ...event, livemode: undefined }, { ...event, type: 'card.issued' }, { ...event, data: { client_ref: '../x' } }, 5, null]) assert.equal(await news(other), 200);
+  assert.deepEqual([await news('{nope'), await news(event, '00'), await takeNews(undefined, '{}', sign('{}'), async () => {}, () => {})], [400, 401, 401]);
+  assert.equal(work.length, 1, 'none of these reached a trip');
+  await news(event, undefined, async () => { throw new Error('gone'); }); await Promise.all(work); // a trip that is gone breaks nothing
 });
 
 test('no call to Solana waits without end', async () => {
