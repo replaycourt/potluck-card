@@ -134,15 +134,14 @@ test('families, or people: the same word everywhere', () => {
   assert.equal(areFamilies(v(false)), false, 'a teacher has paid in too');
 });
 
-test('what an unused card cost comes back: all of it to one, a part of it to each of several', () => {
-  const { l, land } = trip(); // Kim has paid in $500
-  assert.deepEqual(neverUsed(l), { holders: [], cents: 0, shared: false });
+test('what an unused card cost comes back: all of it to one, a part of it to each of several, nothing to who gets nothing', () => {
+  const { l, land, buy } = trip(), said = (id?: string) => neverUsed(told(l), id).included; // Kim has paid in $500
+  assert.deepEqual([neverUsed(told(l)), said('k')], [{ holders: [], cents: 0, included: 'nothing' }, 'nothing']);
   L.take(l, 'a', 'c1');
-  assert.deepEqual([neverUsed(l), told(l).members[2].back], [{ holders: ['a'], cents: 2010, shared: false }, 50_000], 'she alone gets all of it');
+  assert.deepEqual([neverUsed(told(l)), said('k'), told(l).members[2].back], [{ holders: ['a'], cents: 2010, included: 'all' }, 'all', 50_000], 'she alone gets all of it');
   L.pay(l, 'b', 1000);
-  const { cents, shared } = neverUsed(l), back = told(l).members.map((m) => m.back);
-  assert.deepEqual([cents, shared, back], [2010, true, [0, 1000, 50_000]]);
-  assert.ok(back[1] < cents, 'to say that all of it is in here would be wrong');
-  L.take(l, 'b', 'c2'); L.load(l, 'c1', 2000); land('c1');
-  assert.deepEqual(neverUsed(l).holders, ['b'], 'a card with money on it was made');
+  assert.deepEqual([said(), said('k'), said('b'), told(l).members[1].back], ['all', 'part', 'part', 1000]);
+  L.take(l, 'b', 'c2'); L.load(l, 'c1', 20_000); land('c1'); buy('c1', 20_000);
+  assert.deepEqual([neverUsed(told(l)).holders, told(l).members[1].back], [['b'], 0], 'a card with money on it was made, and what Ben paid in is used up');
+  assert.deepEqual([said(), said('k'), said('b')], ['all', 'part', 'nothing']);
 });

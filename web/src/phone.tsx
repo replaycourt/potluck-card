@@ -104,13 +104,13 @@ const whyNotOver = (view: TripView, me: PublicMember): string => [
   }),
 ].filter(Boolean).join(' ');
 
-/** Why more comes back than there is in the pot. Behind the sum for everyone, or behind what one person gets: that is only a part of it. */
-function unusedNote(view: TripView, me: PublicMember, sum: 'all' | 'mine'): string | null {
-  const { holders, cents, shared } = neverUsed(view), amount = usd(cents), n = holders.length;
-  if (!n) return null;
+/** Why more comes back than there is in the pot: behind the sum for everyone, or behind what `only` one person gets. */
+function unusedNote(view: TripView, me: PublicMember, only?: string): string | null {
+  const { holders, cents, included } = neverUsed(view, only), amount = usd(cents), n = holders.length;
+  if (included === 'nothing') return null;
   return [
     n > 1 ? t('{n} cards were never used.', { n }) : holders[0] === me.id ? t('Your card was never used.') : t('{of} card was never used.', { of: of(nameOf(view, holders[0])) }),
-    sum === 'mine' && shared ? (n > 1 ? t('Their {amount} comes back to everyone, and your part of it is included here.', { amount }) : t('Its {amount} comes back to everyone, and your part of it is included here.', { amount }))
+    included === 'part' ? (n > 1 ? t('Their {amount} comes back to everyone, and your part of it is included here.', { amount }) : t('Its {amount} comes back to everyone, and your part of it is included here.', { amount }))
       : n > 1 ? t('Their {amount} comes back too and is included here.', { amount }) : t('Its {amount} comes back too and is included here.', { amount }),
   ].join(' ');
 }
@@ -120,7 +120,7 @@ export function Settle({ view, me, on }: { view: TripView; me: PublicMember; on:
   const [open, setOpen] = useState(false);
   if (!mayAct(view, me) || !view.members.some((m) => m.paid)) return null;
   const paid = view.members.filter((m) => m.paid), parts = [...new Set(paid.map((m) => m.back))].sort((a, b) => a - b), least = usd(parts[0]), most = usd(parts.at(-1)!);
-  const extra = unusedNote(view, me, 'all');
+  const extra = unusedNote(view, me);
   return !open ? <button type="button" class="btn soft over" onClick={() => setOpen(true)}>{t('The trip is over: pay back the rest')}</button> : <div class="settle">
     <h3>{t('Pay back the rest?')}</h3>
     <p>{!view.back ? t('Nothing is left in the pot.') : paid.length === 1 ? (paid[0].id === me.id ? t('{amount} is paid back to you.', { amount: usd(view.back) }) : t('{amount} is paid back to {name}.', { amount: usd(view.back), name: paid[0].name })) : parts.length === 1 ? (!areFamilies(view) ? t('{amount} is paid back, {each} to each person.', { amount: usd(view.back), each: most }) : t('{amount} is paid back, {each} to each family.', { amount: usd(view.back), each: most })) : t('{amount} is paid back, between {least} and {most} each.', { amount: usd(view.back), least, most })} {extra && `${extra} `}{t('After that nobody can pay from the pot any more.')}</p>
@@ -171,7 +171,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
         <button type="button" class="btn line" onClick={() => { setOpen(!open); setText(''); }}>{open ? t('Not now') : first ? t('Another amount') : me.paid ? t('Pay in more') : t('Pay something in myself')}</button>
       </>}
     <Problem text={on.error} />
-    {me.paid > 0 && !sending && <p class="note">{kept > 0 ? t('If the trip were over now, you would get {amount} from the pot and keep {kept} on your card.', { amount: usd(me.back), kept: usd(kept) }) : t('If the trip were over now, you would get {amount} back.', { amount: usd(me.back) })} {unusedNote(view, me, 'mine')}</p>}
+    {me.paid > 0 && !sending && <p class="note">{kept > 0 ? t('If the trip were over now, you would get {amount} from the pot and keep {kept} on your card.', { amount: usd(me.back), kept: usd(kept) }) : t('If the trip were over now, you would get {amount} back.', { amount: usd(me.back) })} {unusedNote(view, me, me.id)}</p>}
   </section>;
 }
 
