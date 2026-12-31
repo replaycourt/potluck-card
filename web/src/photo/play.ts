@@ -1,10 +1,10 @@
 // The class photo at the top of the start page: 24 families' coins fly into the pot, the teacher pays from it,
-// everyone cheers. It plays once, then it rests. Only transform and opacity change, so nothing is laid out or painted anew.
+// everyone cheers. It plays once, then it rests, and the clouds come to rest a little later. Only transform and opacity change, so nothing is laid out or painted anew.
 import { EACH, FAMILIES, HOTEL } from '../../../src/core/example.ts';
+import { END, JUMP, TAP, UP, type SceneName } from './clock.ts';
 import layers from './layers.json';
 
 const files = import.meta.glob('./**/*.webp', { eager: true, query: '?url', import: 'default' });
-export type SceneName = keyof typeof layers;
 interface Place { x: number; y: number; w: number; h: number; z: number }
 interface Part { el: HTMLElement; at: Place }
 
@@ -17,13 +17,6 @@ const kick = (t: number, speed = 26, damping = 9) => (t <= 0 || t > 0.9 ? 0 : ex
 /** Always the same chance for the same coin. */
 const chance = (i: number, k: number) => { const x = sin(i * 127.1 + k * 311.7) * 43758.5453; return x - floor(x); };
 
-// The clock of the picture, in seconds: when each one comes up, jumps, and when the card touches the terminal.
-const TAP = 3.5, END = 5.5;
-const UP: Record<SceneName, Record<string, number>> = {
-  page: { row3: 0.1, row2: 0.27, row1: 0.44, 'teacher-left': 0.6, pot: 0.66, terminal: 0.76, weber: 0.88 },
-  phone: { row4: 0.1, row3: 0.23, row2: 0.36, row1: 0.49, 'teacher-left': 0.62, pot: 0.68, terminal: 0.78, weber: 0.9 },
-};
-const JUMP: Record<string, number> = { row1: 3.8, row2: 3.88, row3: 3.96, row4: 4.04, 'teacher-left': 3.86 };
 const COINS = Array.from({ length: FAMILIES }, (_, i) => {
   const x = i / (FAMILIES - 1), side = i % 3;
   return {
@@ -32,24 +25,25 @@ const COINS = Array.from({ length: FAMILIES }, (_, i) => {
   };
 });
 
-/** Puts the photo into `root` and plays it, or shows it at rest at once. Returns what stops it. */
-export function playPhoto(root: HTMLElement, name: SceneName, still: boolean): () => void {
+/** Puts the photo into `root` and plays it, or shows it at rest at once. `german`: with what is written in it in German. Returns what stops it. */
+export function playPhoto(root: HTMLElement, name: SceneName, still: boolean, german: boolean): () => void {
   const scene = layers[name], up = UP[name], phone = name === 'phone', parts: Record<string, Part> = {};
   const place = (at: Place, file?: string): Part => {
     const el = document.createElement('div'); Object.assign(el.style, { left: `${at.x * 100}%`, top: `${at.y * 100}%`, width: `${at.w * 100}%`, height: `${at.h * 100}%`, zIndex: String(at.z) });
     if (file) el.append(picture(file)); return { el, at };
   };
+  const drawn = (p: { file: string; de?: string }) => (german && p.de) || p.file;
   const picture = (file: string) => { const i = new Image(); i.alt = ''; i.decoding = 'async'; i.src = files[`./${file}`]!; return i; };
 
   for (const l of scene.layers) {
     let part: Part;
     if (l.name === 'green') { // sinks and rises behind a window as wide as the pot, so it never hangs out below
-      const y = scene.level.full, h = l.y + l.h - y; part = place({ ...l, y, h }, l.file); part.el.style.overflow = 'hidden';
+      const y = scene.level.full, h = l.y + l.h - y; part = place({ ...l, y, h }, drawn(l)); part.el.style.overflow = 'hidden';
       Object.assign((part.el.firstChild as HTMLElement).style, { position: 'absolute', left: '0', top: `${((l.y - y) / h) * 100}%`, height: `${(l.h / h) * 100}%` });
-    } else part = place(l, l.file);
+    } else part = place(l, drawn(l));
     part.el.className = l.name; parts[l.name] = part;
   }
-  const coins = COINS.map(() => { const { el } = place({ x: 0, y: 0, w: scene.coin.w, h: scene.coin.h, z: scene.coin.z }); el.className = 'coin'; el.append(...scene.coin.views.map((v) => picture(v.file))); return el; });
+  const coins = COINS.map(() => { const { el } = place({ x: 0, y: 0, w: scene.coin.w, h: scene.coin.h, z: scene.coin.z }); el.className = 'coin'; el.append(...scene.coin.views.map((v) => picture(drawn(v)))); return el; });
   const rings = [0, 1].map(() => { const w = phone ? 2.2 : 1.15, h = (w * scene.width) / scene.height, { el } = place({ x: scene.tap.x - w / 2, y: scene.tap.y - h / 2, w, h, z: parts.terminal!.at.z }); el.className = 'ring'; return el; });
   const shown = Object.values(parts).map((p) => p.el); shown.splice(shown.indexOf(parts.terminal!.el), 0, ...rings); root.replaceChildren(...shown, ...coins);
 
