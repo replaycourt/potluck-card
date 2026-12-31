@@ -1,74 +1,47 @@
-// Plays the demo in a silent headless browser and takes pictures on the way.
-// usage: node scripts/play.mjs <base-url> <out-dir> [desktop|phone] [desktop width]
+// Plays the start page in a silent headless browser: the whole story, then free play up to the end.
+// Takes a picture of every step and checks that every list adds up to what is in the pot.
+// usage: node scripts/play.mjs [base-url] [out-dir] [desktop|phone] [en|de]
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-const [base, out, mode = 'desktop', width = '1440'] = process.argv.slice(2);
+const [base = 'http://127.0.0.1:8787', out = '.tmp/play', mode = 'desktop', lang = 'en'] = process.argv.slice(2), phone = mode === 'phone', say = (en, de) => (lang === 'de' ? de : en);
 mkdirSync(out, { recursive: true });
-const phone = mode === 'phone';
-const context = await chromium.launchPersistentContext(resolve(`.tmp/browser-profile${phone ? '-phone' : width === '1440' ? '' : '-narrow'}`), {
+const context = await chromium.launchPersistentContext(resolve(`.tmp/browser-profile-${mode}`), { // the same profile every time, one for each mode
   channel: 'msedge', headless: true, args: ['--mute-audio', '--hide-scrollbars'],
-  viewport: phone ? { width: 414, height: 896 } : { width: Number(width), height: 900 },
-  deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone,
+  viewport: phone ? { width: 414, height: 896 } : { width: 1440, height: 900 }, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone,
 });
-const errors = [];
-const watch = (page) => { page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text())); return page; };
-context.setDefaultTimeout(10_000);
-const page = watch(await context.newPage());
-const t0 = Date.now();
-/** Anything that sticks out of its phone. */
-const sticksOut = (p) => p.evaluate(() => [...document.querySelectorAll('.phone')].flatMap((f) => { const r = f.getBoundingClientRect(); return [...f.querySelectorAll('*')].filter((x) => { const b = x.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1 || b.bottom > r.bottom + 1); }).map((x) => `${x.className || x.tagName}: ${x.textContent.slice(0, 24)}`); }).slice(0, 4));
-/** The card must show its four parts from top to bottom inside its own frame. */
-const brokenCard = (p) => p.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => c.offsetWidth).some((c) => { const f = c.getBoundingClientRect(); const first = c.firstElementChild.getBoundingClientRect(), fill = c.querySelector('.card-fill').getBoundingClientRect(); return first.top - f.top > f.height * 0.2 || fill.height < f.height * 0.15; }));
-const shot = async (name, p = page, full = false) => {
-  if (await brokenCard(p)) errors.push(`${name}: the card is broken`);
-  const out_ = await sticksOut(p); if (out_.length) errors.push(`${name} sticks out: ${out_.join(' | ')}`); await p.screenshot({ path: `${out}/${mode}-${name}.png`, fullPage: full }); console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), name); };
+context.setDefaultTimeout(90_000); // with real test services a step can take a while
+const page = await context.newPage(), errors = [], t0 = Date.now();
+page.on('pageerror', (e) => errors.push(e.message));
+
+/** The lines of the sum beside the pot, and the total below them, in cents. */
+const sums = () => page.evaluate(() => {
+  const cents = (s) => { const [, sign, n] = s.match(/([−]?)\$?([\d.,]+)/), [, whole, part = '0'] = n.match(/^(.*?)(?:[.,](\d\d))?$/); return (sign ? -1 : 1) * (Number(whole.replace(/[.,]/g, '')) * 100 + Number(part)); };
+  const rows = [...document.querySelectorAll('.pot1 .tally > div')], total = rows.find((r) => r.classList.contains('now'));
+  return total && [rows.filter((r) => r !== total).reduce((s, r) => s + cents(r.lastElementChild.textContent), 0), cents(total.lastElementChild.textContent)];
+});
+const shot = async (name) => {
+  await page.waitForTimeout(900); // amounts count up, money flies
+  const [sum, total] = (await sums()) ?? [0, 0];
+  if (sum !== total) errors.push(`${name}: the lines make ${sum}, the pot says ${total}`);
+  await page.screenshot({ path: `${out}/${mode}-${lang}-${name}.png`, fullPage: true });
+  console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), name);
+};
 try {
-  if (phone) {
-    await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('home', page, true);
-    await page.goto(`${base}/new`); await shot('new');
-    await page.getByRole('textbox').fill('Lisbon'); await page.getByRole('button', { name: 'Create the trip' }).click();
-    await page.waitForURL('**/t/*');
-    await page.getByRole('textbox').fill('Mia'); await shot('join');
-    await page.getByRole('button', { name: 'Join the trip' }).click();
-    await page.getByRole('button', { name: /Pay in \$100/ }).waitFor(); await shot('chip-in');
-    await page.getByRole('button', { name: '$150', exact: true }).click();
-    await page.getByRole('button', { name: /Pay in \$150/ }).click();
-    await page.getByRole('button', { name: 'Pay', exact: true }).waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); await shot('active');
-    await page.getByRole('button', { name: 'Invite' }).click(); await page.getByText(/\/t\/[A-Z0-9]{8}$/).waitFor(); await shot('invite');
-    await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Last day' }).click(); await page.getByText('Last day: the card is not topped up').waitFor();
-    await page.getByRole('button', { name: 'Last day' }).click(); // and at once on, faster than the answer
-    await page.getByRole('button', { name: 'Pay', exact: true }).click(); await shot('shop');
-    await page.getByRole('button', { name: /Dinner/ }).click();
-    await page.getByRole('heading', { name: 'Who paid?' }).waitFor(); await shot('who');
-    await page.getByRole('button', { name: 'I did, for all of us' }).click();
-    await page.getByRole('button', { name: 'Freeze the card' }).click();
-    await page.getByRole('button', { name: 'Unfreeze' }).waitFor(); await shot('frozen');
-    await page.reload(); await page.getByRole('button', { name: 'Unfreeze' }).waitFor();
-    await page.getByRole('button', { name: 'Finish' }).click(); await shot('settle');
-    await page.getByRole('button', { name: /^Send/ }).click();
-    await page.getByText(/^back to you/).waitFor({ timeout: 20_000 }); await page.waitForTimeout(700); await shot('settled');
-  } else {
-    await page.goto(`${base}/`); await page.evaluate(() => document.fonts.ready); await shot('start');
-    // a tap on an example phone starts a real trip
-    await page.locator('.example').nth(1).click(); await page.locator('.example').first().waitFor({ state: 'detached' });
-    await page.getByRole('button', { name: 'Show me how it works' }).click();
-    for (let n = 1; n <= 6; n++) {
-      await page.getByText(`Step ${n} of 6`).waitFor();
-      const next = page.getByRole('button', { name: n < 6 ? 'Next' : 'Done' });
-      await next.waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); await shot(`step${n}`);
-      // where a phone shows a button, tapping the phone goes on as well
-      if (n === 3) await page.locator('.phones figure').nth(2).click(); else await next.click();
-    }
-    await page.getByText('That is all').waitFor(); await shot('full', page, true);
+  await page.goto(`${base}/?lang=${lang}`); await page.evaluate(() => document.fonts.ready);
+  for (let n = 1; n <= 11; n++) {
+    await page.waitForFunction((n) => new RegExp(`: ${n} (of|von) 11$`).test(document.querySelector('.tell small').textContent), n);
+    await shot(`story-${String(n).padStart(2, '0')}`);
+    await page.locator('.stage .hint').click(); // after the last step this is "Try it yourself"
   }
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  const small = await page.evaluate(() => [...document.querySelectorAll('button,a.btn')].filter((b) => b.offsetHeight && b.offsetHeight < 44).map((b) => `${b.textContent} ${b.offsetHeight}`));
-  console.log('overflow', wide, 'small targets', JSON.stringify(small));
-} catch (e) {
-  errors.push(e.message.split('\n')[0]);
-  await page.screenshot({ path: `${out}/${mode}-failure.png` }).catch(() => {});
-} finally { await context.close(); }
-if (errors.length) { console.error('ERRORS', errors.slice(0, 8)); process.exit(1); }
-console.log('OK');
+  const [weber, klein] = [0, 1].map((i) => page.locator('.phone1').nth(i)), tap = (where, en, de) => where.getByRole('button', { name: say(en, de) }).click();
+  await page.locator('.join').waitFor(); await shot('free-1-start');
+  await tap(weber, 'I take a card', 'Ich nehme eine Karte'); await tap(weber, 'Museum', 'Museum'); await tap(weber, /^Fetch \$144/, /^144\s\$ auf die Karte/);
+  await weber.getByRole('button', { name: say(/^Pay \$144 now/, /^Jetzt 144\s\$ bezahlen/) }).waitFor(); await shot('free-2-fetched');
+  await tap(klein, 'Freeze the card', 'Karte sperren'); await tap(weber, 'Try to pay all the same', 'Trotzdem versuchen'); await weber.getByText(say('Not paid: the card is frozen', 'Nicht bezahlt: Die Karte ist gesperrt')).waitFor(); await shot('free-3-frozen');
+  await tap(klein, 'Unfreeze the card', 'Karte entsperren'); await tap(weber, /^Pay \$144 now/, /^Jetzt 144\s\$ bezahlen/); await weber.getByText(say('Paid: $144', /Bezahlt: 144/)).waitFor(); await shot('free-4-paid');
+  await tap(klein, 'The trip is over', 'Fahrt vorbei'); await klein.locator('.settle .btn.big').click(); await page.locator('.home').waitFor(); await shot('free-5-over');
+} catch (e) { errors.push(e.message.split('\n')[0]); await page.screenshot({ path: `${out}/${mode}-${lang}-error.png`, fullPage: true }).catch(() => {}); }
+await context.close();
+console.log(errors.length ? `ERRORS ${JSON.stringify(errors)}` : 'OK');
+process.exitCode = errors.length ? 1 : 0;

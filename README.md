@@ -1,27 +1,41 @@
 # Potluck Card
 
-One virtual card for the whole trip. Everyone chips in from their own phone, everyone sees every purchase, and what is left goes back with one tap.
+One pot for the class trip, and everybody sees what it is spent on. All families pay in before the trip. The teachers pay from it on the way, each with a card on their own phone. What is left goes back to everyone.
 
 **This is a demo with test money.** Cards come from the [Vibed Cards API](https://vibed.cards/developers) sandbox, payments are test USDC on Solana devnet. There is no real card and no real money, and nobody is asked for a real name, phone number or email.
 
-> **Being reworked (December 30, 2026).** People who tried it found the shared card with automatic refills too complicated. In the next version whoever has to pay takes a card of their own, fetches the money for each bill from the pot, and everyone who paid in sees it. What follows describes the version in this repository.
-
 ## How a trip works
 
-1. Someone starts a trip and shares a link. The others open it, pick a nickname and chip in. No app, no sign-up.
-2. When the pot covers the card ($20.10) and its first load (plus 3%), the pot becomes a virtual card.
-3. Every purchase shows up on all phones at once, and all of them ask: *Who paid?*
-4. Only after someone answers does the card refill from the pot. If something costs more than is on the card, one tap loads exactly what is missing.
-5. Anyone can freeze the card.
-6. At the end, one tap sends everyone what they paid in minus their share, in a single Solana transaction.
+1. Someone who goes along starts a trip and gets **two links**: one for the families, one for others who go along.
+2. The families open theirs, pick a nickname and pay in. No app, no account.
+3. Whoever goes along and has to pay takes a card of their own. It costs $20.10 once, from the pot.
+4. They type in what the bill is and fetch exactly that from the pot onto their card. The card service takes 3%, also from the pot. They pay, and the card is empty again.
+5. Every phone sees every amount at once: what was paid in, each card, each payment and each fee. The list always adds up to what is in the pot.
+6. When the trip is over, one tap pays the rest back, in even parts.
 
-What is shared, the costs of the card included, is split evenly between everyone who has paid in. A purchase "just for me" is taken from that person alone. Whoever runs out of money gives what they have, and the others bear the rest: nobody ever owes anything. Whoever pays in for the first time later on also shares what was bought before; the phone says how much that is.
+The example on the start page: 24 families pay in $150 each. Ms Weber pays $2,280 for the accommodation, Mr Klein $900 for the bus. Every family gets $11.85 back; $132.50 went to the trip and $5.65 to two cards and to loading them. These numbers are worked out with the real rules (`src/core/example.ts`).
 
-## Why the money stays in the pot
+It works the same way for friends, a club or a joint present. With the switch "Everyone who pays in may also pay" there is only one link, and whoever has paid in can take a card.
 
-The Cards API has no limit per purchase and no way to take money back off a card. So the card is only filled up to the amount the group chose, and the balance is the limit. It carries more only when someone loads what a declined purchase was missing. Until someone says who paid, nothing goes onto the card at all.
+## Who may do what
 
-What this costs: a live refill usually takes a few minutes, and whatever is still on the card at the end stays there. The "Last day" switch stops the automatic refills, so the group can spend it down first.
+| | Families | People who go along |
+|---|---|---|
+| Pay in, see every payment, get back their part | yes | yes |
+| Take a card, fetch money, pay | no | yes |
+| Freeze a card, report it as lost, end the trip | no | yes |
+
+- The link for people who go along carries a key behind the `#`, a part that browsers do not send to the server. The page sends the key once, when somebody joins, and then takes it out of the address. The server keeps only a hash of it. It is never part of what a family's phone gets to see.
+- The server checks every action itself. A family that calls it directly gets a 403 for everything except paying in.
+- The page asks the same rules what somebody can do right now (`offered()` in `src/core/protocol.ts`), so it does not offer what the server would refuse.
+
+**A phone is gone?** Anyone else who goes along can freeze its card, and unfreeze it when the phone turns up. If it stays gone, they report the card as lost. That closes it for good. Everybody sees who did it and how much was on it, and that amount is lost for all of them.
+
+**Money left on a card** cannot go back into the pot: the Cards API has no way to take it off again. At the end the page says how much it is and whose it is.
+
+## Costs
+
+$20.10 for each card and 3% on whatever is fetched. The server fetches only what is missing for a bill, but at least $10 the first time and $9 after that; the page says so before it happens. The bank behind the card may add a small fee on some payments, such as abroad. The costs are borne in even parts by all who paid in.
 
 ## How it is built
 
@@ -34,33 +48,38 @@ What this costs: a live refill usually takes a few minutes, and whatever is stil
 | Vibed Cards API client, refuses live keys and live answers | `src/worker/vibed.ts` |
 | Solana devnet transfers, refuses any other network | `src/worker/solana.ts` |
 | API, one Durable Object per trip, WebSockets | `src/worker/index.ts` |
-| The page: four phones on one stage, or your own | `web/` |
+| The story and free play on the start page | `web/src/stage.tsx` |
+| The phone in its two roles | `web/src/phone.tsx` |
 
-**Vibed calls used:** payments for a new card and for refills, payment status, card, transactions, freeze and unfreeze, signed webhooks, and the sandbox endpoints that stand in for the outside world (customer pays, card switches on, someone buys something). The sandbox decides whether a purchase goes through.
+The story on the start page is not a film. Every tap acts on a trip of its own on the server, and the next step begins when that trip has got there. Before the first tap the page asks the server for nothing. The 24 families of the example are marked as example families: nobody is behind them.
 
-**When an answer gets lost:** balance, purchases and whether the card is frozen are only ever taken from the Cards API, never worked out on our side. The answer to a command says what happened. Is it lost, the server looks, and until it could look, nobody can pay. Money that may have reached the card service comes back into the pot only when the service reports that it failed.
+**Vibed calls used:** payments for a new card and for loading it, payment status, card, transactions, freeze and unfreeze, signed webhooks, and the sandbox endpoints that stand in for the outside world (customer pays, card switches on, someone buys something). The sandbox decides whether a purchase goes through.
 
-**One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So every call goes through one queue (`line.ts`); never call Vibed directly, always go through the queue.
+**When an answer gets lost:** balance, purchases and whether a card is frozen are only ever taken from the Cards API, never worked out on our side. The answer to a command says what happened. If it is lost, the server looks, and until it could look, nobody can pay with that card. Money that may have reached the card service comes back into the pot only when the service reports that it failed.
 
-**On Solana devnet:** each trip has its own pot address. Chipping in, loading the card and paying back are real devnet transactions in Circle's test USDC, at one thousandth of the amount shown ($1 on the page moves 0.001 test USDC). If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
+**One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So all trips share one queue (`line.ts`). Never call Vibed directly, always go through the queue. With many visitors at once, a step waits for its turn.
+
+**On Solana devnet:** each trip has its own pot address. Paying in, loading a card and paying back are real devnet transactions in Circle's test USDC, at one thousandth of the amount shown ($1 on the page moves 0.001 test USDC). Refunds go out in packets of up to ten people. Each packet stands for itself, with its own receipt, so one that fails does not hold up the others. All example families together are one transfer in and one out. If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
 
 ## Two languages
 
-English is written in the code, German comes from `web/src/de.ts` through `t()` in `web/src/i18n.ts`. The page starts in English, and in German where the browser is German. `test/texts.test.ts` checks that no text is missing. The numbers of the example come from the real rules (`src/core/example.ts`).
+English is written in the code, German comes from `web/src/de.ts` through `t()` in `web/src/i18n.ts`. The page starts in English, and in German where the browser is German. `test/texts.test.ts` checks that no text is missing and none is left over.
 
 ## Known limits
 
-- The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, a new trip goes on with the stand-in, and its pages say so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
+- Up to 40 people, three cards and 100 payments per trip, $500 per person and $5,000 per bill. Trips are deleted after 48 hours, or 6 hours after they were settled.
+- The card terminal is acted out: a tap on "Pay now" stands for it. In the sandbox fetched money arrives within seconds; with a real card it takes about a minute.
+- Unfreezing is open to everyone who goes along, also on the phone whose card was frozen. The page does not offer it there, but the server does not forbid it: whoever holds such a phone could join again with the link anyway. Against a phone that stays gone, only reporting the card as lost helps.
+- Someone who joined as a family cannot turn into someone who goes along. They join once more with the other link.
+- The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, our own stand-in plays the new cards, and the page says so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
-- Twelve people, $500 each and 100 purchases per trip. Trips are deleted after 48 hours, or 6 hours after settling.
-- A payment waits for a call to the card that is already running. With very many visitors at once it stays on "sending" a little longer; nothing gets lost.
 - One visitor can start 20 trips per hour.
 
 ## Run it
 
 ```sh
 npm ci
-npm test            # money rules, engine, guards, and the real worker locally
+npm test            # money rules, engine, guards, texts, and the real worker locally
 npm run check       # types
 npm run build && npm run local   # http://127.0.0.1:8787
 ```
@@ -73,4 +92,4 @@ POTLUCK_DEVNET_KEY=[...]   # 64-byte devnet keypair as a JSON array, see scripts
 POTLUCK_SOLANA_RPC=https://...   # your own devnet entry; needed on Cloudflare, where the public one refuses Workers
 ```
 
-`node scripts/walk.mjs` walks a whole trip through the running API and checks that four phones see the same. `node scripts/play.mjs http://127.0.0.1:8787 out desktop` does it in a browser.
+`node scripts/walk.mjs http://127.0.0.1:8787 38` walks a whole trip with 38 families through the running API and checks that all phones see the same. `node scripts/play.mjs http://127.0.0.1:8787 out phone de` plays the start page in a browser and takes pictures.

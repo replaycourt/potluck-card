@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "One shared virtual card for a group trip. Demo with test money.",
+  "description": "One pot for the class trip: all families pay in, whoever goes along pays from it by card, everybody sees every payment. Demo with test money.",
   "engines": {
     "node": ">=22.19"
   },
