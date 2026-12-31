@@ -149,7 +149,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
         {gone || stuck ? <button type="button" class="btn hint" onClick={onAgain}>{t('Once more from the start')}</button>
           : end ? <><button type="button" class="btn hint" onClick={onFree}>{t('Try it yourself')}</button><button type="button" class="btn line" onClick={onAgain}>{t('Once more from the start')}</button></>
           : <>
-            {step.on !== undefined ? <p class="point">{asking}</p> : <button type="button" class={`btn ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{paying ? t('The families are paying in') : busy ? t('One moment') : step.go}</button>}
+            {step.on !== undefined ? <p class={`point ${stop ? 'stop' : ''}`}>{asking}</p> : <button type="button" class={`btn ${off ? '' : 'hint'}`} onClick={go} disabled={off}>{paying ? t('The families are paying in') : busy ? t('One moment') : step.go}</button>}
             {n > 0 && <button type="button" class="btn line" disabled={busy || waiting || !!flight} onClick={() => { setNote(null); sends.forEach((s) => s.clear()); setN(n - 1); }}>{t('Back')}</button>}
           </>}
       </div>

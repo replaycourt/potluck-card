@@ -128,12 +128,12 @@ export function List({ view, before, total }: { view: PageView; before?: Entry[]
 
 // ---- the cards ---------------------------------------------------------------------
 
-const word = (c: PublicCard) => (c.closed === 'lost' ? t('lost') : c.closed ? t('gone') : c.frozen ? t('frozen') : c.checking ? t('being checked') : c.loading ? t('{amount} is on its way', { amount: usd(c.loading) }) : c.balance ? t('ready to pay') : t('empty'));
+const word = (c: PublicCard) => (c.frozen ? t('frozen') : c.checking ? t('being checked') : c.loading ? t('{amount} is on its way', { amount: usd(c.loading) }) : c.balance ? t('ready to pay') : t('empty'));
 
-/** The card as it stands on a phone. `title`: whose it is, read out. */
+/** The card as it stands on a phone, never one that is closed: the news tells of that. `title`: whose it is, read out. */
 export function PCard({ view, card, title, box }: { view: TripView; card: PublicCard; title: string; box?: Ref<HTMLDivElement> }) {
-  const amount = usd(card.closed ? card.left : card.balance), state = word(card);
-  return <Card box={box} look={card.closed ? 'closed' : card.frozen ? 'frozen' : card.balance ? 'loaded' : 'empty'} amount={amount} holder={holderOf(view, card).name} last4={card.last4} label={`${title}: ${amount}, ${state}`}>{state}</Card>;
+  const amount = usd(card.balance), state = word(card);
+  return <Card box={box} look={card.frozen ? 'frozen' : card.balance ? 'loaded' : 'empty'} amount={amount} holder={holderOf(view, card).name} last4={card.last4} label={`${title}: ${amount}, ${state}`}>{state}</Card>;
 }
 
 /** What everyone should know about a card, in one sentence, or null when there is nothing to say. `me`: who reads it. */

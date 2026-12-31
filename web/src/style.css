@@ -154,5 +154,5 @@ ul { list-style: none; padding: 0; }
   .screen, .strip { padding-left: 16px; padding-right: 16px; } .invite { padding: 12px; gap: 12px; } .screen .qr, .join .qr { width: 92px; height: 92px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .hint { box-shadow: 0 0 0 5px rgba(16, 48, 43, .35); } }
-/* A low window: the button that pulses has to be in it, the line that says so may go. */
-@media (max-width: 700px) and (max-height: 700px) { .tell .point { display: none; } }
+/* A low window: the button that pulses has to be in it, the line that says so may go. With a frozen card no button pulses: then the line is the only one that tells how to go on. */
+@media (max-width: 700px) and (max-height: 700px) { .tell .point:not(.stop) { display: none; } }
