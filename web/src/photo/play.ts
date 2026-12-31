@@ -26,7 +26,7 @@ const JUMP: Record<string, number> = { row1: 3.8, row2: 3.88, row3: 3.96, row4: 
 const COINS = Array.from({ length: FAMILIES }, (_, i) => {
   const x = i / (FAMILIES - 1), side = i % 3;
   return {
-    land: 1.72 + 1.58 * (1 - (1 - x) ** 1.25), fly: 0.8 - 0.22 * x, off: (chance(i, 2) - 0.5) * 1.1, turn: chance(i, 3) * 6, spin: (2.2 + 2 * chance(i, 4)) * PI, tilt: (chance(i, 5) - 0.5) * 70, near: 1.5 + 0.7 * chance(i, 6), high: 0.08 * chance(i, 7),
+    land: 1.72 + 1.58 * (1 - (1 - x) ** 1.4), fly: 0.8 - 0.22 * x, off: (chance(i, 2) - 0.5) * 1.1, turn: chance(i, 3) * 6, spin: (2.2 + 2 * chance(i, 4)) * PI, tilt: (chance(i, 5) - 0.5) * 70, near: 1.5 + 0.7 * chance(i, 6), high: 0.08 * chance(i, 7),
     from: side === 0 ? [-0.08, -0.05 + 0.5 * chance(i, 1)] as const : side === 1 ? [1.08, -0.1 + 0.45 * chance(i, 1)] as const : [0.12 + 0.76 * chance(i, 1), -0.42] as const,
   };
 });
