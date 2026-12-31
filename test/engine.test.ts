@@ -1326,6 +1326,7 @@ test('somebody froze my card, the answer got lost, and it turns out to be frozen
   down = true;
   await s.e.act(s.who[1], freeze(s.e, true));
   assert.deepEqual([card(s.e).frozen, card(s.e).checking], [false, true], 'nobody knows yet');
+  await assert.rejects(s.e.act(s.who[0], freeze(s.e, false)), { code: 'NOT_YOURS' });
   down = false;
   const e = s.restart();
   await s.idle(e); for (let i = 0; i < 9 && card(e).checking; i++) await s.ring(e);

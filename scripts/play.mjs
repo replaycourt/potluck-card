@@ -47,9 +47,12 @@ try {
   }
   const [weber, klein] = [0, 1].map((i) => page.locator('.phone1').nth(i)), tap = (where, en, de) => where.getByRole('button', { name: say(en, de) }).click();
   await page.locator('.join').waitFor(); await shot('free-1-start');
-  await tap(weber, 'I take a card', 'Ich nehme eine Karte'); await tap(weber, 'Museum', 'Museum'); await tap(weber, /^Fetch \$144/, /^144\s\$ auf die Karte/);
+  await tap(weber, 'I take a card', 'Ich nehme eine Karte'); await tap(weber, 'Museum', 'Museum');
+  const sum = weber.locator('.money input'), example = await sum.inputValue(); // an example, until somebody types: then what they typed stays
+  await sum.fill('50'); await tap(weber, 'Museum', 'Museum'); if (await sum.inputValue() !== '50') errors.push(`50 became ${await sum.inputValue()}`); await sum.fill(example);
+  await tap(weber, /^Fetch \$144/, /^144\s\$ auf die Karte/);
   await weber.getByRole('button', { name: say(/^Pay \$144 now/, /^Jetzt 144\s\$ bezahlen/) }).waitFor(); await shot('free-2-fetched');
-  await tap(klein, 'Freeze the card', 'Karte sperren'); await tap(weber, 'Try to pay all the same', 'Trotzdem versuchen'); await weber.getByText(say('Not paid: the card is frozen', 'Nicht bezahlt: Die Karte ist gesperrt')).waitFor(); await shot('free-3-frozen');
+  await tap(klein, 'Freeze the card', 'Karte sperren'); await tap(weber, 'Try to pay $144 all the same', /^Trotzdem versuchen, 144\s\$/); await weber.getByText(say('Not paid: the card is frozen', 'Nicht bezahlt: Die Karte ist gesperrt')).waitFor(); await shot('free-3-frozen');
   await tap(klein, 'Unfreeze the card', 'Karte entsperren'); await tap(weber, /^Pay \$144 now/, /^Jetzt 144\s\$ bezahlen/); await weber.getByText(say('Paid: $144', /Bezahlt: 144/)).waitFor(); await shot('free-4-paid');
   await tap(klein, 'The trip is over', 'Fahrt vorbei'); await klein.locator('.settle .btn.big').click(); await page.locator('.home').waitFor(); await shot('free-5-over');
   // Away from free play before its trip is ready: it must not turn up in the story.
@@ -57,7 +60,7 @@ try {
   await page.route(calls, async (route) => { if (hold) await new Promise((go) => held.push(go)); await route.continue(); });
   await press('Start over', 'Von vorn anfangen'); await press('Show me again how it works', 'Noch einmal zeigen, wie es geht'); await at(1);
   hold = false; held.forEach((go) => go()); await page.waitForTimeout(3000); await page.unroute(calls);
-  if (await sums()) { const [sum] = await sums(); if (sum) errors.push('the trip of free play turned up in the story'); }
+  if (await seen() !== forward[1]) errors.push('the trip of free play turned up in the story');
   await page.locator('.stage .hint').click(); await at(2); console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(5), 'away in time');
 } catch (e) { errors.push(e.message.split('\n')[0]); await page.screenshot({ path: `${out}/${mode}-${lang}-error.png`, fullPage: true }).catch(() => {}); }
 await context.close();

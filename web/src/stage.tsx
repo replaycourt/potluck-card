@@ -92,7 +92,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
 
   // The step is over when the trip really is where the next one begins, not when a timer says so.
   const there = live && asked && !flight && !!step.done?.(view);
-  useEffect(() => { if (there) { setAsked(false); setSlow(false); setNote(null); setN(n + 1); setFurthest(n + 1); } }, [there]);
+  useEffect(() => { if (there) { setAsked(false); setSlow(false); setNote(null); sends.forEach((s) => s.clear()); setN(n + 1); setFurthest(n + 1); } }, [there]);
   const waiting = live && asked && !there;
   useEffect(() => { setSlow(false); if (!waiting) return; const id = setTimeout(() => setSlow(true), 12_000); return () => clearTimeout(id); }, [waiting, n]);
   useEffect(() => { if (gone) { setAsked(false); setNote(t('This trip does not exist or has ended.')); } }, [gone]);

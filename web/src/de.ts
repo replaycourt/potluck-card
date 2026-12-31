@@ -168,7 +168,7 @@ export const de: Record<string, string> = {
   'Not paid: the card is frozen. No money has gone.': 'Nicht bezahlt: Die Karte ist gesperrt. Es ist kein Geld weg.',
   'Not paid: there is not enough on the card. No money has gone.': 'Nicht bezahlt: Auf der Karte ist zu wenig. Es ist kein Geld weg.',
   'Not paid: the card service said no. No money has gone.': 'Nicht bezahlt: Der Kartendienst hat abgelehnt. Es ist kein Geld weg.',
-  'Try to pay all the same': 'Trotzdem versuchen zu bezahlen',
+  'Try to pay {amount} all the same': 'Trotzdem versuchen, {amount} zu bezahlen',
   'Freeze my card': 'Meine Karte sperren',
   'Unfreeze my card': 'Meine Karte entsperren',
   'Only the others can unfreeze it, or report it as lost.': 'Entsperren oder als verloren melden können sie nur die anderen.',

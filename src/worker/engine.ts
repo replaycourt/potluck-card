@@ -419,7 +419,9 @@ export class Engine {
   private async freeze(w: Work, member: string, on: boolean) {
     const c = this.cardOf(w), no = this.blocked('freeze', c);
     if (no) throw no;
-    if (!on && !mayUnfreeze(c, member)) throw new L.RuleError('NOT_YOURS', 'Only the others can unfreeze it, or report it as lost.');
+    // Also while nobody knows yet whether freezing it has worked.
+    const by = c.frozenBy ?? w.question?.by;
+    if (!on && !mayUnfreeze({ holder: c.holder, frozen: c.frozen || !!by, frozenBy: by }, member)) throw new L.RuleError('NOT_YOURS', 'Only the others can unfreeze it, or report it as lost.');
     // While a question is open, what we have on record proves nothing: it may be frozen here and open there.
     if (c.frozen !== on || w.question) {
       const open = w.question;
