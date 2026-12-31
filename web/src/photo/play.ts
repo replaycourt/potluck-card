@@ -1,5 +1,6 @@
-// The class photo at the top of the start page: 24 families' coins fly into the pot, the teacher pays, everyone
-// cheers. It plays once, then it rests. Only transform and opacity change, so nothing is laid out or painted anew.
+// The class photo at the top of the start page: 24 families' coins fly into the pot, the teacher pays from it,
+// everyone cheers. It plays once, then it rests. Only transform and opacity change, so nothing is laid out or painted anew.
+import { EACH, FAMILIES, HOTEL } from '../../../src/core/example.ts';
 import layers from './layers.json';
 
 const files = import.meta.glob('./**/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -7,7 +8,7 @@ export type SceneName = keyof typeof layers;
 interface Place { x: number; y: number; w: number; h: number; z: number }
 interface Part { el: HTMLElement; at: Place }
 
-const { min, max, sin, cos, exp, abs, sqrt, acos, floor, PI } = Math, FAMILIES = 24;
+const { min, max, sin, cos, exp, abs, sqrt, acos, floor, PI } = Math;
 const unit = (x: number) => min(1, max(0, x)), smooth = (a: number, b: number, x: number) => { const u = unit((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 /** Comes up and swings into place. */
 const spring = (t: number) => (t <= 0 ? 0 : t > 1.1 ? 1 : 1 - exp(-11 * t) * cos(17 * t));
@@ -67,16 +68,16 @@ export function playPhoto(root: HTMLElement, name: SceneName, still: boolean): (
       about(part, a.x + a.w / 2, a.y + a.h, `translateY(${-y * H}px) scale(${sx * (1 + squash * 0.5)},${sy * (1 - squash)})`, T > up[who]! ? 1 : 0);
     }
 
-    // The pot fills with every coin that lands, and gives way a little each time.
+    // The pot fills with every coin that lands, and gives way a little each time. What the card pays goes out of it.
     let landed = 0, bump = 0, sway = 0;
     for (const c of COINS) { const t = T - c.land - 0.09; landed += smooth(0, 0.2, t); bump += kick(t) * 0.022; sway += kick(t, 22, 8) * c.off * 0.5; }
     bump = max(-0.04, min(0.04, bump));
     const { land, level, potBase: { x: bx, y: by } } = scene, [px, py] = rise(T - up.pot!), there = T > up.pot! ? 1 : 0;
-    const full = 0.05 + 0.95 * (landed / FAMILIES), drop = (1 - full) * (level.empty - level.full) * H + kick(T - 3.4, 20, 6) * 0.004 * H, round = full * 0.735, wide = (round < 0.21 ? 0.355 + sqrt(0.0441 - (0.21 - round) ** 2) : 0.565) / 0.565;
+    const spent = smooth(TAP + 0.2, TAP + 1.2, T) * (HOTEL.cents / (EACH * FAMILIES)), full = 0.05 + 0.95 * (landed / FAMILIES) * (1 - spent), drop = (1 - full) * (level.empty - level.full) * H + kick(T - 3.4, 20, 6) * 0.004 * H, round = full * 0.735, wide = (round < 0.21 ? 0.355 + sqrt(0.0441 - (0.21 - round) ** 2) : 0.565) / 0.565;
     const pot = `rotate(${sway}deg) scale(${px * (1 + bump * 0.6)},${py * (1 - bump)})`, middle = (level.full - by) * H, top = `${pot} translateY(${drop + middle}px) scale(${wide}) translateY(${-middle}px)`;
     about(parts['pot-back']!, bx, by, pot, there); about(parts['pot-front']!, bx, by, pot, there);
     about(parts.green!, bx, by, `${pot} translateY(${drop}px)`, there); (parts.green!.el.firstChild as HTMLElement).style.transform = `translateY(${-drop}px)`;
-    about(parts['green-top']!, bx, by, top, there); about(parts['pot-coins']!, bx, by, top, smooth(2.5, 5, landed));
+    about(parts['green-top']!, bx, by, top, there); about(parts['pot-coins']!, bx, by, top, smooth(2.5, 5, landed) * (1 - smooth(TAP + 0.2, TAP + 0.7, T)));
 
     // The coins: on a curve into the pot, turning, with the drawing that fits the turn.
     COINS.forEach((c, i) => {

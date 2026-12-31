@@ -2,7 +2,7 @@
  "page": {
   "width": 2160,
   "height": 1080,
-  "sky": "#84d5ec",
+  "sky": "#84d4eb",
   "coin": {
    "z": 17,
    "w": 0.04367,
@@ -62,7 +62,7 @@
    {
     "name": "teacher-right-b", "file": "page/teacher-right-b.webp", "z": 12, "x": 0.68843, "y": 0.36296, "w": 0.30833, "h": 0.60278 },
    {
-    "name": "pot-back", "file": "page/pot-back.webp", "z": 13, "x": 0.33935, "y": 0.58148, "w": 0.18611, "h": 0.39074 },
+    "name": "pot-back", "file": "page/pot-back.webp", "z": 13, "x": 0.33935, "y": 0.58056, "w": 0.18657, "h": 0.39167 },
    {
     "name": "green", "file": "page/green.webp", "z": 14, "x": 0.34491, "y": 0.68704, "w": 0.17546, "h": 0.29722 },
    {
@@ -70,13 +70,13 @@
    {
     "name": "pot-coins", "file": "page/pot-coins.webp", "z": 16, "x": 0.37176, "y": 0.68333, "w": 0.12546, "h": 0.08056 },
    {
-    "name": "pot-front", "file": "page/pot-front.webp", "z": 18, "x": 0.33889, "y": 0.59167, "w": 0.18657, "h": 0.4037 }
+    "name": "pot-front", "file": "page/pot-front.webp", "z": 18, "x": 0.33843, "y": 0.59074, "w": 0.1875, "h": 0.40556 }
   ]
  },
  "phone": {
   "width": 1170,
   "height": 1303,
-  "sky": "#84d5ec",
+  "sky": "#84d4eb",
   "coin": {
    "z": 18,
    "w": 0.08733,
