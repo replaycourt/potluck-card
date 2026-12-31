@@ -128,7 +128,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
     const me = shown.members.find((m) => m.name === NAMES[who])!, other = (1 - who) as 0 | 1, own = cardOf(shown, who), theirs = cardOf(shown, other), bill = BILLS[who], turn = step.on === who;
     return <section key={who} class={`box phone1 ${n === 0 ? 'off' : ''} ${turn ? 'turn' : ''}`} aria-label={t('{of} phone', { of: of(me.name) })}>
       <h2>{t('{of} phone', { of: of(me.name) })}</h2>
-      {own ? <PCard card={own} title={t('{of} card', { of: of(me.name) })} box={cards[who]} /> : <div class="none">{t('No card yet')}</div>}
+      {own ? <PCard view={shown} card={own} title={t('{of} card', { of: of(me.name) })} box={cards[who]} /> : <div class="none">{t('No card yet')}</div>}
       <ul class="feed">
         {n === bill.at && <li class="fresh"><b>{t('Bill: {amount}', { amount: usd(bill.cents) })}</b>{bill.where}</li>}
         {n === bill.at + 1 && (own?.frozen ? <li><b>{t('The card is frozen')}</b>{t('Nobody can pay with it.')}</li> : <li class="fresh"><b>{t('Hold the phone to the card terminal')}</b></li>)}
@@ -224,5 +224,5 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
 
 function Settled({ view, me }: { view: TripView; me: PublicMember }) {
   const own = ownCard(view, me.id), left = own && leftover(view, own, me.id);
-  return <>{own ? <PCard card={own} title={t('{of} card', { of: of(me.name) })} /> : <div class="none">{t('No card')}</div>}<ul class="feed"><li><b>{t('Everything is settled')}</b>{t('What was left is back with the families.')}</li></ul>{left && <p class="news">{left}</p>}</>;
+  return <>{own ? <PCard view={view} card={own} title={t('{of} card', { of: of(me.name) })} /> : <div class="none">{t('No card')}</div>}<ul class="feed"><li><b>{t('Everything is settled')}</b>{t('What was left is back with the families.')}</li></ul>{left && <p class="news">{left}</p>}</>;
 }

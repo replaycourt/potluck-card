@@ -48,13 +48,7 @@ ul { list-style: none; padding: 0; }
 .tally .fresh { background: var(--fresh); margin: 0 -8px; padding: 1px 8px; border-radius: 6px; }
 .tally .now, .total { border-top: 2px solid var(--ink); margin-top: 4px; padding-top: 5px; font-weight: 800; }
 .total { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 0; padding: 8px 11px 0; }
-.pcard { aspect-ratio: 1.5; border-radius: 18px; background: var(--ink); color: #fff; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; position: relative; overflow: clip; animation: come .5s both; }
-.pcard > * { position: relative; z-index: 1; line-height: 1.2; }
-.pcard b { font-size: 19px; } .pcard strong { font-size: 44px; font-weight: 800; letter-spacing: -.04em; line-height: 1; white-space: nowrap; } .pcard small { font-size: 16px; }
-.pcard .fill { position: absolute; z-index: 0; left: 0; right: 0; bottom: 0; height: 0; background: var(--yellow); transition: height .8s cubic-bezier(.3, .8, .3, 1); }
-.pcard.full { color: var(--ink); transition: color .4s .2s; } .pcard.full .fill { height: 100%; }
-.pcard.ice { background: #5C716B; }
-.none { aspect-ratio: 1.5; border: 3px dashed rgba(16, 48, 43, .3); border-radius: 20px; display: grid; place-items: center; color: var(--dim); font-weight: 700; text-align: center; padding: 20px; }
+.none { aspect-ratio: 1.3; width: 100%; max-width: 420px; margin: 0 auto; border: 3px dashed rgba(16, 48, 43, .3); border-radius: 20px; display: grid; place-items: center; color: var(--dim); font-weight: 700; text-align: center; padding: 20px; }
 .feed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; line-height: 1.35; } .feed:empty { display: none; }
 .feed li { background: var(--soft); border-radius: 12px; padding: 10px 13px; animation: come .5s both; } .feed li b { display: block; } .feed li.fresh { background: var(--fresh); }
 .list { gap: 6px; } .list li { padding: 7px 11px; }
@@ -123,7 +117,7 @@ ul { list-style: none; padding: 0; }
 .strip div { min-width: 0; } .strip h1 { font-size: 21px; line-height: 1.15; } .strip p { line-height: 1.3; }
 .strip button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 10px; font-weight: 700; background: #fff; color: var(--ink); } .strip :focus-visible { outline-color: #fff; }
 .screen { flex: 1; display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 560px; margin: 0 auto; background: #fff; border-radius: 28px 28px 0 0; padding: 20px 20px max(16px, env(safe-area-inset-bottom)); }
-.screen h2 { font-size: 26px; line-height: 1.1; } .screen .pcard, .screen .none { aspect-ratio: 1.9; }
+.screen h2 { font-size: 26px; line-height: 1.1; } 
 .screen .glass { min-height: 150px; margin-top: 10px; } .screen .all .list { margin-top: 10px; }
 .screen .all, .screen .people, .screen .own + .payin, .screen .potpart + .payin { border-top: 2px solid var(--soft); padding-top: 14px; }
 .screen .invites { grid-template-columns: minmax(0, 1fr); } .screen .invite { background: var(--ground); } .screen .qr { width: 118px; height: 118px; } .screen .qr rect { rx: 1.5px; }
@@ -152,10 +146,10 @@ ul { list-style: none; padding: 0; }
   .tell .go1 .btn + .line, .tell .point + .line { position: absolute; top: 0; right: 0; width: auto; min-height: 44px; padding: 0 0 0 20px; font-size: 16px; } .tell div:first-child { min-width: 0; } .tell small { display: block; min-height: 26px; padding-right: 150px; } .right { flex: 1; justify-content: space-between; gap: 12px; } .brand { font-size: 18px; gap: 7px; } .mark { width: 25px; height: 25px; }
   .test { font-size: 14px; padding: 3px 9px; }
   .scene { grid-template-columns: minmax(0, 1fr); gap: 14px; } .glass { min-height: 132px; } .sum { font-size: 42px; }
-  .pcard, .none { aspect-ratio: 2.1; } .phone1.turn { order: -1; } .phone1.turn > .lost { order: 1; } .phone1.turn > .btn { margin-top: 0; }
+  .phone1 .pc, .phone1 .none { max-width: 240px; } .phone1.turn { order: -1; } .phone1.turn > .lost { order: 1; } .phone1.turn > .btn { margin-top: 0; }
   .invite { align-items: flex-start; } .join .qr { width: 118px; height: 118px; }
 }
-@media (max-width: 380px) { .invite .two { grid-template-columns: 1fr; } }
+@media (max-width: 380px) { .invite .two { grid-template-columns: 1fr; } .phone1 .pc, .phone1 .none { max-width: 214px; } }
 @media (max-width: 350px) {
   .screen, .strip { padding-left: 16px; padding-right: 16px; } .invite { padding: 12px; gap: 12px; } .screen .qr, .join .qr { width: 92px; height: 92px; }
 }

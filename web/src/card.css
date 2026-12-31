@@ -1,0 +1,32 @@
+/* the payment card, see card.tsx: sizes in cqw, so it looks the same at every width */
+.pc { font-family: inherit; color: var(--ink); line-height: 1; width: 100%; max-width: 420px; margin: 0 auto; container-type: inline-size; position: relative; animation: come .5s both; }
+.pc p { position: absolute; white-space: nowrap; line-height: 1; } .pc svg { display: block; overflow: visible; }
+.pc { --sky1: #F9C987; --sky2: #F49A62; --sun: #FFF0C4; --glow: #FFD894; --far: #C8674F; --near: #8E4A4C; --sea1: #3BA7A0; --sea2: #0E5563; --hill: #10302B; --road: #2F544D; --line: #F6DDA6;
+  --s1: #FFFFFF; --s2: #FFD36B; --s3: #F26B4E; --s4: #BFE3D4; --hull: #0C3B45; --bus: #F0B429; --band: #E4573D; --win: #14353A; --roof: #FFF6E0; --edge: transparent; --top: #10302B; --low: #FFFFFF; --slip: #F0B429; --slipink: #10302B;
+  filter: drop-shadow(0 1px 1px rgba(16,48,43,.3)) drop-shadow(0 7px 10px rgba(16,48,43,.2)); }
+.pc-face { position: relative; z-index: 1; aspect-ratio: 1.586; border-radius: 3.7cqw; overflow: hidden; isolation: isolate; background: var(--hill); box-shadow: 0 .5cqw 1cqw rgba(16,48,43,.5); }
+.pc-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pc-art * { transition: fill .8s, stroke .8s, opacity .8s; }
+.pc-art .ed { stroke: var(--edge); stroke-width: 3; }
+.pc-s1 { fill: var(--s1); } .pc-s2 { fill: var(--s2); } .pc-s3 { fill: var(--s3); } .pc-s4 { fill: var(--s4); }
+.pc-frost { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .7s; }
+.pc-face::before { content: ""; position: absolute; inset: 0; z-index: 1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 150px; mix-blend-mode: soft-light; opacity: .55; }
+.pc-light { position: absolute; inset: 0 -60%; z-index: 1; pointer-events: none; transform: translateX(calc(var(--light, 0) * 1cqw)); background: linear-gradient(112deg, transparent 36%, rgba(255,255,255,.26) 45%, rgba(255,255,255,.05) 52%, transparent 53%, transparent 56%, rgba(255,255,255,.13) 58%, transparent 63%); }
+.pc-face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 4; pointer-events: none; box-shadow: inset 0 .3cqw .25cqw rgba(255,255,255,.6), inset 0 -.4cqw .3cqw rgba(0,0,0,.4), inset 0 0 0 .2cqw rgba(16,48,43,.16); }
+.pc-face > p, .pc-chip { z-index: 2; }
+.pc-brand { left: 7.6cqw; top: 6cqw; display: flex; align-items: center; gap: 1.8cqw; color: var(--top); font-weight: 700; font-size: clamp(13px, 5cqw, 21px); letter-spacing: -.02em; } .pc-brand svg { width: 6.6cqw; height: 6.6cqw; }
+.pc-test { right: 7.6cqw; top: 6cqw; height: 6.6cqw; display: flex; align-items: center; gap: 2cqw; color: var(--top); font-weight: 600; font-size: clamp(9.5px, 3cqw, 12.5px); letter-spacing: .12em; } .pc-test svg { width: 5cqw; height: 6.2cqw; }
+.pc-chip { position: absolute; left: 7.6cqw; top: 20cqw; width: 14.6cqw; height: 12.3cqw; filter: drop-shadow(0 .2cqw .2cqw rgba(16,48,43,.55)); }
+.pc-number { left: 7.6cqw; bottom: 9.9cqw; color: var(--low); font-weight: 500; font-size: clamp(11.5px, 4.3cqw, 18px); letter-spacing: .06em; }
+.pc-holder { max-width: 84cqw; overflow: hidden; text-overflow: ellipsis; left: 7.6cqw; bottom: 4.2cqw; color: var(--low); font-weight: 600; font-size: clamp(12px, 4.2cqw, 17.5px); letter-spacing: .07em; }
+.pc-slip { position: relative; margin: -4cqw auto 0; width: 94cqw; height: 22cqw; min-height: 52px; padding: 4.6cqw 4.6cqw 0; border-radius: 0 0 3cqw 3cqw; display: flex; align-items: center; justify-content: space-between; background: linear-gradient(rgba(16,48,43,.34) 3cqw, rgba(16,48,43,0) 6.4cqw), var(--slip); color: var(--slipink); transition: background-color .6s; }
+.pc .pc-slip p { position: static; } .pc-balance { font-weight: 800; font-size: clamp(29px, 11.4cqw, 48px); letter-spacing: -.045em; }
+.pc-state { display: flex; align-items: center; gap: .4em; font-weight: 700; font-size: clamp(14px, 4.4cqw, 18px); } .pc-state svg { width: 1.2em; height: 1.2em; }
+.pc.is-empty { --sky1: #F7F3E8; --sky2: #F7F3E8; --sun: #FBF9F2; --glow: #F7F3E8; --far: #F1ECDD; --near: #EDE8D9; --sea1: #EEF0E8; --sea2: #E6EAE2; --hill: #E3E7DE; --road: #F7F3E8; --line: #B4BFB8; --s1: #FBF9F2; --s2: #FBF9F2; --s3: #FBF9F2; --s4: #FBF9F2; --hull: #A9B7B0; --bus: #FBF9F2; --band: #EDE8D9; --win: #DDE3DB; --roof: #FBF9F2; --edge: #A9B7B0; --low: #10302B; --slip: #E9EFEB; }
+.pc.is-empty .pc-balance { opacity: .6; }
+.pc.is-frozen { --sky1: #D3E7F2; --sky2: #BBDAE9; --sun: #FFFFFF; --glow: #EDF6FA; --far: #A9C6D6; --near: #8FB3C7; --sea1: #BFDDEA; --sea2: #8FC0D8; --hill: #AFD3E5; --road: #E6F2F8; --line: #9CC4D8; --s1: #FFFFFF; --s2: #EAF4F9; --s3: #DCECF4; --s4: #F6FBFD; --hull: #6F9DB4; --bus: #DCEBF2; --band: #A9CADB; --win: #7FA9BE; --roof: #FFFFFF; --low: #10302B; --slip: #AFD3E5; }
+.pc.is-frozen .pc-frost { opacity: .95; } .pc.is-frozen .pc-chip { filter: saturate(.25) brightness(1.12) drop-shadow(0 .2cqw .2cqw rgba(16,48,43,.35)); }
+.pc.is-closed { --sky1: #59645F; --sky2: #4B5652; --sun: #77827D; --glow: #59645F; --far: #434D49; --near: #3A4440; --sea1: #3F4A46; --sea2: #323C38; --hill: #232C29; --road: #3A4440; --line: #56615C; --bus: #6B7671; --band: #56615C; --win: #232C29; --roof: #7F8A85; --top: #DDE4E1; --low: #C6CFCB; --slip: #3D4844; --slipink: #FFFFFF; }
+.pc.is-closed .pc-sails { opacity: 0; } .pc.is-closed .pc-face { clip-path: polygon(0 0, 100% 0, 100% 52%, 70% 100%, 0 100%); }
+.pc.is-closed .pc-chip { filter: grayscale(1) brightness(.75); } .pc.is-closed .pc-brand svg { filter: grayscale(1); } .pc.is-closed .pc-slip { background: var(--slip); clip-path: inset(4.4cqw 0 0); } .pc.is-closed .pc-balance { opacity: .75; font-size: clamp(21px, 8.8cqw, 37px); }
+.pc.is-long .pc-balance { font-size: clamp(20px, 8.4cqw, 35px); } .pc.is-long.is-closed .pc-balance { font-size: clamp(16px, 6.8cqw, 29px); }

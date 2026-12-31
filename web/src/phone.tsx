@@ -39,7 +39,7 @@ export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMem
   const card = ownCard(view, me.id), can = offered(view, me.id), old = view.cards.filter((c) => c.holder === me.id && c.closed);
   return <div class="own">
     {old.map((c) => <p key={c.id} class="news cold">{cardNews(view, c, me.id)}</p>)}
-    {card ? <><PCard card={card} title={label} /><Bill key={card.id} view={view} me={me} card={card} on={on} /></>
+    {card ? <><PCard view={view} card={card} title={label} /><Bill key={card.id} view={view} me={me} card={card} on={on} /></>
       : <>
         <div class="none">{t('No card yet')}</div>
         {can.take ? <><button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'take' })}>{t('I take a card')}</button><p class="price">{t('It costs {card} once, paid from the pot.', { card: usd(CARD_PRICE) })}</p></>

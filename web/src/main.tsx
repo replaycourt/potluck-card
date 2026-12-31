@@ -1,5 +1,6 @@
 import '@fontsource-variable/parkinsans/index.css';
 import './style.css';
+import './card.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
@@ -7,6 +8,7 @@ import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY } from '../../src/core/ledger.ts'
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
 import { lang, list, t, usd } from './i18n.ts';
+import { CardParts } from './card.tsx';
 import { CompanionInvite, FamilyInvite, Mark } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { Stage } from './stage.tsx';
@@ -139,4 +141,4 @@ function TripPage({ code }: { code: string }) {
 }
 
 const trip = location.pathname.match(/^\/t\/([A-Za-z0-9]{8})\/?$/);
-render(trip ? <TripPage code={trip[1].toUpperCase()} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />, document.getElementById('app')!);
+render(<><CardParts />{trip ? <TripPage code={trip[1].toUpperCase()} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, document.getElementById('app')!);

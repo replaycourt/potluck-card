@@ -148,7 +148,7 @@ export const de: Record<string, string> = {
   'No card yet': 'Noch keine Karte',
   'No card': 'Keine Karte',
   'empty': 'leer',
-  'ready to pay': 'bereit zum Bezahlen',
+  'ready to pay': 'bereit',
   'frozen': 'gesperrt',
   'lost': 'verloren',
   'gone': 'nicht mehr da',
