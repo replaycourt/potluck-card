@@ -7,7 +7,7 @@ import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY, MIN_FIRST_LOAD, MIN_LOAD } from '../../src/core/ledger.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
-import { lang, list, t, usd } from './i18n.ts';
+import { choose, lang, list, page, t, usd } from './i18n.ts';
 import { CardParts, Mark } from './card.tsx';
 import { Opening } from './opening.tsx';
 import { CompanionInvite, FamilyInvite } from './parts.tsx';
@@ -16,9 +16,9 @@ import { tripIn } from './reading.ts';
 import { Stage } from './stage.tsx';
 
 /** Reloads the page in the other language; it stays that way on this device. */
-const Switch = () => <a class="lang" href={`?lang=${lang === 'de' ? 'en' : 'de'}${location.hash}`} hreflang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
+const Switch = () => <a class="lang" onClick={() => choose(lang === 'de' ? 'en' : 'de')} href={`?lang=${lang === 'de' ? 'en' : 'de'}${location.hash}`} hreflang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
 
-const Head = () => <header class="top"><a href="/" class="brand"><Mark />Potluck Card</a><span class="right"><Switch /><span class="test">{t('Demo with test money')}</span></span></header>;
+const Head = () => <header class="top"><a href={page('/')} class="brand"><Mark />Potluck Card</a><span class="right"><Switch /><span class="test">{t('Demo with test money')}</span></span></header>;
 
 const Shell = ({ children }: { children: ComponentChildren }) => <><Head /><main>{children}</main></>;
 
@@ -34,7 +34,7 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
       <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
       <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. At the end of the example above that is {costs} for each family, of {each}. With a real card the bank behind it takes small fees from the card as well: {phone}% when paying with the phone, {small} on payments under {under}, 1 to 2% abroad, {other} in another currency. So a little more than the bill has to be on it then.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH), phone: lang === 'de' ? '0,2' : '0.2', small: usd(30), under: usd(5000), other: usd(40) })}</p></article>
     </div>
-    <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links, each with a QR code to scan: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href="/new">{t('Start a trip')}</a></div>
+    <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links, each with a QR code to scan: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href={page('/new')}>{t('Start a trip')}</a></div>
     <h2>{t('What is real here, and what is acted out')}</h2>
     <div class="real">
       <div><h3>{t('Real')}</h3><ul>
@@ -77,7 +77,7 @@ function NewTrip() {
         await make(); joined = await join();
       }
       remember(joined);
-      location.href = `/t/${joined.code}`;
+      location.href = page(`/t/${joined.code}`);
     } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Something went wrong. Try again.')); setBusy(false); }
   };
   return <Shell><form class="form" onSubmit={go}>
@@ -122,7 +122,7 @@ function TripPage({ code }: { code: string }) {
   useEffect(() => { if (view && me) setInviting((now) => now ?? view.members.length === 1); }, [!!view, !!me]);
   // Once somebody is on the trip the key has done its work: it does not stay in the address.
   useEffect(() => { if (me && !asCompanion && location.hash) history.replaceState(null, '', location.pathname + location.search); }, [me?.id, asCompanion]);
-  if (gone) return <Shell><div class="form"><h1>{t('We cannot find this trip.')}</h1><p class="lead">{t('Maybe the link is not complete. Or the trip has ended: trips in this demo are deleted after a while.')}</p><a class="btn" href="/new">{t('Start a new trip')}</a></div></Shell>;
+  if (gone) return <Shell><div class="form"><h1>{t('We cannot find this trip.')}</h1><p class="lead">{t('Maybe the link is not complete. Or the trip has ended: trips in this demo are deleted after a while.')}</p><a class="btn" href={page('/new')}>{t('Start a new trip')}</a></div></Shell>;
   if (!view) return <Shell><p class="form lead">{online ? t('Opening the trip.') : t('No connection. Trying again.')}</p></Shell>;
   if (!me || asCompanion) return <Join view={view} known={me?.name} onStay={() => setStay(true)} onJoin={(j) => { remember(j); setWho(j); }} />;
   const open = !view.settled && !!inviting, everyone = view.everyonePays;

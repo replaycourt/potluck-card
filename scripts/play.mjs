@@ -33,8 +33,9 @@ try {
   await page.goto(`${base}/?lang=${lang}`); await page.evaluate(() => document.fonts.ready);
   await page.locator('.words .btn').click(); // to the story: on a phone its button is only there while the story is in the window
   const forward = {}, press = (en, de) => page.getByRole('button', { name: say(en, de), exact: true }).click();
+  const place = async () => { await page.waitForTimeout(350); return page.locator('.go1 .main').evaluate((b) => { const r = b.getBoundingClientRect(), t = b.closest('.tell').getBoundingClientRect(), low = getComputedStyle(b).position === 'fixed'; return [r.x, low ? innerHeight - r.bottom : r.y - t.y, r.width].map(Math.round).join(' '); }); };
   for (let n = 1; n <= 11; n++) {
-    await at(n); await shot(`story-${String(n).padStart(2, '0')}`);
+    await at(n); forward.place ??= await place(); if (await place() !== forward.place) errors.push(`step ${n}: the button stands at ${await place()}, not at ${forward.place}`); await shot(`story-${String(n).padStart(2, '0')}`);
     if (n < 11) forward[n] = await seen();
     if (n === 1) forward.button = await page.locator('.stage .hint').innerText();
     if (n === 10) { // all the way back and forth again: every step looks as it did

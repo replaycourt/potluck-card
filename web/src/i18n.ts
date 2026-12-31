@@ -1,24 +1,27 @@
 // English is written in the code, German comes from de.ts. The page starts in English, whatever the
-// browser speaks; the link at the top changes it for good.
+// browser speaks; the link at the top changes it for good, and a link that asks for a language does so for its own page.
 import { COMPANIONS, TRIP, WORDS } from '../../src/core/example.ts';
 import type { TripView } from '../../src/core/protocol.ts';
 import { de } from './de.ts';
 
 export type Lang = 'en' | 'de';
-/** A name of its own: under the old one, `potluck:lang`, German also stands where nobody chose it, from links that asked for it. */
+/** What somebody chose. A name of its own: under the old one, `potluck:lang`, German also stands where nobody chose it, from links that asked for it. */
 const KEPT = 'potluck:language';
 const pick = (): Lang => {
   const asked = new URLSearchParams(location.search).get('lang');
   try {
-    if (asked === 'de' || asked === 'en') localStorage.setItem(KEPT, asked);
     const kept = asked ?? localStorage.getItem(KEPT);
     return kept === 'de' ? 'de' : 'en';
   } catch { return asked === 'de' ? 'de' : 'en'; }
 };
 export const lang: Lang = pick();
 document.documentElement.lang = lang;
+/** The other language, for good: the link at the top. */
+export const choose = (to: Lang) => { try { localStorage.setItem(KEPT, to); } catch { /* then for this page */ } };
+/** Another page of this one, in the language of this page. */
+export const page = (path: string) => `${path}${lang === 'de' ? '?lang=de' : ''}`;
 /** The link to a trip. Who invites in German is read in German. */
-export const link = (code: string) => `${location.origin}/t/${code}${lang === 'de' ? '?lang=de' : ''}`;
+export const link = (code: string) => `${location.origin}${page(`/t/${code}`)}`;
 
 export function t(text: string, values: Record<string, string | number> = {}): string {
   const said = lang === 'de' && Object.hasOwn(de, text) ? de[text] : text;

@@ -61,8 +61,9 @@ export function Stage() {
   const now = demo && view?.code === demo.code ? view : PICTURE;
   // A trip that is ready only after somebody has gone on to something else belongs to nobody any more.
   const current = useRef(round), keep = (d: Demo) => { if (current.current === round) setDemo(d); };
-  const again = (to: 'story' | 'free') => { setDemo(null); setMode(to); setRound(current.current = round + 1); };
-  return <section class="stage" aria-label={t('How it works')}>
+  const again = (to: 'story' | 'free') => { setDemo(null); setMode(to); setRound(current.current = round + 1); if (stage.current!.getBoundingClientRect().top < 0) stage.current!.scrollIntoView(); };
+  const stage = useRef<HTMLElement>(null);
+  return <section class="stage" ref={stage} aria-label={t('How it works')}>
     {mode === 'story' ? <Story key={round} demo={demo} setDemo={keep} view={now} gone={gone} onFree={() => again('free')} onAgain={() => again('story')} />
       : <Free key={round} demo={demo} setDemo={keep} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}
     {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
