@@ -7,7 +7,7 @@ import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
 import { afterwards, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
-import { heldUp, onCardAtEnd } from './reading.ts';
+import { areFamilies, heldUp, onCardAtEnd } from './reading.ts';
 
 type Send = (action: Action) => Promise<unknown>;
 
@@ -68,7 +68,7 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
         </>}
     </form>}
     {card.frozen && !mayUnfreeze(card, me.id) && <p class="note">{t('Only the others can unfreeze it, or report it as lost.')}</p>}
-    {!waiting && offered(view, me.id).freeze && <button type="button" class="btn line" disabled={on.busy} onClick={() => on.run({ do: 'freeze', card: card.id, on: !card.frozen })}>{card.frozen ? t('Unfreeze my card') : t('Freeze my card')}</button>}
+    {(!waiting || card.frozen) && offered(view, me.id).freeze && <button type="button" class="btn line" disabled={on.busy} onClick={() => on.run({ do: 'freeze', card: card.id, on: !card.frozen })}>{card.frozen ? t('Unfreeze my card') : t('Freeze my card')}</button>}
   </>;
 }
 
@@ -96,10 +96,11 @@ const whyNotOver = (view: TripView, me: PublicMember): string => [
     : view.cards.some((c) => c.checking) ? t('We are still checking the last purchase. Try again in a moment.') : null,
   // Said in any case: when the card service is slow, waiting alone does not help.
   ...heldUp(view, me.id).map(({ card: c, way }) => {
-    const amount = usd(c.left);
-    return way === 'unfreeze or lost' ? t('There is still {amount} on {of} card, and it is frozen. Unfreeze it, or report it as lost.', { amount, of: of(holderOf(view, c).name) })
-      : way === 'unfreeze' ? t('There is still {amount} on your card, and it is frozen. Unfreeze it first.', { amount })
-      : t('There is still {amount} on your card, and {by} froze it. Only the others can unfreeze it, or report it as lost.', { amount, by: nameOf(view, c.frozenBy) });
+    const mine = c.holder === me.id, whose = { of: of(holderOf(view, c).name) };
+    return way === 'ask the others' ? t('{by} froze your card. The trip can end once the others have unfrozen it, or reported it as lost.', { by: nameOf(view, c.frozenBy) })
+      : mine ? t('Your card is frozen. The trip can end once you have unfrozen it.')
+      : way === 'unfreeze' ? t('{of} card is frozen. The trip can end once you have unfrozen it.', whose)
+      : t('{of} card is frozen. The trip can end once you have unfrozen it, or reported it as lost.', whose);
   }),
 ].filter(Boolean).join(' ');
 
@@ -114,7 +115,7 @@ export function Settle({ view, me, on }: { view: TripView; me: PublicMember; on:
     : unused[0].holder === me.id ? t('Your card was never used. Its {amount} is added to that.', price) : t('{of} card was never used. Its {amount} is added to that.', { ...price, of: of(holderOf(view, unused[0]).name) });
   return !open ? <button type="button" class="btn soft over" onClick={() => setOpen(true)}>{t('The trip is over: pay back the rest')}</button> : <div class="settle">
     <h3>{t('Pay back the rest?')}</h3>
-    <p>{!view.back ? t('Nothing is left in the pot.') : paid.length === 1 ? (paid[0].id === me.id ? t('{amount} is paid back to you.', { amount: usd(view.back) }) : t('{amount} is paid back to {name}.', { amount: usd(view.back), name: paid[0].name })) : parts.length === 1 ? (view.everyonePays || paid.some((m) => m.goes) ? t('{amount} is paid back, {each} to each person.', { amount: usd(view.back), each: most }) : t('{amount} is paid back, {each} to each family.', { amount: usd(view.back), each: most })) : t('{amount} is paid back, between {least} and {most} each.', { amount: usd(view.back), least, most })} {extra && `${extra} `}{t('After that nobody can pay from the pot any more.')}</p>
+    <p>{!view.back ? t('Nothing is left in the pot.') : paid.length === 1 ? (paid[0].id === me.id ? t('{amount} is paid back to you.', { amount: usd(view.back) }) : t('{amount} is paid back to {name}.', { amount: usd(view.back), name: paid[0].name })) : parts.length === 1 ? (!areFamilies(view) ? t('{amount} is paid back, {each} to each person.', { amount: usd(view.back), each: most }) : t('{amount} is paid back, {each} to each family.', { amount: usd(view.back), each: most })) : t('{amount} is paid back, between {least} and {most} each.', { amount: usd(view.back), least, most })} {extra && `${extra} `}{t('After that nobody can pay from the pot any more.')}</p>
     {view.cards.map((c) => { const text = leftover(view, c, me.id); return text && <p key={c.id} class="news">{text}</p>; })}
     {view.can.settle ? <button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'settle' })}>{view.back ? t('Pay back {amount} now', { amount: usd(view.back) }) : t('End the trip')}</button> : <p class="note" role="status">{whyNotOver(view, me)}</p>}
     <button type="button" class="btn line" onClick={() => setOpen(false)}>{t('Not yet')}</button>

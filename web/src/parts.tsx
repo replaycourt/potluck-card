@@ -5,7 +5,7 @@ import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import type { Entry, PublicCard, PublicMember, TripView } from '../../src/core/protocol.ts';
 import type { PageView } from './api.ts';
 import { of, said, signed, t, to, usd } from './i18n.ts';
-import { feeBases, onCardAtEnd } from './reading.ts';
+import { areFamilies, feeBases, onCardAtEnd } from './reading.ts';
 
 const INK = '#10302B';
 
@@ -39,7 +39,7 @@ export const paidIn = (view: TripView) => view.members.reduce((s, m) => s + m.pa
 function payers(view: TripView, e: Entry): string {
   const paid = view.members.filter((m) => m.paid > 0), n = e.people ?? 0, examples = paid.filter((m) => m.example).length;
   const who = examples ? (examples === n ? t('{n} example families', { n }) : t('{n} people, {examples} of them example families', { n, examples }))
-    : view.everyonePays || paid.some((m) => m.goes) ? (n === 1 ? t('1 person') : t('{n} people', { n }))
+    : !areFamilies(view) ? (n === 1 ? t('1 person') : t('{n} people', { n }))
     : n === 1 ? t('1 family') : t('{n} families', { n });
   return e.each && n > 1 ? t('{who}, {each} each', { who, each: usd(e.each) }) : who;
 }
@@ -50,7 +50,7 @@ function payers(view: TripView, e: Entry): string {
 export function Pot({ view, glass }: { view: TripView; glass?: Ref<HTMLDivElement> }) {
   const paid = paidIn(view), away = paid - view.pot, n = view.members.filter((m) => m.paid > 0).length;
   const part = view.pot / Math.max(1, n), about = !Number.isInteger(part), step = part >= 1000 ? 100 : 1, each = about ? Math.round(part / step) * step : part;
-  const per = view.everyonePays ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
+  const per = !areFamilies(view) ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
   return <div class="glass" ref={glass}>
     {!paid ? <div class="away" style={{ flexGrow: 1 }}><b>{t('Still empty')}</b></div>
       : view.settled ? <div class="away" style={{ flexGrow: 1 }}><b>{view.settling ? t('Empty: what was left is on its way back.') : view.everyonePays ? t('Empty: what was left is back with everyone.') : t('Empty: what was left is back with the families.')}</b></div>
@@ -71,7 +71,7 @@ function say(view: TripView, e: Entry): { text: string; by?: string } {
     case 'load': return { text: t(!e.cents ? 'Money fetched onto {of} card' : card?.loading ? 'On its way to {of} card' : 'On {of} card', { of: of(name) }) };
     case 'lost': return { text: t(card?.closed ? 'Lost with {of} card' : 'Never arrived on {of} card', { of: of(name) }) };
     case 'over': return { text: t('Not paid from the pot') };
-    case 'back': return { text: t('Back to everyone'), by: e.each ? (view.everyonePays ? t('{each} per person', { each: usd(e.each) }) : t('{each} per family', { each: usd(e.each) })) : undefined };
+    case 'back': return { text: t('Back to everyone'), by: e.each ? (!areFamilies(view) ? t('{each} per person', { each: usd(e.each) }) : t('{each} per family', { each: usd(e.each) })) : undefined };
   }
 }
 /** The fee, and on what it was taken where that is not the amount beside it. */
@@ -158,11 +158,11 @@ export function leftover(view: TripView, card: PublicCard, me?: string): string 
   const mine = card.holder === me, { name } = holderOf(view, card), { coming, held, own, others, back } = onCardAtEnd(view, card);
   return [
     coming > 0 && (view.settled ? t('{amount} had not arrived on {of} card when the trip ended. It is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) }) : t('{amount} is still on its way to {of} card. If the trip ends before it arrives, it is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) })),
-    ...(!held ? [] : [
+    ...(!held ? [] : [ // what is the others' leaves nothing for the holder in the pot, so then there is no sum to tell
       mine ? t('{amount} is still on your card.', { amount: usd(held) }) : t('{amount} is still on {of} card.', { amount: usd(held), of: of(name) }),
       t('Money does not go back from a card into the pot.'),
-      own > 0 && (mine ? t('You keep {kept} of it, and get {back} from the pot: {all} together.', { kept: usd(own), back: usd(back), all: usd(back + own) }) : t('{name} keeps {kept} of it, and gets {back} from the pot: {all} together.', { name, kept: usd(own), back: usd(back), all: usd(back + own) })),
-      others > 0 && own > 0 && t('{owes} of it belongs to the others.', { owes: usd(others) }),
+      own > 0 && !others && (mine ? t('You keep {kept} of it, and get {back} from the pot: {all} together.', { kept: usd(own), back: usd(back), all: usd(back + own) }) : t('{name} keeps {kept} of it, and gets {back} from the pot: {all} together.', { name, kept: usd(own), back: usd(back), all: usd(back + own) })),
+      own > 0 && others > 0 && (mine ? t('{owes} of it belongs to the others, {kept} to you.', { owes: usd(others), kept: usd(own) }) : t('{owes} of it belongs to the others, {kept} to {name}.', { owes: usd(others), kept: usd(own), name })),
       others > 0 && (!mine ? t('{name} can still spend it for everyone.', { name }) : view.settled ? t('You can still spend it for everyone.') : t('Better spend it for everyone first.')),
     ]),
   ].filter(Boolean).join(' ');

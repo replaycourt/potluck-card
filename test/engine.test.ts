@@ -16,6 +16,8 @@ class FakeChain implements Chain {
   hold: Promise<void> | null = null;
   /** Transfers that never go through. */
   refuses: (moves: Move[]) => boolean = () => false;
+  /** Set: every transfer from the bank is more than there is. */
+  empty = false;
   /** How many looks it takes until a sent transaction shows up as confirmed. */
   looks = 0;
   /** How often the network was asked. */
@@ -34,6 +36,7 @@ class FakeChain implements Chain {
     this.calls++;
     const w = this.wires[id];
     if (this.mode === 'send-down' || this.refuses(w.moves)) throw new Error('no network');
+    if (this.empty && w.moves.some((m) => m.from === 'bank')) throw Object.assign(new Error('There is not enough test money left.'), { empty: true });
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
     if (w.looks !== undefined) return; // sent again while it is landing
     w.looks = this.looks;
@@ -1360,6 +1363,24 @@ test('a lost card that the card service never freezes: asked less and less often
   no = false;
   await s.ring(); await s.ring();
   assert.deepEqual([cards(vibed)[0].frozen, card(s.e).notice], [true, null]);
+});
+
+test('no test money left: the trip goes on at once, and says that nothing was really sent', async () => {
+  const chain = new FakeChain(); chain.empty = true;
+  const s = await setup({ chain, pays: [0, 0], card: false }), from = s.clock.t;
+  await s.e.act(s.who[1], { do: 'pay', cents: 12000 });
+  await s.idle();
+  const v = s.e.view();
+  assert.deepEqual([v.pot, v.chain, v.receipts.map((r) => r.state)], [12000, 'off', ['offline']]);
+  assert.ok(s.clock.t - from < 1000, `${s.clock.t - from} ms`);
+  assert.equal(chain.sent.length, 0);
+  await s.e.act(s.who[0], { do: 'settle' }); await s.idle();
+  assert.equal(s.e.view().settling, false);
+});
+
+test('a trip from the start page ends sooner than one that somebody made', async () => {
+  const hours = async (demo: boolean) => { const { e } = await setup({ demo, pays: [0] }); return (e.endsAt - e.s.createdAt) / 3_600_000; };
+  assert.deepEqual([await hours(true), await hours(false)], [4, 48]);
 });
 
 test('a lost card: a refusal or a strange answer does not stand in the way, every try has a key of its own', async () => {

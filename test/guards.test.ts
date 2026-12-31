@@ -62,7 +62,7 @@ const KEY = JSON.stringify([...Array(64)].map((_, i) => i + 1));
 const move = (chain: Devnet) => chain.prepare('T', [{ from: 'bank', to: 'pot', cents: 1 }], 'x', false);
 
 /** An entry to a network whose first block is `genesis()`; null means it has no answer right now. */
-async function network(genesis: () => string | null) {
+async function network(genesis: () => string | null, refusal?: () => unknown) {
   const asked: string[] = [];
   const server = createServer((req, res) => {
     let s = '';
@@ -72,7 +72,7 @@ async function network(genesis: () => string | null) {
       const result = method === 'getGenesisHash' ? genesis() : { context: { slot: 1 }, value: { blockhash: DEVNET, lastValidBlockHeight: 100 } };
       res.statusCode = result === null ? 503 : 200;
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ jsonrpc: '2.0', id, result }));
+      res.end(JSON.stringify({ jsonrpc: '2.0', id, ...(method === 'sendTransaction' && refusal ? { error: { code: -32002, message: 'Transaction simulation failed', data: { err: refusal(), logs: [], unitsConsumed: 1 } } } : { result }) }));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -101,6 +101,15 @@ test('a refund for ten people fits into one transfer, with room to spare', async
   const [ten, most] = [await size(10), await size(16)];
   close();
   assert.ok(ten <= 1000 && most <= 1232, `${ten} and ${most} of 1232 bytes`);
+});
+
+test('a transfer of more test money than there is: said as such, and nothing else is', async () => {
+  let why: unknown;
+  const { chain, close } = await network(() => DEVNET, () => why), { wire } = await move(chain);
+  const empty = async (err: unknown) => { why = err; return chain.send(wire).then(() => assert.fail(), (e) => (e as { empty?: boolean }).empty === true); };
+  assert.equal(await empty({ InstructionError: [2, { Custom: 1 }] }), true);
+  for (const other of [{ InstructionError: [2, { Custom: 4 }] }, { InstructionError: [0, 'InvalidAccountData'] }, 'BlockhashNotFound', 'AlreadyProcessed']) assert.equal(await empty(other), false, JSON.stringify(other));
+  close();
 });
 
 test('a network that did not say which one it is gets asked again', async () => {

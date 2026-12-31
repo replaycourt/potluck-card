@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
-import { feeBases, heldUp, onCardAtEnd, unusedCards } from '../web/src/reading.ts';
+import { areFamilies, feeBases, heldUp, onCardAtEnd, unusedCards } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -75,7 +75,7 @@ test('cards that were never made are known from before the end', () => {
 });
 
 /** The members and cards as the server tells them. */
-const told = (l: L.Ledger) => { const end = l.end ?? L.outcome(l); return { members: l.members.map((m, i) => ({ ...m, back: end.back[i], keeps: end.keeps[i] })) as any[], cards: l.cards.map((c) => ({ ...c, left: L.onCard(l, c.id), owes: end.owes[c.id] ?? 0 })) as any[] }; };
+const told = (l: L.Ledger) => { const end = l.end ?? L.outcome(l); return { members: l.members.map((m, i) => ({ ...m, back: end.back[i], keeps: end.keeps[i] })) as any[], cards: l.cards.map((c) => ({ ...c, left: L.onCard(l, c.id), owes: end.owes[c.id] ?? 0, can: { lose: !c.loading } })) as any[] }; };
 const atEnd = (l: L.Ledger, card = 0) => { const v = told(l); return onCardAtEnd(v, v.cards[card]); };
 
 test('money on a card at the end: what the holder keeps, what is the others’, and what never arrived', () => {
@@ -87,8 +87,8 @@ test('money on a card at the end: what the holder keeps, what is the others’, 
   assert.deepEqual(atEnd(l), { coming: 0, held: 2000, own: 2000, others: 0, back: 10_000 - (2010 + 60) / 2 - 2000 }, 'each of the two bears half of the costs');
   L.load(l, 'c1', 30_000); land('c1');
   const much = atEnd(l);
-  assert.deepEqual([much.held, much.own + much.others, much.back], [30_000, 30_000, 0], 'more than her part: she gets nothing from the pot');
-  assert.ok(much.own > 0 && much.others > 0);
+  const part = 10_000 - (2010 + 60 + 840) / 2; // for the second bill $280 was missing on the card
+  assert.deepEqual(much, { coming: 0, held: 30_000, own: part, others: 30_000 - part, back: 0 }, 'more than her part: she gets nothing from the pot');
   L.settle(l);
   assert.deepEqual(atEnd(l), much, 'and the end says the same');
 });
@@ -104,10 +104,10 @@ test('money on two cards, more than one of the holders has: together it is still
   const l = L.newLedger(); for (const id of ['a', 'b', 'c']) { L.addMember(l, id, id, { goes: true }); L.pay(l, id, 10_000); }
   for (const [card, who, cents] of [['c1', 'a', 3000], ['c2', 'b', 20_000]] as const) { L.take(l, who, card); L.load(l, card, cents); L.landLoad(l, card); L.observe(l, card, { balance: cents, frozen: false }); }
   const [x, y] = [atEnd(l), atEnd(l, 1)];
-  assert.deepEqual([x.held, x.own, x.others, y.held, y.back], [3000, 3000, 0, 20_000, 0]);
-  assert.ok(y.others > 0);
-  assert.equal(x.back + y.back + L.outcome(l).back[2], l.pot);
-  assert.equal(x.own + y.own + y.others, 23_000);
+  const part = 10_000 - (2 * 2010 + 90 + 600) / 3; // $84.30 for each of the three
+  assert.deepEqual(x, { coming: 0, held: 3000, own: 3000, others: 0, back: 0 }, 'what is missing in the pot takes the rest of her part');
+  assert.deepEqual(y, { coming: 0, held: 20_000, own: part, others: 20_000 - part, back: 0 });
+  assert.deepEqual(L.outcome(l).back, [0, 0, l.pot]);
 });
 
 test('the way out that somebody really has when a frozen card holds up the end', () => {
@@ -120,4 +120,16 @@ test('the way out that somebody really has when a frozen card holds up the end',
   assert.deepEqual([ways('a'), ways('b')], [[['c1', 'ask the others']], [['c1', 'unfreeze or lost']]], 'an empty card holds up nothing');
   L.close(l, 'c1', 'lost', 'b');
   assert.deepEqual([ways('a'), L.noSettle(l)], [[], null]);
+});
+
+test('a frozen card with money still on its way: it cannot be reported as lost yet, so nobody is told to', () => {
+  const { l } = trip(); L.take(l, 'a', 'c1'); L.load(l, 'c1', 2000); L.cardOf(l, 'c1').frozen = true;
+  assert.deepEqual(['a', 'b'].map((id) => heldUp(told(l), id)[0].way), ['unfreeze', 'unfreeze']);
+});
+
+test('families, or people: the same word everywhere', () => {
+  const { l } = trip(), v = (everyonePays: boolean) => ({ everyonePays, members: l.members });
+  assert.deepEqual([areFamilies(v(false)), areFamilies(v(true))], [true, false]);
+  L.pay(l, 'a', 1000);
+  assert.equal(areFamilies(v(false)), false, 'a teacher has paid in too');
 });

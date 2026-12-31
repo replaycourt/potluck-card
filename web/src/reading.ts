@@ -38,6 +38,9 @@ export function onCardAtEnd(v: Pick<TripView, 'members'>, card: Pick<PublicCard,
   return { coming: card.left - held, held, own, others: card.owes, back };
 }
 
-/** The frozen cards with money on them, which hold up the end of the trip, and what this person can do about each. */
+/** The frozen cards that hold up the end of the trip because of the money on them or on its way to them, and what this person can do about each right now. */
 export const heldUp = (v: Pick<TripView, 'cards'>, id: string): { card: PublicCard; way: 'unfreeze' | 'ask the others' | 'unfreeze or lost' }[] =>
-  v.cards.filter((c) => c.frozen && !c.closed && c.left).map((card) => ({ card, way: card.holder !== id ? 'unfreeze or lost' : mayUnfreeze(card, id) ? 'unfreeze' : 'ask the others' }));
+  v.cards.filter((c) => c.frozen && !c.closed && c.left).map((card) => ({ card, way: !mayUnfreeze(card, id) ? 'ask the others' : card.holder !== id && card.can.lose ? 'unfreeze or lost' : 'unfreeze' }));
+
+/** Those who paid in are families, unless everyone pays, or somebody who goes along has paid in too: then they are people. */
+export const areFamilies = (v: { everyonePays: boolean; members: { paid: number; goes: boolean }[] }) => !v.everyonePays && !v.members.some((m) => m.paid && m.goes);

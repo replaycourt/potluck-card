@@ -5,14 +5,18 @@ import {
   getBase64EncodedWireTransaction, getSignatureFromTransaction, pipe, setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash, signTransactionMessageWithSigners,
   type Address, type Instruction, type KeyPairSigner, type Signature,
+  isSolanaError, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
 } from '@solana/kit';
 import { findAssociatedTokenPda, getCloseAccountInstruction, getCreateAssociatedTokenIdempotentInstruction, getTransferCheckedInstruction, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
 import { getAddMemoInstruction } from '@solana-program/memo';
 
 export const USDC: Address = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'); // Circle's test USDC
 const DECIMALS = 6;
-/** $1 in the demo moves 0.001 test USDC: one demo cent is 10 base units. */
-export const UNITS_PER_CENT = 10n;
+/**
+ * $1 in the demo moves 0.0001 test USDC: one demo cent is the smallest unit there is. A class
+ * trip holds $3,600 of it for as long as it is open, and all trips live on what the demo has.
+ */
+export const UNITS_PER_CENT = 1n;
 
 /** The first block names the network: no other one has it, whatever the address of the entry says. */
 const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
@@ -112,7 +116,12 @@ export class Devnet {
   }
 
   async send(wire: string): Promise<void> {
-    await this.rpc.sendTransaction(wire as any, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3n }).send(this.limit());
+    try { await this.rpc.sendTransaction(wire as any, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3n }).send(this.limit()); } catch (e) {
+      // The network has tried it out: a transfer of more than there is. Nothing was sent, and trying again does not help.
+      const why = (e as Error).cause;
+      if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE) && isSolanaError(why, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) && why.context.code === 1) throw Object.assign(new Error('There is not enough test money left.'), { empty: true });
+      throw e;
+    }
   }
 
   async status(signature: string): Promise<'confirmed' | 'failed' | 'waiting'> {

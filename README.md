@@ -59,7 +59,7 @@ The story on the start page is not a film. Every tap acts on a trip of its own o
 
 **One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So all trips share one queue (`line.ts`). Never call Vibed directly, always go through the queue. With many visitors at once, a step waits for its turn.
 
-**On Solana devnet:** each trip has its own pot address. Paying in, loading a card and paying back are real devnet transactions in Circle's test USDC, at one thousandth of the amount shown ($1 on the page moves 0.001 test USDC). Refunds go out in packets of up to ten people. Each packet stands for itself, with its own receipt, so one that fails does not hold up the others. All example families together are one transfer in and one out. If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
+**On Solana devnet:** each trip has its own pot address. Paying in, loading a card and paying back are real devnet transactions in Circle's test USDC, at one ten-thousandth of the amount shown ($1 on the page moves 0.0001 test USDC). Refunds go out in packets of up to ten people. Each packet stands for itself, with its own receipt, so one that fails does not hold up the others. All example families together are one transfer in and one out. If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
 
 ## Two languages
 
@@ -67,7 +67,7 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 
 ## Known limits
 
-- Up to 40 people, three cards and 100 payments per trip, $500 per person and $5,000 per bill. Trips are deleted after 48 hours, or 6 hours after they were settled.
+- Up to 40 people, three cards and 100 payments per trip, $500 per person and $5,000 per bill. Trips are deleted after 48 hours, those from the start page after 4, and all of them 6 hours after they were settled. Then their test money goes back to the demo.
 - The card terminal is acted out: a tap on "Pay now" stands for it. In the sandbox fetched money arrives within seconds; with a real card it takes about a minute.
 - A card that somebody else froze cannot be unfrozen from its own phone. But whoever holds an unlocked phone with the link for people who go along could join once more under another name. So against a phone that stays gone, only reporting the card as lost helps.
 - Someone who joined as a family cannot turn into someone who goes along. They join once more with the other link.

@@ -41,7 +41,7 @@ const Home = () => <Shell>
       <div><h3>{t('Real')}</h3><ul>
         <li>{t('The trip itself: everything you do happens on our server, and every phone on the trip sees it.')}</li>
         <li>{t('The calls to the card service. The cards are test cards from Vibed, a service that makes payment cards for other apps. They are made, loaded, used and frozen in the same way as cards with real money (Vibed Cards API, sandbox). If there is no room for a card there, our own server plays it, and the page says so.')}</li>
-        <li>{t('The way of the money into the pot and back. These are transfers on the test network of Solana, a network for digital money: Circle’s test USDC on devnet, one thousandth of the amount shown.')}</li>
+        <li>{t('The way of the money into the pot and back. These are transfers on the test network of Solana, a network for digital money: Circle’s test USDC on devnet, one ten-thousandth of the amount shown.')}</li>
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>
