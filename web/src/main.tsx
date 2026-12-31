@@ -139,9 +139,9 @@ const trip = location.pathname.match(/^\/t\/([A-Za-z0-9]{8})\/?$/);
 const app = document.getElementById('app')!; app.replaceChildren(); // the hint for a page that stays empty goes
 render(<><CardParts />{trip ? <TripPage code={trip[1].toUpperCase()} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, app);
 // The program is there: the tries of the front door (web/public/_worker.js) to load it begin at zero again. Only the
-// style sheet can still be missing while a new version is on its way: then the page loads once more, as it does there.
+// style sheet can still be missing while a new version is on its way: then the page loads once more, as it does there, unless somebody has begun to use it.
 try {
   const tries = Number(sessionStorage.getItem('again')) || 0;
   if (getComputedStyle(document.documentElement).getPropertyValue('--ink')) sessionStorage.removeItem('again');
-  else if (tries < 5) { sessionStorage.setItem('again', String(tries + 1)); setTimeout(() => location.reload(), 800 * (tries + 1)); }
+  else if (tries < 5) { sessionStorage.setItem('again', String(tries + 1)); let busy = false; for (const e of ['input', 'click']) addEventListener(e, () => { busy = true; }, { once: true }); setTimeout(() => { if (!busy) location.reload(); }, 800 * (tries + 1)); }
 } catch { /* no storage, no tries */ }
