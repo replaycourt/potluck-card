@@ -12,6 +12,7 @@ import { CardParts, Mark } from './card.tsx';
 import { Opening } from './opening.tsx';
 import { CompanionInvite, FamilyInvite } from './parts.tsx';
 import { Phone } from './phone.tsx';
+import { tripIn } from './reading.ts';
 import { Stage } from './stage.tsx';
 
 /** Reloads the page in the other language; it stays that way on this device. */
@@ -137,10 +138,9 @@ function TripPage({ code }: { code: string }) {
   </div>;
 }
 
-/** A link to a trip, also one that is not complete or has something at its end: the page then says so. */
-const trip = location.pathname.match(/^\/t\/([A-Za-z0-9]*)/);
+const trip = tripIn(location.pathname);
 const app = document.getElementById('app')!; app.replaceChildren(); // the hint for a page that stays empty goes
-render(<><CardParts />{trip ? <TripPage code={trip[1].toUpperCase() || '0'} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, app);
+render(<><CardParts />{trip ? <TripPage code={trip} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, app);
 // The program is there: the tries of the front door (web/public/_worker.js) to load it begin at zero again. Only the
 // style sheet can still be missing while a new version is on its way: then the page loads once more, as it does there, unless somebody has begun to use it.
 try {

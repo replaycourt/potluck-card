@@ -7,7 +7,7 @@ import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
 import { afterwards, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
-import { areFamilies, heldUp, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
+import { areFamilies, billAgain, type Typed, heldUp, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
 
 type Send = (action: Action) => Promise<unknown>;
 
@@ -49,14 +49,13 @@ export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMem
 }
 
 /** What somebody has typed about a bill outlives loading the page again. */
-interface Typed { sum: string; what: string; typed: boolean; /** How many payments the card had made when this was typed: with one more, the bill is settled. */ paid: number }
 const recallBill = (key: string): Typed | null => { try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as Typed | null; } catch { return null; } };
 const keepBill = (key: string, bill: Typed) => { try { if (bill.what || bill.typed) sessionStorage.setItem(key, JSON.stringify(bill)); else sessionStorage.removeItem(key); } catch { /* no storage: then it is typed again */ } };
 
 /** One field for the bill, and one button: it fetches what is missing on the card, and then it pays. */
 function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: PublicCard; on: Run }) {
   const key = `bill:${view.code}:${card.id}`, paid = view.purchases.filter((p) => p.card === card.id && p.approved).length;
-  const [old] = useState(() => { const bill = recallBill(key); return bill?.paid === paid ? bill : null; });
+  const [old] = useState(() => billAgain(recallBill(key), paid));
   const [sum, setSum] = useState(old?.sum || (card.balance ? plain(card.balance) : '')), [what, setWhat] = useState(old?.what ?? ''), [typed, setTyped] = useState(old?.typed ?? false);
   useEffect(() => keepBill(key, { sum, what, typed, paid }), [sum, what, typed]);
   const mine = view.purchases.filter((p) => p.card === card.id), last = mine.at(-1), known = useRef(mine.length), [told, setTold] = useState(false);

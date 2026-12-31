@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
-import { areFamilies, feeBases, heldUp, moreFrom, neverUsed, onCardAtEnd, unusedCards, unsentBack } from '../web/src/reading.ts';
+import { areFamilies, billAgain, feeBases, heldUp, moreFrom, neverUsed, onCardAtEnd, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -161,4 +161,13 @@ test('what goes back and was not really sent: all of it, a part, or nothing to s
   assert.deepEqual([v('devnet'), v('devnet', 'confirmed'), v('devnet', 'sending', 'confirmed')], ['none', 'none', 'none']);
   assert.deepEqual([v('devnet', 'offline'), v('devnet', 'offline', 'offline'), v('devnet', 'offline', 'confirmed'), v('devnet', 'offline', 'sending')], ['all', 'all', 'some', 'some']);
   assert.equal(v('off', 'offline'), 'none', 'the whole trip is off the network, and that is said already');
+});
+
+test('a bill that was paid meanwhile does not come back when the page is loaded again', () => {
+  const kept = { sum: '33.10', what: 'Museum', typed: true, paid: 1 };
+  assert.equal(billAgain(kept, 1), kept); assert.equal(billAgain(kept, 2), null); assert.equal(billAgain(null, 0), null);
+});
+
+test('every link to a trip is known as one, also a torn one', () => {
+  for (const [path, code] of [['/t/ABCDEFGH', 'ABCDEFGH'], ['/t/abcdefgh/', 'ABCDEFGH'], ['/t/ABCDEFGH.', 'ABCDEFGH'], ['/t/ABC123', 'ABC123'], ['/t/', '0'], ['/', null], ['/new', null], ['/trips', null], ['/film/', null]] as const) assert.equal(tripIn(path), code, path);
 });

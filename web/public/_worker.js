@@ -3,10 +3,11 @@
 /** Loads the page once more, a few times at most: by then this deployment has arrived everywhere. */
 const AGAIN = "try { const n = Number(sessionStorage.getItem('again')) || 0; if (n < 5) { sessionStorage.setItem('again', String(n + 1)); setTimeout(() => location.reload(), 800 * (n + 1)); } } catch {}\n";
 
-/** The part of a film that was asked for; the whole one when the question is whether it is still the same film. iPhones and iPads play nothing without it, and Pages itself only gives whole files. */
+/** The part of a film that was asked for; the whole one when it is another film by now. iPhones and iPads play nothing without it, and Pages itself only gives whole files. */
 async function part(request, answer) {
   const headers = new Headers(answer.headers); headers.set('accept-ranges', 'bytes');
-  const asked = request.headers.get('range')?.match(/^bytes=(?:(\d+)-(\d*)|-(\d+))$/); if (!asked || request.method !== 'GET' || request.headers.has('if-range') || answer.status !== 200) return new Response(answer.body, { status: answer.status, headers });
+  const known = request.headers.get('if-range'), etag = headers.get('etag'), same = !known || (known === etag && !etag.startsWith('W/')); // the question whether it is still the same film
+  const asked = request.headers.get('range')?.match(/^bytes=(?:(\d+)-(\d*)|-(\d+))$/); if (!asked || request.method !== 'GET' || answer.status !== 200 || !same) return new Response(answer.body, { status: answer.status, headers });
   const all = await answer.arrayBuffer(), size = all.byteLength, from = asked[3] ? Math.max(0, size - Number(asked[3])) : Number(asked[1]), to = asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1;
   if (from > to) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
   headers.set('content-range', `bytes ${from}-${to}/${size}`); headers.set('content-length', String(to - from + 1));

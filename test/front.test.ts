@@ -49,6 +49,7 @@ test('a film is given in the parts an iPhone asks for', async () => {
   assert.deepEqual((await film('bytes=10-')).slice(0, 3), [416, '', 'bytes */10']);
   const head = await front.fetch(new Request('https://potluck.test/film/f.mp4', { method: 'HEAD', headers: { range: 'bytes=0-1' } }), env); assert.deepEqual([head.status, head.headers.get('content-range')], [200, null]);
   assert.equal((await front.fetch(new Request('https://potluck.test/film/f.mp4', { headers: { range: 'bytes=4-', 'if-range': '"old"' } }), env)).status, 200, 'never parts of two films in one');
+  assert.equal((await front.fetch(new Request('https://potluck.test/film/f.mp4', { headers: { range: 'bytes=4-', 'if-range': '"x"' } }), env)).status, 206, 'jumping within the same film stays in parts');
   for (const odd of ['bytes=-', 'bytes=a-b', 'bytes=0-1,4-5']) assert.deepEqual((await film(odd)).slice(0, 2), [200, '0123456789'], odd);
 });
 

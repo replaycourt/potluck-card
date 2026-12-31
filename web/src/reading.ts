@@ -69,3 +69,10 @@ export function unsentBack(v: { chain: string; receipts: { kind: string; state: 
   const back = v.receipts.filter((r) => r.kind === 'back'), lost = back.filter((r) => r.state === 'offline').length;
   return v.chain === 'off' || !lost ? 'none' : lost === back.length ? 'all' : 'some';
 }
+
+/** What somebody has typed about a bill. `paid`: how many payments the card had made then. */
+export interface Typed { sum: string; what: string; typed: boolean; paid: number }
+/** What is kept of a bill when the page is loaded again: nothing once another payment was made, that was this bill. */
+export const billAgain = (kept: Typed | null, paid: number): Typed | null => (kept?.paid === paid ? kept : null);
+/** The code in a link to a trip, also when it is torn or has something at its end; null for every other address. */
+export const tripIn = (path: string): string | null => { const m = path.match(/^\/t\/([A-Za-z0-9]*)/); return m && (m[1].toUpperCase() || '0'); };
