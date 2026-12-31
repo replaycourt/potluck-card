@@ -50,7 +50,7 @@ try {
   await page.locator('.join').waitFor(); await shot('free-1-start');
   await tap(weber, 'I take a card', 'Ich nehme eine Karte'); await tap(weber, 'Museum', 'Museum');
   const sum = weber.locator('.money input'), example = await sum.inputValue(); // an example, until somebody types: then what they typed stays
-  await sum.fill('50'); await tap(weber, 'Museum', 'Museum'); if (await sum.inputValue() !== '50') errors.push(`50 became ${await sum.inputValue()}`); await sum.fill(example);
+  await sum.fill('50'); await tap(weber, 'Museum', 'Museum'); if (await sum.inputValue() !== '50') errors.push(`50 became ${await sum.inputValue()}`); await sum.fill('4000'); await weber.getByText(say('somebody has to join with the link for the families', 'muss jemand mit dem Link für die Familien dazukommen')).waitFor(); await sum.fill(example);
   await tap(weber, /^Fetch \$144/, /^144\s\$ auf die Karte/);
   await weber.getByRole('button', { name: say(/^Pay \$144 now/, /^Jetzt 144\s\$ bezahlen/) }).waitFor(); await shot('free-2-fetched');
   await tap(klein, 'Freeze the card', 'Karte sperren'); await tap(weber, 'Try to pay $144 all the same', /^Trotzdem versuchen, 144\s\$/); await weber.getByText(say('Not paid: the card is frozen', 'Nicht bezahlt: Die Karte ist gesperrt')).waitFor(); await shot('free-3-frozen');

@@ -7,7 +7,7 @@ import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
 import { afterwards, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
-import { areFamilies, heldUp, neverUsed, onCardAtEnd } from './reading.ts';
+import { areFamilies, heldUp, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
 
 type Send = (action: Action) => Promise<unknown>;
 
@@ -28,6 +28,12 @@ const Money = ({ id, label, value, onInput }: { id: string; label: string; value
 
 // ---- a companion -------------------------------------------------------------------
 
+/** The pot is not enough: what can be done about it. */
+const moreNote = (view: TripView): string | null => ({
+  them: view.everyonePays ? t('If more is needed, everyone can pay in more.') : t('If more is needed, the families can pay in more.'),
+  'somebody new': t('If more is needed, somebody has to join with the link for the families and pay in.'), nobody: null,
+})[moreFrom(view)];
+
 /** Their own card: take one, fetch the money for a bill, pay it. `label`: what stands on the card. */
 export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMember; on: Run; label: string }) {
   const card = ownCard(view, me.id), can = offered(view, me.id), old = view.cards.filter((c) => c.holder === me.id && c.closed);
@@ -37,7 +43,7 @@ export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMem
       : <>
         <div class="none">{t('No card yet')}</div>
         {can.take ? <><button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'take' })}>{t('I take a card')}</button><p class="price">{t('It costs {card} once, paid from the pot.', { card: usd(CARD_PRICE) })}</p></>
-          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A trip has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? t('A card and the first money on it take at least {least} from the pot. {amount} of that is still missing.', { least: usd(TAKE_COST), amount: usd(view.needed) }) : null}</p>}
+          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A trip has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? `${t('A card and the first money on it take at least {least} from the pot. {amount} of that is still missing.', { least: usd(TAKE_COST), amount: usd(view.needed) })}${view.members.some((m) => m.paid) ? ` ${moreNote(view) ?? ''}` : ''}` : null}</p>}
       </>}
   </div>;
 }
@@ -60,7 +66,7 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
       <div class="chips">{SHOPS.map((s) => <button type="button" key={s.merchant} aria-pressed={said(s.merchant) === what} onClick={() => { setWhat(said(s.merchant)); setTold(false); if (view.demo && !typed) setSum(plain(s.cents)); /* an amount to play with, never over one that somebody typed */ }}>{said(s.merchant)}</button>)}</div>
       {sum.trim() !== '' && !ok ? <p class="note">{t('Pick an amount between $0.50 and $5,000.')}</p>
         : enough ? <><p class="note">{t('Now hold your phone to the card terminal.')}</p>{pay('big', t('Pay {amount} now', { amount: usd(cents) }))}</>
-        : need > 0 && loadCost(need) > view.pot ? <p class="note">{most >= (card.status === 'active' ? MIN_LOAD : MIN_FIRST_LOAD) ? t('The pot is not enough for that. {percent}% is added to whatever is fetched, so it is enough for a bill of up to {amount}.', { percent: LOAD_FEE_PERCENT, amount: usd(card.balance + most) }) : t('There is too little left in the pot to fetch money for that.')} {view.everyonePays ? t('If more is needed, everyone can pay in more.') : t('If more is needed, the families can pay in more.')}</p>
+        : need > 0 && loadCost(need) > view.pot ? <p class="note">{most >= (card.status === 'active' ? MIN_LOAD : MIN_FIRST_LOAD) ? t('The pot is not enough for that. {percent}% is added to whatever is fetched, so it is enough for a bill of up to {amount}.', { percent: LOAD_FEE_PERCENT, amount: usd(card.balance + most) }) : t('There is too little left in the pot to fetch money for that.')} {moreNote(view)}</p>
         : <>
           <button type="button" class="btn big" disabled={on.busy || !need || !card.can.load} onClick={() => on.run({ do: 'load', cents: cents! })}>{need ? t('Fetch {amount} onto the card', { amount: usd(need) }) : t('Fetch the money from the pot')}</button>
           <p class="price">{need ? t('The card service takes {percent}% for that: {fee}, also from the pot.', { percent: LOAD_FEE_PERCENT, fee: usd(loadFee(need)) }) : t('The card service takes {percent}% for that, also from the pot.', { percent: LOAD_FEE_PERCENT })}</p>

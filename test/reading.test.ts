@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
-import { areFamilies, feeBases, heldUp, neverUsed, onCardAtEnd, unusedCards } from '../web/src/reading.ts';
+import { areFamilies, feeBases, heldUp, moreFrom, neverUsed, onCardAtEnd, unusedCards } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -144,4 +144,11 @@ test('what an unused card cost comes back: all of it to one, a part of it to eac
   L.take(l, 'b', 'c2'); L.load(l, 'c1', 20_000); land('c1'); buy('c1', 20_000);
   assert.deepEqual([neverUsed(told(l)).holders, told(l).members[1].back], [['b'], 0], 'a card with money on it was made, and what Ben paid in is used up');
   assert.deepEqual([said(), said('k'), said('b')], ['all', 'all', 'nothing'], 'and all of it goes to Kim');
+});
+
+test('the pot is not enough: nobody is told to ask people who cannot pay in more', () => {
+  const m = (paid: number, more = {}) => ({ paid, goes: false, ...more }), weber = m(0, { goes: true }), example = m(15_000, { example: true });
+  const from = (members: any[], demo = false) => moreFrom({ demo, members });
+  assert.deepEqual([from([weber]), from([weber, m(15_000)]), from([weber, m(50_000)]), from([weber, m(50_000), m(49_900)]), from([weber, m(50_000), m(49_950)])], ['them', 'them', 'nobody', 'them', 'nobody']);
+  assert.deepEqual([from([weber, example], true), from([weber, example, m(0)], true)], ['somebody new', 'them'], 'nobody is behind the example families');
 });
