@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
 import { BUS, HOTEL } from '../src/core/example.ts';
-import { areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
+import { areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, realJoined, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -171,6 +171,11 @@ test('a bill that was paid meanwhile does not come back when the page is loaded 
 
 test('every link to a trip is known as one, also a torn one', () => {
   for (const [path, code] of [['/t/ABCDEFGH', 'ABCDEFGH'], ['/t/abcdefgh/', 'ABCDEFGH'], ['/t/ABCDEFGH.', 'ABCDEFGH'], ['/t/ABC123', 'ABC123'], ['/t/', '0'], ['/', null], ['/new', null], ['/trips', null], ['/film/', null]] as const) assert.equal(tripIn(path), code, path);
+});
+
+test('example families are told apart by name only once somebody real has joined', () => {
+  const people = (...some: { example?: boolean; goes?: boolean }[]) => ({ members: some.map((m, seat) => ({ ...m, seat })) }) as never, own = [{ goes: true }, { goes: true }], examples = [{ example: true }, { example: true }];
+  assert.equal(realJoined(people(...own)), false); assert.equal(realJoined(people(...own, ...examples)), false, 'only the companions of the demo'); assert.equal(realJoined(people(...own, ...examples, {})), true, 'a family'); assert.equal(realJoined(people(...own, ...examples, { goes: true })), true, 'one more companion');
 });
 
 test('who can be left out of a bill, and what is then told is what the rules take', () => {

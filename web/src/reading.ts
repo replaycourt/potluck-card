@@ -77,6 +77,9 @@ export const billAgain = (kept: Typed | null, paid: number): Typed | null => (ke
 /** The code in a link to a trip, also when it is torn or has something at its end; null for every other address. */
 export const tripIn = (path: string): string | null => { const m = path.match(/^\/t\/([A-Za-z0-9]*)/); return m && (m[1].toUpperCase() || '0'); };
 
+/** Has somebody real joined the trip of the demo? The first two are its own companions. From then on every list says who is only an example. */
+export const realJoined = (v: Pick<TripView, 'members'>) => v.members.some((m) => !m.example && m.seat > 1);
+
 /** Who can be left out of a bill: whoever has paid in, or can still do so. Alone nobody can leave anybody out. */
 export const mayStayOut = (v: Pick<TripView, 'members' | 'everyonePays'>) => { const all = v.members.filter((m) => m.paid > 0 || (!m.goes && !v.everyonePays)); return all.filter((m) => m.paid > 0).length > 1 ? all : []; };
 /**

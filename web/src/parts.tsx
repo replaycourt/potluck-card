@@ -6,7 +6,7 @@ import type { Entry, PublicCard, PublicMember, TripView } from '../../src/core/p
 import type { PageView } from './api.ts';
 import { list, of, said, signed, t, to, usd } from './i18n.ts';
 import { Card } from './card.tsx';
-import { areFamilies, backGroups, feeBases, mayStayOut, onCardAtEnd } from './reading.ts';
+import { areFamilies, backGroups, feeBases, mayStayOut, onCardAtEnd, realJoined } from './reading.ts';
 
 const INK = '#10302B';
 
@@ -113,7 +113,7 @@ export function Tally({ view, before }: { view: PageView; before?: Entry[] }) {
 export function named(view: TripView, who: PublicMember[]): string {
   if (who.length > 3 && who.length * 2 > view.members.filter((m) => m.paid > 0).length) return areFamilies(view) ? t('{n} families', { n: who.length }) : t('{n} people', { n: who.length });
   const names = (some: PublicMember[]) => list(some.map((m) => m.name)), examples = who.filter((m) => m.example), real = who.filter((m) => !m.example);
-  if (!examples.length || !view.members.some((m) => !m.example && m.seat > 1)) return names(who); // the first two are the companions of the demo itself
+  if (!examples.length || !realJoined(view)) return names(who);
   return list([...real.map((m) => m.name), t(examples.length > 1 ? 'example families {names}' : 'example family {names}', { names: names(examples) })]);
 }
 /** Who is not part of a bill. */
@@ -121,7 +121,7 @@ export const without = (view: TripView, ids: string[]) => t('without {names}', {
 
 /** Who gets how much back, when it is not the same for all. */
 export function BackGroups({ view }: { view: TripView }) {
-  return <div class="tally">{backGroups(view).map((g) => <div key={g.who[0].id}><span>{named(view, g.who)}</span><span>{g.who.length > 1 ? t('{amount} each', { amount: usd(g.cents) }) : usd(g.cents)}</span></div>)}</div>;
+  return <div class="tally">{backGroups(view).map((g) => <div key={g.who[0].id}><span>{g.who.every((m) => m.example) ? named(view, g.who).replace(/^./, (c) => c.toUpperCase()) : named(view, g.who)}</span><span>{g.who.length > 1 ? t('{amount} each', { amount: usd(g.cents) }) : usd(g.cents)}</span></div>)}</div>;
 }
 
 /** Who is part of a bill: everybody at first. A tap takes somebody out, and another one takes them in again. */
