@@ -44,3 +44,9 @@ export const heldUp = (v: Pick<TripView, 'cards'>, id: string): { card: PublicCa
 
 /** Those who paid in are families, unless everyone pays, or somebody who goes along has paid in too: then they are people. */
 export const areFamilies = (v: { everyonePays: boolean; members: { paid: number; goes: boolean }[] }) => !v.everyonePays && !v.members.some((m) => m.paid && m.goes);
+
+/** Cards that were taken and never made: what they cost comes back at the end. `shared`: to several people, so each of them gets only a part of it. */
+export const neverUsed = (v: { cards: { status: string; holder: string }[]; members: { paid: number }[] }): { holders: string[]; cents: number; shared: boolean } => {
+  const holders = v.cards.filter((c) => c.status === 'taken').map((c) => c.holder);
+  return { holders, cents: holders.length * CARD_PRICE, shared: v.members.filter((m) => m.paid).length > 1 };
+};

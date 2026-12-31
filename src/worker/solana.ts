@@ -117,9 +117,9 @@ export class Devnet {
 
   async send(wire: string): Promise<void> {
     try { await this.rpc.sendTransaction(wire as any, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3n }).send(this.limit()); } catch (e) {
-      // The network has tried it out: a transfer of more than there is. Nothing was sent, and trying again does not help.
+      // The network has tried it out: a transfer of more than the sender has, as far as this node knows. Nothing was sent.
       const why = (e as Error).cause;
-      if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE) && isSolanaError(why, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) && why.context.code === 1) throw Object.assign(new Error('There is not enough test money left.'), { empty: true });
+      if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE) && isSolanaError(why, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) && why.context.code === 1) throw Object.assign(new Error('The sender does not have that much test money.'), { empty: true });
       throw e;
     }
   }

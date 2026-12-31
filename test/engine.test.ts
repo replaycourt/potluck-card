@@ -36,7 +36,7 @@ class FakeChain implements Chain {
     this.calls++;
     const w = this.wires[id];
     if (this.mode === 'send-down' || this.refuses(w.moves)) throw new Error('no network');
-    if (this.empty === w.moves[0].from) throw Object.assign(new Error('There is not enough test money left.'), { empty: true });
+    if (this.empty === w.moves[0].from) throw Object.assign(new Error('The sender does not have that much test money.'), { empty: true });
     if (this.mode === 'send-fails-once') { this.mode = 'ok'; throw new Error('429'); }
     if (w.looks !== undefined) return; // sent again while it is landing
     w.looks = this.looks;

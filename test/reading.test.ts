@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
-import { areFamilies, feeBases, heldUp, onCardAtEnd, unusedCards } from '../web/src/reading.ts';
+import { areFamilies, feeBases, heldUp, neverUsed, onCardAtEnd, unusedCards } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -132,4 +132,17 @@ test('families, or people: the same word everywhere', () => {
   assert.deepEqual([areFamilies(v(false)), areFamilies(v(true))], [true, false]);
   L.pay(l, 'a', 1000);
   assert.equal(areFamilies(v(false)), false, 'a teacher has paid in too');
+});
+
+test('what an unused card cost comes back: all of it to one, a part of it to each of several', () => {
+  const { l, land } = trip(); // Kim has paid in $500
+  assert.deepEqual(neverUsed(l), { holders: [], cents: 0, shared: false });
+  L.take(l, 'a', 'c1');
+  assert.deepEqual([neverUsed(l), told(l).members[2].back], [{ holders: ['a'], cents: 2010, shared: false }, 50_000], 'she alone gets all of it');
+  L.pay(l, 'b', 1000);
+  const { cents, shared } = neverUsed(l), back = told(l).members.map((m) => m.back);
+  assert.deepEqual([cents, shared, back], [2010, true, [0, 1000, 50_000]]);
+  assert.ok(back[1] < cents, 'to say that all of it is in here would be wrong');
+  L.take(l, 'b', 'c2'); L.load(l, 'c1', 2000); land('c1');
+  assert.deepEqual(neverUsed(l).holders, ['b'], 'a card with money on it was made');
 });
