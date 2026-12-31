@@ -51,6 +51,7 @@ $20.10 for each card and 3% on whatever is fetched. The server fetches only what
 | The story and free play on the start page | `web/src/stage.tsx` |
 | The phone in its two roles | `web/src/phone.tsx` |
 | The payment card, as it is drawn everywhere | `web/src/card.tsx` |
+| The key of a phone, and what it checks before it signs | `web/src/wallet.ts`, `web/src/signing.ts` |
 | The class photo at the top of the start page | `web/src/opening.tsx`, `web/src/photo/` |
 | The film, 94 seconds | `web/public/film/` |
 
@@ -62,7 +63,7 @@ The story on the start page is not a film. Every tap acts on a trip of its own o
 
 **One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So all trips share one queue (`line.ts`). Never call Vibed directly, always go through the queue. With many visitors at once, a step waits for its turn.
 
-**On Solana devnet:** each trip has its own pot address. Paying in, loading a card and paying back are real devnet transactions in Circle's test USDC, at one ten-thousandth of the amount shown ($1 on the page moves 0.0001 test USDC). Refunds go out in packets of up to ten people. Each packet stands for itself, with its own receipt, so one that fails does not hold up the others. All example families together are one transfer in and one out. If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
+**On Solana devnet:** each trip has its own pot address. Paying in, loading a card and paying back are real devnet transactions in Circle's test USDC, at one ten-thousandth of the amount shown ($1 on the page moves 0.0001 test USDC). Whoever joins on a phone of their own pays in with a key of their own: the browser makes it (Ed25519, not extractable, kept in IndexedDB), the server prepares the transaction and pays the network fee, and the phone checks that it takes exactly what was tapped (`web/src/signing.ts`) before it signs. The rest of the pot comes back to that address. A phone that cannot sign, or does not within 15 seconds, holds nothing up: then the demo pays from an address it keeps for that person, as it does for the companions on the start page. Refunds go out in packets of up to ten people. Each packet stands for itself, with its own receipt, so one that fails does not hold up the others. All example families together are one transfer in and one out. If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
 
 ## Two languages
 
@@ -76,6 +77,7 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 - Someone who joined as a family cannot turn into someone who goes along. They join once more with the other link.
 - The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, our own stand-in plays the new cards, and the page says so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
+- Six people per trip can pay in with a key of their own. The token account of such a key stays open: only its phone could close it.
 - 40 trips per hour can be started from one address, 90 in ten minutes from all together.
 
 ## Run it
