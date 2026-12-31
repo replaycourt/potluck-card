@@ -5,6 +5,8 @@
 .photo { position: relative; z-index: 0; height: var(--high); aspect-ratio: var(--ratio); margin: calc(18px - var(--heads) * var(--high)) auto 0; opacity: 0; transition: opacity .25s; } .photo.there { opacity: 1; }
 .photo > div { position: absolute; } .photo img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
 .photo > .back { left: 50% !important; width: 100vw !important; margin-left: -50vw; }
+/* The shadows end where the photo ends, the sand does not: they fade out before. */
+.photo > .shadow, .photo > .shadow-front { mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
 .photo.moves > div { will-change: transform, opacity; }
 .photo .coin img { position: absolute; inset: 0; }
 .photo .ring { border-radius: 50%; background: radial-gradient(closest-side, transparent 82%, rgba(255, 236, 170, .95) 95%, #fff 97%, rgba(255, 255, 255, 0) 100%); }

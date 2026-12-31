@@ -18,7 +18,7 @@ test('the class photo has every picture it names, and no other', () => {
 test('everybody in the class photo has a time to come up, and a time to jump', () => {
   for (const name of ['page', 'phone'] as const) {
     const there = scenes[name].layers.map((l) => l.name), up = UP[name];
-    for (const who of ['back', 'cloud-1', 'cloud-2', 'shadow', 'shadow-front', 'terminal', 'terminal-paid', 'teacher-right-a', 'teacher-right-b', 'pot-back', 'green', 'green-top', 'pot-coins', 'pot-front']) assert.ok(there.includes(who), `${name}: ${who}`);
+    for (const who of ['back', 'steps', 'cloud-1', 'cloud-2', 'shadow', 'shadow-front', 'terminal', 'terminal-paid', 'teacher-right-a', 'teacher-right-b', 'pot-back', 'green', 'green-top', 'pot-coins', 'pot-front']) assert.ok(there.includes(who), `${name}: ${who}`);
     for (const who of there.filter((n) => /^row|^teacher-left/.test(n))) assert.ok(up[who]! < TAP && JUMP[who]! > TAP, `${name}: ${who}`);
     for (const who of ['pot', 'terminal', 'weber']) assert.ok(up[who]! < TAP, `${name}: ${who}`);
   }
