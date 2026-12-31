@@ -2,11 +2,11 @@ import '@fontsource-variable/parkinsans/index.css';
 import './style.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { COSTS, EACH, FAMILIES } from '../../src/core/example.ts';
+import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
-import { lang, list, said, t, usd } from './i18n.ts';
+import { lang, list, t, usd } from './i18n.ts';
 import { CompanionInvite, FamilyInvite, Mark } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { Stage } from './stage.tsx';
@@ -33,19 +33,19 @@ const Home = () => <Shell>
       <article><h3>{t('Where does a card come from?')}</h3><p>{t('You tap “I take a card”. The page then gets it from the card service Vibed and pays for it from the pot, {card} once for each card.', { card: usd(CARD_PRICE) })}</p></article>
       <article><h3>{t('How does money get onto it?')}</h3><p>{t('You fetch it from the pot, as much as the bill is. The card service takes {percent}% for that, also from the pot. After paying, the card is empty again.', { percent: LOAD_FEE_PERCENT })}</p></article>
       <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
-      <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. In the example above that is {costs} for each family, of {each}. The bank behind the card may add a small fee on some payments, such as abroad.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH) })}</p></article>
+      <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. At the end of the example above that is {costs} for each family, of {each}. The bank behind the card may add a small fee on some payments, such as abroad.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH) })}</p></article>
     </div>
     <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links to send: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href="/new">{t('Start a trip')}</a></div>
     <h2>{t('What is real here, and what is acted out')}</h2>
     <div class="real">
       <div><h3>{t('Real')}</h3><ul>
-        <li>{t('The trip itself: every tap happens on our server, and every phone on the trip sees it.')}</li>
+        <li>{t('The trip itself: everything you do happens on our server, and every phone on the trip sees it.')}</li>
         <li>{t('The calls to the card service. The cards are test cards from Vibed, a service that makes payment cards for other apps. They are made, loaded, used and frozen in the same way as cards with real money (Vibed Cards API, sandbox). If there is no room for a card there, our own server plays it, and the page says so.')}</li>
         <li>{t('The way of the money into the pot and back. These are transfers on the test network of Solana, a network for digital money: Circle’s test USDC on devnet, one thousandth of the amount shown.')}</li>
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>
-        <li>{t('The card terminal at the till. Here one tap on “Pay now” is enough.')}</li>
+        <li>{t('The card terminal at the till. Here you only press “Pay now”.')}</li>
         <li>{t('The {n} example families, Ms Weber and Mr Klein. Nobody is behind these names.', { n: FAMILIES })}</li>
         <li>{t('The waiting. With a real card it takes about a minute until fetched money is there.')}</li>
       </ul></div>
@@ -67,7 +67,7 @@ function NewTrip() {
   };
   return <Shell><form class="form" onSubmit={go}>
     <h1>{t('Start a trip')}</h1>
-    <label class="field"><span>{t('What is the trip called?')}</span><input value={name} maxLength={TRIP_MAX} autocomplete="off" placeholder={said('Class 7b at the sea')} onInput={(e) => setName(e.currentTarget.value)} /></label>
+    <label class="field"><span>{t('What is the trip called?')}</span><input value={name} maxLength={TRIP_MAX} autocomplete="off" placeholder={t(TRIP)} onInput={(e) => setName(e.currentTarget.value)} /></label>
     <label class="field"><span>{everyone ? t('How much does each person pay in?') : t('How much does each family pay in?')} <b>{usd(suggested)}</b></span><input type="range" min={1000} max={50000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
     <label class="check"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.currentTarget.checked)} /><span><b>{t('Everyone who pays in may also pay')}</b>{t('For friends. For a class trip leave this off: then only those who go along can pay.')}</span></label>
     <label class="field"><span>{t('What shall we call you?')}</span><input value={who} maxLength={NAME_MAX} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setWho(e.currentTarget.value)} /></label>
@@ -80,13 +80,13 @@ function NewTrip() {
 
 function Join({ view, known, onJoin, onStay }: { view: TripView; /** Who this phone is on the trip already, as a family. */ known?: string; onJoin(j: Joined): void; onStay(): void }) {
   const [name, setName] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
-  const key = view.everyonePays ? undefined : keyInLink(), going = view.members.filter((m) => m.goes).map((m) => said(m.name));
+  const key = view.everyonePays ? undefined : keyInLink(), going = view.members.filter((m) => m.goes).map((m) => m.name);
   const join = async (e: Event) => {
     e.preventDefault(); setBusy(true); setError(null);
     try { onJoin(await joinTrip(view.code, name, key)); } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Something went wrong. Try again.')); } finally { setBusy(false); }
   };
   return <Shell><form class="form" onSubmit={join}>
-    <h1>{said(view.name)}</h1>
+    <h1>{view.name}</h1>
     {view.settled ? <p class="lead">{t('This trip is already settled.')}</p> : <>
       <p class="lead">{key ? t('This is the link for those who go along: you can take a card and pay from the shared pot.') : view.everyonePays ? t('Everyone pays into one pot, and everyone can pay from it. What is left goes back to everyone.') : going.length ? t('All families pay into one pot and see every payment. Only {names} can pay from it. What is left goes back to everyone.', { names: list(going) }) : t('All families pay into one pot and see every payment. What is left goes back to everyone.')}</p>
       {known && <p class="news">{t('On this phone you are already on the trip as {name}. Now you join once more, as somebody who goes along.', { name: known })}</p>}
@@ -109,16 +109,16 @@ function TripPage({ code }: { code: string }) {
   useEffect(() => { if (me && !asCompanion && location.hash) history.replaceState(null, '', location.pathname + location.search); }, [me?.id, asCompanion]);
   if (gone) return <Shell><div class="form"><h1>{t('This trip has ended.')}</h1><p class="lead">{t('Trips in this demo are deleted after a while.')}</p><a class="btn" href="/new">{t('Start a new trip')}</a></div></Shell>;
   if (!view) return <Shell><p class="form lead">{online ? t('Opening the trip.') : t('No connection. Trying again.')}</p></Shell>;
-  if (!me || asCompanion) return <Join view={view} known={me ? said(me.name) : undefined} onStay={() => setStay(true)} onJoin={(j) => { remember(j); setWho(j); }} />;
+  if (!me || asCompanion) return <Join view={view} known={me?.name} onStay={() => setStay(true)} onJoin={(j) => { remember(j); setWho(j); }} />;
   const open = !view.settled && !!inviting, everyone = view.everyonePays;
   return <div class="solo">
     <p class="demo">{t('Demo with test money')}</p>
-    <header class="strip"><div><h1>{said(view.name)}</h1><p>{said(me.name)}</p></div>{!view.settled && <button type="button" aria-expanded={open} onClick={() => setInviting(!open)}>{open ? t('Close') : t('Invite')}</button>}</header>
+    <header class="strip"><div><h1>{view.name}</h1><p>{me.name}</p></div>{!view.settled && <button type="button" aria-expanded={open} onClick={() => setInviting(!open)}>{open ? t('Done') : t('Invite')}</button>}</header>
     <main class="screen">
       {!online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
       {open && <div class="invites"><FamilyInvite url={familyLink(code)} everyone={everyone} />{!everyone && who.key && <CompanionInvite url={companionLink(code, who.key)} />}</div>}
       <Phone view={view} me={me} send={(a) => act(who, a)} />
-      <footer>{view.engine === 'local' && <p class="note">{t('Right now our own copy of the card service plays the cards.')}</p>}<Switch /></footer>
+      <footer>{view.engine === 'local' && <p class="note">{t('The cards here are imitations. The card service is not part of it right now.')}</p>}<Switch /></footer>
     </main>
   </div>;
 }

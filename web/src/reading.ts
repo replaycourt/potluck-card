@@ -1,0 +1,29 @@
+// What the page works out from what the server tells it. Pure functions, no text.
+import { CARD_PRICE, loadFee, mostToLoad } from '../../src/core/ledger.ts';
+import type { TripView } from '../../src/core/protocol.ts';
+
+/**
+ * On which amount the fee of each entry was taken, or null when that cannot be told. The fee
+ * stands with the bill the money was fetched for, and that is not always as much as the bill:
+ * there is a least amount to fetch, and something may still have been on the card.
+ */
+export function feeBases(v: Pick<TripView, 'cards' | 'receipts' | 'entries'>): (number | null)[] {
+  const bases: (number | null)[] = v.entries.map(() => null);
+  for (const card of v.cards) {
+    // Every load has a receipt of what it took from the pot, the first one together with the price of the card.
+    const loads = v.receipts.filter((r) => r.kind === 'load' && r.card === card.id).map((r, i) => mostToLoad(r.cents - (i ? 0 : CARD_PRICE)));
+    if (card.loading) loads.push(card.loading);
+    const mine = v.entries.flatMap((e, i) => (e.card === card.id && e.fee ? [i] : []));
+    for (const i of [...mine.filter((i) => v.entries[i].kind === 'bill'), ...mine.filter((i) => v.entries[i].kind !== 'bill')]) {
+      let base = 0, fee = 0;
+      while (loads.length && fee < -v.entries[i].fee) { const cents = loads.shift()!; base += cents; fee += loadFee(cents); }
+      if (fee !== -v.entries[i].fee) break; // something is missing: better no amount than a wrong one
+      bases[i] = base;
+    }
+  }
+  return bases;
+}
+
+export interface Taken { id: string; holder: string }
+/** Cards that were there before the end and are not after it: they were never made, and their price has come back. */
+export const unusedCards = (before: Taken[], v: Pick<TripView, 'settled' | 'cards'>): Taken[] => (v.settled ? before.filter((b) => !v.cards.some((c) => c.id === b.id)) : []);

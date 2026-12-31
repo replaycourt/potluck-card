@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_BILL, MAX_CARDS, MAX_PAY, mayAct, MIN_BILL, MIN_LOAD, mostToLoad, ownCard, partSoFar, toLoad, whereItWent } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_BILL, MAX_CARDS, MAX_PAY, mayAct, MIN_BILL, MIN_LOAD, mostToLoad, ownCard, partSoFar, TAKE_COST, toLoad, whereItWent } from '../../src/core/ledger.ts';
 import { SHOPS } from '../../src/core/example.ts';
-import { offered, type Action, type PublicCard, type PublicMember, type Receipt, type TripView } from '../../src/core/protocol.ts';
+import { mayUnfreeze, offered, type Action, type PublicCard, type PublicMember, type Receipt, type TripView } from '../../src/core/protocol.ts';
 import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
@@ -36,7 +36,7 @@ export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMem
       : <>
         <div class="none">{t('No card yet')}</div>
         {can.take ? <><button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'take' })}>{t('I take a card')}</button><p class="price">{t('It costs {card} once, paid from the pot.', { card: usd(CARD_PRICE) })}</p></>
-          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A trip has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? t('For a card, {amount} more has to come into the pot first.', { amount: usd(view.needed) }) : null}</p>}
+          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A trip has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? t('A card and the first money on it take at least {least} from the pot. {amount} of that is still missing.', { least: usd(TAKE_COST), amount: usd(view.needed) }) : null}</p>}
       </>}
   </div>;
 }
@@ -49,8 +49,6 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
   const cents = readAmount(sum), ok = cents !== null && cents >= MIN_BILL && cents <= MAX_BILL, need = ok ? toLoad(card, cents) : 0, enough = ok && !need;
   const most = mostToLoad(view.pot), moving = card.loading > 0, waiting = moving || card.checking;
   const news = cardNews(view, card, me.id);
-  // Somebody else froze it because this phone was gone: whoever holds it now cannot undo that.
-  const mineToUndo = !card.frozen || !card.frozenBy || card.frozenBy === me.id;
   const pay = (look: string, text: string) => <button type="button" class={`btn ${look}`} disabled={on.busy || !card.can.shop} onClick={() => on.run({ do: 'shop', merchant: unsaid(what.trim()) || 'Bill', cents: cents! })}>{text}</button>;
   return <>
     {news && <p class={`news ${card.frozen ? 'cold' : ''}`} role="status">{news}</p>}
@@ -62,15 +60,15 @@ function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: 
       {sum.trim() !== '' && !ok ? <p class="note">{t('Pick an amount between $0.50 and $5,000.')}</p>
         : card.frozen ? enough && pay('soft', t('Try to pay all the same'))
         : enough ? <><p class="note">{t('Now hold your phone to the card terminal.')}</p>{pay('big', t('Pay {amount} now', { amount: usd(cents) }))}</>
-        : need > 0 && loadCost(need) > view.pot ? <p class="note">{most >= MIN_LOAD ? t('That is more than there is in the pot. It is enough for a bill of up to {amount}.', { amount: usd(card.balance + most) }) : t('There is too little left in the pot to fetch money for that.')}</p>
+        : need > 0 && loadCost(need) > view.pot ? <p class="note">{most >= MIN_LOAD ? t('The pot is not enough for that. {percent}% is added to whatever is fetched, so it is enough for a bill of up to {amount}.', { percent: LOAD_FEE_PERCENT, amount: usd(card.balance + most) }) : t('There is too little left in the pot to fetch money for that.')}</p>
         : <>
           <button type="button" class="btn big" disabled={on.busy || !need || !card.can.load} onClick={() => on.run({ do: 'load', cents: cents! })}>{need ? t('Fetch {amount} onto the card', { amount: usd(need) }) : t('Fetch the money from the pot')}</button>
           <p class="price">{need ? t('The card service takes {percent}% for that: {fee}, also from the pot.', { percent: LOAD_FEE_PERCENT, fee: usd(loadFee(need)) }) : t('The card service takes {percent}% for that, also from the pot.', { percent: LOAD_FEE_PERCENT })}</p>
           {need > 0 && need > cents! - card.balance && <p class="note">{t('Less than {amount} cannot be fetched. What is left over stays on the card for the next bill.', { amount: usd(need) })}</p>}
         </>}
     </form>}
-    {card.frozen && !mineToUndo && <p class="note">{t('Only the others can unfreeze it, or report it as lost.')}</p>}
-    {!waiting && card.can.freeze && mineToUndo && <button type="button" class="btn line" disabled={on.busy} onClick={() => on.run({ do: 'freeze', card: card.id, on: !card.frozen })}>{card.frozen ? t('Unfreeze my card') : t('Freeze my card')}</button>}
+    {card.frozen && !mayUnfreeze(card, me.id) && <p class="note">{t('Only the others can unfreeze it, or report it as lost.')}</p>}
+    {!waiting && offered(view, me.id).freeze && <button type="button" class="btn line" disabled={on.busy} onClick={() => on.run({ do: 'freeze', card: card.id, on: !card.frozen })}>{card.frozen ? t('Unfreeze my card') : t('Freeze my card')}</button>}
   </>;
 }
 
@@ -84,9 +82,9 @@ export function OtherCard({ view, me, card, on, brief }: { view: TripView; me: P
     {!brief && card.loading > 0 && <p>{t('{amount} is on its way to it.', { amount: usd(card.loading) })}</p>}
     {news && !(brief && card.frozen) && <p>{news}</p>}
     {sure && lose ? <>
-      <p>{card.balance ? t('Is the card really lost? Then it is closed for good, and the {amount} on it is lost for everyone.', { amount: usd(card.left) }) : t('Is the card really lost? Then it is closed for good.')}</p>
+      <p>{card.left ? t('Is the card really lost? Then it is closed for good, and the {amount} on it is lost for everyone.', { amount: usd(card.left) }) : t('Is the card really lost? Then it is closed for good.')}</p>
       <div class="two"><button type="button" class="btn soft" disabled={on.busy} onClick={async () => { await on.run({ do: 'lose', card: card.id }); setSure(false); }}>{t('Yes, it is lost')}</button><button type="button" class="btn soft" onClick={() => setSure(false)}>{t('No')}</button></div>
-    </> : !freeze ? null : !card.frozen ? <><p>{t('If {name} loses the phone:', { name: said(name) })}</p>{tap(t('Freeze the card'), { do: 'freeze', card: card.id, on: true })}</>
+    </> : !freeze ? null : !card.frozen ? <><p>{t('If {name} loses the phone:', { name })}</p>{tap(t('Freeze the card'), { do: 'freeze', card: card.id, on: true })}</>
       : <><p>{t('Is the phone back?')}</p>{tap(t('Unfreeze the card'), { do: 'freeze', card: card.id, on: false })}{lose && <><p>{t('Is it still gone? Only this closes the card for good:')}</p><button type="button" class="btn line" onClick={() => setSure(true)}>{t('Report the card as lost')}</button></>}</>}
   </div>;
 }
@@ -131,7 +129,7 @@ export function Companion({ view, me, send, label }: { view: TripView; me: Publi
 function ReceiptLink({ receipt }: { receipt?: Receipt }) {
   if (!receipt) return null;
   if (receipt.signature) return <a class="receipt" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See the receipt')}</a>;
-  return <span class="receipt">{receipt.state === 'sending' ? t('On its way') : t('Test money: nothing was really sent')}</span>;
+  return <span class="receipt">{receipt.state === 'sending' ? t('On its way') : t('Test money: nothing was really sent.')}</span>;
 }
 
 function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Send }) {
@@ -177,7 +175,7 @@ function People({ view, me }: { view: TripView; me: PublicMember }) {
   const people = view.members.filter((m) => !m.example), examples = view.members.filter((m) => m.example), paid = view.members.filter((m) => m.paid).length;
   const row = (key: string, name: string, cents: number) => <li key={key}><span>{name}</span><span>{cents ? usd(cents) : t('not yet')}</span></li>;
   return <details class="people"><summary>{t('Who has paid in: {n}', { n: paid })}</summary><ul>
-    {people.filter((m) => !m.goes || m.paid || view.everyonePays).map((m) => row(m.id, m.id === me.id ? t('You') : said(m.name), m.paid))}
+    {people.filter((m) => !m.goes || m.paid || view.everyonePays).map((m) => row(m.id, m.id === me.id ? t('You') : m.name, m.paid))}
     {examples.length > 0 && row('examples', t('{n} example families', { n: examples.length }), examples.reduce((s, m) => s + m.paid, 0))}
   </ul></details>;
 }
@@ -185,7 +183,7 @@ function People({ view, me }: { view: TripView; me: PublicMember }) {
 /** The whole screen of one person on a real phone, in the order in which they need it. */
 export function Phone({ view, me, send }: { view: TripView; me: PublicMember; send: Send }) {
   const before = useBefore(view), may = mayAct(view, me), acts = may && !view.settled;
-  const going = view.members.filter((m) => m.goes).map((m) => said(m.name));
+  const going = view.members.filter((m) => m.goes).map((m) => m.name);
   const pot = <section class="potpart"><h2>{t('In the pot: {amount}', { amount: usd(view.pot) })}</h2>{view.entries.length > 0 && <Pot view={view} />}</section>;
   const left: ComponentChildren = view.settled && view.cards.map((c) => { const text = afterwards(view, c, me.id); return text && <p key={c.id} class="news">{text}</p>; });
   return <>

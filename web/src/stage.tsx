@@ -3,15 +3,17 @@ import type { ComponentChildren } from 'preact';
 import { BACK, BUS, COSTS, EACH, FAMILIES, HOTEL, SPENT, COMPANIONS, TRIP } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, ownCard } from '../../src/core/ledger.ts';
 import type { Action, Entry, PublicMember, TripView } from '../../src/core/protocol.ts';
-import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo } from './api.ts';
-import { list, of, said, t, usd } from './i18n.ts';
+import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo, type PageView } from './api.ts';
+import { list, of, t, usd } from './i18n.ts';
 import { afterwards, Amount, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
 import { Companion, OtherCard, useSend } from './phone.tsx';
 
+/** Ms Weber and Mr Klein, in the language of the page. */
+const NAMES = COMPANIONS.map((name) => t(name));
 const nobody = (name: string, seat: number): PublicMember => ({ id: `g${seat}`, name, seat, paid: 0, goes: true, left: 0, back: 0, keeps: 0, lost: 0 });
 /** What the start page shows before anybody has tapped: both companions, nobody has paid in, and nothing was asked of the server. */
-const PICTURE: TripView = {
-  code: '', name: TRIP, suggested: EACH, everyonePays: false, demo: true, members: COMPANIONS.map(nobody), pot: 0, fees: 0, cards: [], purchases: [], entries: [], receipts: [],
+const PICTURE: PageView = {
+  code: '', name: t(TRIP), suggested: EACH, everyonePays: false, demo: true, members: NAMES.map(nobody), pot: 0, fees: 0, cards: [], purchases: [], entries: [], receipts: [],
   settled: false, settling: false, notice: null, can: { pay: false, take: false, settle: false, seed: false }, needed: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
 };
 
@@ -25,7 +27,7 @@ interface Step {
   do?: Action; done?(view: TripView): boolean;
 }
 const fee = (bill: { cents: number }) => usd(loadFee(bill.cents));
-const cardOf = (v: TripView, who: 0 | 1) => { const m = v.members.find((x) => x.name === COMPANIONS[who]); return m && ownCard(v, m.id); };
+const cardOf = (v: TripView, who: 0 | 1) => { const m = v.members.find((x) => x.name === NAMES[who]); return m && ownCard(v, m.id); };
 const hasCard = (who: 0 | 1) => (v: TripView) => !!cardOf(v, who);
 const loaded = (who: 0 | 1, bill: { cents: number }) => (v: TripView) => (cardOf(v, who)?.balance ?? 0) >= bill.cents;
 const paid = (who: 0 | 1) => (v: TripView) => v.purchases.some((p) => p.approved && p.card === cardOf(v, who)?.id);
@@ -55,31 +57,34 @@ export function Stage() {
   const [mode, setMode] = useState<'story' | 'free'>('story');
   const [demo, setDemo] = useState<Demo | null>(null), [round, setRound] = useState(0);
   const { view, gone, online } = useTrip(demo?.code ?? null);
-  const now = view ?? PICTURE;
-  const again = (to: 'story' | 'free') => { setDemo(null); setMode(to); setRound(round + 1); };
+  const now = demo && view?.code === demo.code ? view : PICTURE;
+  // A trip that is ready only after somebody has gone on to something else belongs to nobody any more.
+  const current = useRef(round), keep = (d: Demo) => { if (current.current === round) setDemo(d); };
+  const again = (to: 'story' | 'free') => { setDemo(null); setMode(to); setRound(current.current = round + 1); };
   return <section class="stage" aria-label={t('How it works')}>
-    {mode === 'story' ? <Story key={round} demo={demo} setDemo={setDemo} view={now} gone={gone} onFree={() => again('free')} onAgain={() => again('story')} />
-      : <Free key={round} demo={demo} setDemo={setDemo} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}
+    {mode === 'story' ? <Story key={round} demo={demo} setDemo={keep} view={now} gone={gone} onFree={() => again('free')} onAgain={() => again('story')} />
+      : <Free key={round} demo={demo} setDemo={keep} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}
     {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
-    {demo && view?.engine === 'local' && <p class="aside">{t('Right now our own copy of the card service plays the cards.')}</p>}
+    {demo && view?.engine === 'local' && <p class="aside">{t('The cards here are imitations. The card service is not part of it right now.')}</p>}
     {demo && view?.potAddress && view.chain === 'devnet' && <p class="aside"><a href={`https://explorer.solana.com/address/${view.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('See this pot on the test network (Solana devnet)')}</a></p>}
   </section>;
 }
 
-interface Part { demo: Demo | null; setDemo(d: Demo | null): void; view: TripView; gone: boolean; onAgain(): void }
+interface Part { demo: Demo | null; setDemo(d: Demo): void; view: PageView; gone: boolean; onAgain(): void }
 const failure = (e: unknown) => (e instanceof ApiFailure ? e.message : t('Something went wrong. Try again.'));
 
 function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree(): void }) {
   const [n, setN] = useState(0), [furthest, setFurthest] = useState(0);
   const [asked, setAsked] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
-  const shots = useRef<TripView[]>([]), pot = useRef<HTMLDivElement>(null), cards = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
-  const [flight, setFlight] = useState<{ text: string; from: DOMRect; to: DOMRect; held: TripView } | null>(null), [landing, setLanding] = useState(false);
+  const shots = useRef<PageView[]>([]), pot = useRef<HTMLDivElement>(null), cards = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
+  const [flight, setFlight] = useState<{ text: string; from: DOMRect; to: DOMRect; held: PageView } | null>(null), [landing, setLanding] = useState(false);
   // On most screens text and scene fit only without what stands above them: the story takes the place it needs.
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { const box = top.current?.parentElement?.getBoundingClientRect(); if (n && box && (box.top < 0 || box.bottom > innerHeight)) top.current!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }, [n]);
   const live = n === furthest, step = STEPS[n], end = n === LAST;
-  if (live && !flight) shots.current[n] = view;
+  // Kept for "Back": the step as its text tells it, so nothing of what its button does.
+  if (live && !flight && !asked && !step.done?.(view)) shots.current[n] = view;
   const shown = flight ? flight.held : live ? view : shots.current[n];
   let k = n - 1;
   while (k > 0 && JSON.stringify(shots.current[k]?.entries) === JSON.stringify(shown.entries)) k--;
@@ -101,7 +106,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   const go = async () => {
     setNote(null);
     if (!live) { setN(n + 1); return; }
-    if (!step.done) { setN(n + 1); setFurthest(n + 1); return; }
+    if (!step.done || step.done(view)) { setN(n + 1); setFurthest(n + 1); return; } // done already: only the answer got lost
     setAsked(true); setBusy(true);
     try {
       if (!demo) setDemo(await startDemo());
@@ -116,7 +121,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   const sends = [useSend((a) => act(demo!.who[0], a)), useSend((a) => act(demo!.who[1], a))], wrong = note ?? sends[0].error ?? sends[1].error;
 
   const phone = (who: 0 | 1) => {
-    const me = shown.members.find((m) => m.name === COMPANIONS[who])!, other = (1 - who) as 0 | 1, own = cardOf(shown, who), theirs = cardOf(shown, other), bill = BILLS[who], turn = step.on === who;
+    const me = shown.members.find((m) => m.name === NAMES[who])!, other = (1 - who) as 0 | 1, own = cardOf(shown, who), theirs = cardOf(shown, other), bill = BILLS[who], turn = step.on === who;
     return <section key={who} class={`box phone1 ${n === 0 ? 'off' : ''} ${turn ? 'turn' : ''}`} aria-label={t('{of} phone', { of: of(me.name) })}>
       <h2>{t('{of} phone', { of: of(me.name) })}</h2>
       {own ? <PCard card={own} title={t('{of} card', { of: of(me.name) })} box={cards[who]} /> : <div class="none">{t('No card yet')}</div>}
@@ -132,7 +137,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
         : n > 0 && !end && !own && <button type="button" class="btn soft" onClick={() => setNote(t('That would work too. In this story Ms Weber goes first, and Mr Klein has his turn later.'))}>{TAKE}</button>}
     </section>;
   };
-  const asking = step.on === undefined ? '' : stop ? t('{of} card is frozen. To go on, unfreeze it on {other} phone.', { of: of(COMPANIONS[step.on]), other: of(COMPANIONS[1 - step.on]) }) : t('Tap the yellow button on {of} phone.', { of: of(COMPANIONS[step.on]) });
+  const asking = step.on === undefined ? '' : stop ? t('{of} card is frozen. To go on, unfreeze it on {other} phone.', { of: of(NAMES[step.on]), other: of(NAMES[1 - step.on]) }) : t('Tap the yellow button on {of} phone.', { of: of(NAMES[step.on]) });
   return <>
     <div class="tell" ref={top}>
       <div aria-live="polite"><small>{t('How it works: {n} of {all}', { n: n + 1, all: STEPS.length })}</small><h2>{step.h}</h2><p>{wrong ?? (slow && (busy || moving || paying) ? t('The test service is slow right now. It goes on by itself.') : step.p)}</p></div>
@@ -156,8 +161,8 @@ function Flying({ text, from, to, landing }: { text: string; from: DOMRect; to: 
   return <div class="fly" aria-hidden="true" style={{ left: `${x}px`, top: `${y}px`, transform: landing ? `translate(${tx - x}px, ${ty - y}px)` : 'none' }}>{text}</div>;
 }
 
-function Scene({ view, before, glass, children }: { view: TripView; before?: Entry[]; glass?: { current: HTMLDivElement | null }; children: ComponentChildren }) {
-  const going = view.members.filter((m) => m.goes).map((m) => said(m.name)), has = view.entries.length > 0, back = view.members.find((m) => m.example)?.back ?? 0;
+function Scene({ view, before, glass, children }: { view: PageView; before?: Entry[]; glass?: { current: HTMLDivElement | null }; children: ComponentChildren }) {
+  const going = view.members.filter((m) => m.goes).map((m) => m.name), has = view.entries.length > 0, back = view.members.find((m) => m.example)?.back ?? 0;
   return <div class="scene">
     <section class="box pot1" aria-label={t('The shared pot')}>
       <h2>{t('The shared pot')}</h2>
@@ -184,7 +189,7 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
   const [error, setError] = useState<string | null>(null), before = useBefore(view), ready = !!demo && view.entries.length > 0;
   const start = () => { setError(null); startDemo().then(setDemo, (e) => setError(failure(e))); };
   useEffect(start, []);
-  const others = view.members.filter((m) => !m.example && !COMPANIONS.includes(m.name)).map((m) => said(m.name));
+  const others = view.members.filter((m) => !m.example && !NAMES.includes(m.name)).map((m) => m.name);
   return <>
     <div class="tell">
       <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This trip has ended.') : view.settled ? t('The trip is over.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
@@ -196,7 +201,7 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
     </div>
     <Scene view={view} before={before}>
       {([0, 1] as const).map((who) => {
-        const me = view.members.find((m) => m.name === COMPANIONS[who])!;
+        const me = view.members.find((m) => m.name === NAMES[who])!;
         return <section key={`${demo?.code}${who}`} class={`box phone1 ${ready ? '' : 'off'}`} aria-label={t('{of} phone', { of: of(me.name) })}>
           <h2>{t('{of} phone', { of: of(me.name) })}</h2>
           {!ready ? <div class="none">{t('No card yet')}</div>

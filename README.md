@@ -69,7 +69,7 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 
 - Up to 40 people, three cards and 100 payments per trip, $500 per person and $5,000 per bill. Trips are deleted after 48 hours, or 6 hours after they were settled.
 - The card terminal is acted out: a tap on "Pay now" stands for it. In the sandbox fetched money arrives within seconds; with a real card it takes about a minute.
-- Unfreezing is open to everyone who goes along, also on the phone whose card was frozen. The page does not offer it there, but the server does not forbid it: whoever holds such a phone could join again with the link anyway. Against a phone that stays gone, only reporting the card as lost helps.
+- A card that somebody else froze cannot be unfrozen from its own phone. But whoever holds an unlocked phone with the link for people who go along could join once more under another name. So against a phone that stays gone, only reporting the card as lost helps.
 - Someone who joined as a family cannot turn into someone who goes along. They join once more with the other link.
 - The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, our own stand-in plays the new cards, and the page says so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.

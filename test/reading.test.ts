@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../src/core/ledger.ts';
+import type { Receipt } from '../src/core/protocol.ts';
+import { feeBases, unusedCards } from '../web/src/reading.ts';
+
+/** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
+function trip() {
+  const l = L.newLedger(), receipts: Receipt[] = [];
+  L.addMember(l, 'a', 'Ann', { goes: true }); L.addMember(l, 'b', 'Ben', { goes: true }); L.addMember(l, 'k', 'Kim'); L.pay(l, 'k', 50_000);
+  const land = (card: string) => {
+    const c = L.cardOf(l, card), first = c.status === 'issuing', { cents } = l.loads.findLast((x) => x.card === card)!;
+    L.landLoad(l, card); L.observe(l, card, { balance: c.balance + cents, frozen: false });
+    receipts.push({ id: `r${receipts.length}`, kind: 'load', state: 'offline', card, cents: L.loadCost(cents) + (first ? L.CARD_PRICE : 0) });
+  };
+  let n = 0;
+  const buy = (card: string, cents: number) => { const c = L.cardOf(l, card); L.observe(l, card, { balance: c.balance - cents, frozen: false }, [...l.purchases.filter((p) => p.card === card), { id: `p${++n}`, merchant: 'Shop', cents, approved: true }]); };
+  return { l, receipts, land, buy, view: () => ({ cards: l.cards as any[], receipts, entries: L.entries(l) }) };
+}
+
+test('the fee of a small bill was taken on what had to be fetched, not on the bill', () => {
+  const { l, land, buy, view } = trip();
+  L.take(l, 'a', 'c1'); L.load(l, 'c1', 600);
+  const bases = () => { const v = view(), b = feeBases(v); return v.entries.map((e, i) => [e.kind, e.cents, e.fee, b[i]]).slice(1); };
+  assert.deepEqual(bases(), [['card', -2010, 0, null], ['load', -1000, -30, 1000]], 'also while it is on its way');
+  land('c1'); buy('c1', 600);
+  assert.deepEqual(bases(), [['card', -2010, 0, null], ['load', -400, 0, null], ['bill', -600, -30, 1000]]);
+  L.load(l, 'c1', 5000); land('c1'); buy('c1', 5000);
+  assert.deepEqual(bases().at(-1), ['bill', -5000, -138, 4600], 'something was still on the card');
+  L.load(l, 'c1', 2000); land('c1'); L.close(l, 'c1', 'lost', 'b');
+  assert.deepEqual(bases().at(-1), ['lost', -2000, -60, 2000]);
+});
+
+test('whatever happens on two cards: each fee names the loads it was taken on', () => {
+  let x = 7; const rnd = (n: number) => (x = (x * 48271) % 2147483647) % n;
+  let named = 0;
+  for (let round = 0; round < 300; round++) {
+    const { l, land, buy, view } = trip();
+    L.take(l, 'a', 'c1'); L.take(l, 'b', 'c2');
+    for (let i = 0; i < 14; i++) {
+      const c = l.cards[rnd(2)];
+      if (c.loading) land(c.id); else if (c.balance >= 50 && rnd(2)) buy(c.id, 50 + rnd(c.balance - 49));
+      else if (L.toLoad(c, 50 + rnd(6000))) try { L.load(l, c.id, 50 + rnd(6000)); } catch { /* the pot is not enough */ }
+    }
+    if (rnd(3) === 0) L.close(l, 'c1', 'lost', 'b');
+    const v = view(), bases = feeBases(v);
+    for (const card of ['c1', 'c2']) {
+      const bills = l.purchases.filter((p) => p.card === card).map((p) => l.seen[p.id]), loads = l.loads.filter((y) => y.card === card);
+      const sum = (from: number, to: number) => loads.reduce((s, y) => s + (y.at > from && y.at < to ? y.cents : 0), 0);
+      let from = 0, k = 0;
+      v.entries.forEach((e, i) => {
+        if (e.card !== card || e.kind === 'card') return;
+        if (e.kind === 'bill') { assert.equal(bases[i], sum(from, bills[k]) || null); from = bills[k++]; } else assert.equal(bases[i], e.fee ? sum(bills.at(-1) ?? 0, Infinity) : null);
+        if (bases[i]) named++;
+      });
+    }
+  }
+  assert.ok(named > 900, String(named));
+});
+
+test('a receipt is missing: no amount rather than a wrong one', () => {
+  const { l, receipts, land, buy, view } = trip();
+  L.take(l, 'a', 'c1'); L.load(l, 'c1', 3000); land('c1'); buy('c1', 3000); L.load(l, 'c1', 5000); land('c1'); buy('c1', 5000);
+  receipts.shift();
+  assert.deepEqual(feeBases(view()).filter((b) => b !== null), []);
+});
+
+test('cards that were never made are known from before the end', () => {
+  const { l } = trip();
+  L.take(l, 'a', 'c1'); L.take(l, 'b', 'c2'); L.load(l, 'c1', 1000); L.landLoad(l, 'c1');
+  const before = l.cards.map(({ id, holder }) => ({ id, holder }));
+  assert.deepEqual(unusedCards(before, { settled: false, cards: l.cards as any[] }), []);
+  L.settle(l);
+  assert.deepEqual(unusedCards(before, { settled: true, cards: l.cards as any[] }), [{ id: 'c2', holder: 'b' }]);
+});

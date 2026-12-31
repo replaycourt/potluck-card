@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Ref } from 'preact';
 import qrcode from 'qrcode-generator';
-import { LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
+import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import type { Entry, PublicCard, PublicMember, TripView } from '../../src/core/protocol.ts';
+import type { PageView } from './api.ts';
 import { of, said, signed, t, to, usd } from './i18n.ts';
+import { feeBases } from './reading.ts';
 
 const INK = '#10302B';
 
@@ -48,14 +50,13 @@ function payers(view: TripView, e: Entry): string {
 export function Pot({ view, glass }: { view: TripView; glass?: Ref<HTMLDivElement> }) {
   const paid = paidIn(view), away = paid - view.pot, n = view.members.filter((m) => m.paid > 0).length;
   const part = view.pot / Math.max(1, n), about = !Number.isInteger(part), step = part >= 1000 ? 100 : 1, each = about ? Math.round(part / step) * step : part;
-  const onCards = view.cards.some((c) => !c.closed && c.left > 0);
   const per = view.everyonePays ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
   return <div class="glass" ref={glass}>
     {!paid ? <div class="away" style={{ flexGrow: 1 }}><b>{t('Still empty')}</b></div>
       : view.settled ? <div class="away" style={{ flexGrow: 1 }}><b>{view.settling ? t('Empty: what was left is on its way back.') : view.everyonePays ? t('Empty: what was left is back with everyone.') : t('Empty: what was left is back with the families.')}</b></div>
       : <>
         {view.pot > 0 && <div class="here" style={{ flexGrow: view.pot }}><b>{t('Left: {amount}', { amount: usd(view.pot) })}</b><span>{per}</span></div>}
-        {away > 0 && <div class="away" style={{ flexGrow: away }}><b>{t(onCards ? 'Not in the pot any more: {amount}' : 'Spent: {amount}', { amount: usd(away) })}</b></div>}
+        {away > 0 && <div class="away" style={{ flexGrow: away }}><b>{t('Not in the pot any more: {amount}', { amount: usd(away) })}</b></div>}
       </>}
   </div>;
 }
@@ -73,6 +74,8 @@ function say(view: TripView, e: Entry): { text: string; by?: string } {
     case 'back': return { text: t('Back to everyone'), by: e.each ? (view.everyonePays ? t('{each} per person', { each: usd(e.each) }) : t('{each} per family', { each: usd(e.each) })) : undefined };
   }
 }
+/** The fee, and on what it was taken where that is not the amount beside it. */
+const feeText = (e: Entry, base: number | null, plain: string) => (base === null || base === -e.cents ? plain : t('Fee, {percent}% of {amount}', { percent: LOAD_FEE_PERCENT, amount: usd(base) }));
 const same = (a: Entry, b: Entry) => JSON.stringify(a) === JSON.stringify(b);
 const isNew = (e: Entry, before?: Entry[]) => !!before && !before.some((x) => same(x, e));
 
@@ -85,19 +88,20 @@ export function useBefore(view: TripView): Entry[] | undefined {
 }
 
 /** The sum beside the pot: every amount that made it what it is, in as few lines as possible. */
-export function Tally({ view, before }: { view: TripView; before?: Entry[] }) {
-  const list = view.entries, cards = list.filter((e) => e.kind === 'card'), bills = list.filter((e) => e.kind === 'bill'), many = bills.length > 3;
+export function Tally({ view, before }: { view: PageView; before?: Entry[] }) {
+  const list = view.entries, bases = feeBases(view), unused = view.unused?.length ?? 0, cards = list.filter((e) => e.kind === 'card'), bills = list.filter((e) => e.kind === 'bill'), many = bills.length > 3;
   const add = (all: Entry[], what: 'cents' | 'fee') => all.reduce((s, e) => s + e[what], 0);
   const row = (key: string, text: string, cents: number, fresh: boolean) => <div key={key} class={fresh ? 'fresh' : ''}><span>{text}</span><span>{signed(cents)}</span></div>;
   const two = (e: Entry, i: number) => [
     e.cents !== 0 && row(`${i}`, say(view, e).text, e.cents, isNew(e, before)),
-    e.fee !== 0 && row(`${i}f`, t('Fee for that, {percent}%', { percent: LOAD_FEE_PERCENT }), e.fee, isNew(e, before)),
+    e.fee !== 0 && row(`${i}f`, feeText(e, bases[i], t('Fee for that, {percent}%', { percent: LOAD_FEE_PERCENT })), e.fee, isNew(e, before)),
   ];
   return <div class="tally">
     {!list.length && row('none', t('paid in'), 0, false)}
     {list.filter((e) => e.kind === 'in').map((e) => row('in', payers(view, e), e.cents, isNew(e, before)))}
-    {cards.length > 0 && row('cards', cards.length === 1 ? t('1 card') : t('{n} cards', { n: cards.length }), add(cards, 'cents'), cards.some((e) => isNew(e, before)))}
-    {many && [row('bills', t('{n} payments', { n: bills.length }), add(bills, 'cents'), bills.some((e) => isNew(e, before))), row('fees', t('Fees for that, {percent}%', { percent: LOAD_FEE_PERCENT }), add(bills, 'fee'), bills.some((e) => isNew(e, before)))]}
+    {cards.length + unused > 0 && row('cards', cards.length + unused === 1 ? t('1 card') : t('{n} cards', { n: cards.length + unused }), add(cards, 'cents') - unused * CARD_PRICE, cards.some((e) => isNew(e, before)))}
+    {unused > 0 && row('unused', unused === 1 ? t('1 card never used, back in the pot') : t('{n} cards never used, back in the pot', { n: unused }), unused * CARD_PRICE, true)}
+    {many && [row('bills', t('{n} payments', { n: bills.length }), add(bills, 'cents'), bills.some((e) => isNew(e, before))), row('fees', t('Fees for that'), add(bills, 'fee'), bills.some((e) => isNew(e, before)))]}
     {list.map((e, i) => (e.kind === 'in' || e.kind === 'card' || e.kind === 'back' || (many && e.kind === 'bill') ? null : two(e, i)))}
     {list.filter((e) => e.kind === 'back').map((e) => row('back', t('back to everyone'), e.cents, isNew(e, before)))}
     {list.length > 1 && <div class="now"><span>{t('in the pot')}</span><span>{usd(view.pot)}</span></div>}
@@ -105,14 +109,17 @@ export function Tally({ view, before }: { view: TripView; before?: Entry[] }) {
 }
 
 /** The list on the phones: every amount in the order in which it happened, each with its fee. */
-export function List({ view, before, total }: { view: TripView; before?: Entry[]; /** Ends with what is in the pot. */ total?: boolean }) {
+export function List({ view, before, total }: { view: PageView; before?: Entry[]; /** Ends with what is in the pot. */ total?: boolean }) {
+  const bases = feeBases(view), end = view.entries.findIndex((e) => e.kind === 'back');
+  const unused = view.unused?.map((c) => <li key={c.id} class="fresh"><p><span>{t('Card for {name}', { name: to(nameOf(view, c.holder)) })}</span><span>{signed(-CARD_PRICE)}</span></p><p class="fee"><span>{t('never used, back in the pot')}</span><span>{usd(CARD_PRICE)}</span></p></li>);
   return <>
     <ul class="feed list">
-      {view.entries.map((e, i) => { const { text, by } = say(view, e); return <li key={i} class={isNew(e, before) ? 'fresh' : ''}>
+      {view.entries.map((e, i) => { const { text, by } = say(view, e); return <>{i === end && unused}<li key={i} class={isNew(e, before) ? 'fresh' : ''}>
         <p><span>{text}</span>{e.cents !== 0 && <span>{signed(e.cents)}</span>}</p>
         {by && <small>{by}</small>}
-        {e.fee !== 0 && <p class="fee"><span>{t('Fee, {percent}%', { percent: LOAD_FEE_PERCENT })}</span><span>{signed(e.fee)}</span></p>}
-      </li>; })}
+        {e.fee !== 0 && <p class="fee"><span>{feeText(e, bases[i], t('Fee, {percent}%', { percent: LOAD_FEE_PERCENT }))}</span><span>{signed(e.fee)}</span></p>}
+      </li></>; })}
+      {end < 0 && unused}
     </ul>
     {total && view.entries.length > 1 && <p class="total"><span>{t('In the pot now')}</span><span>{usd(view.pot)}</span></p>}
   </>;
@@ -132,30 +139,33 @@ export function PCard({ card, title, box }: { card: PublicCard; title: string; b
 export function cardNews(view: TripView, card: PublicCard, me?: string): string | null {
   const own = card.holder === me, whose = own ? t('your') : of(holderOf(view, card).name), amount = usd(card.left);
   if (card.closed) {
-    const by = said(nameOf(view, card.lostBy)), what = card.closed === 'gone' ? (own ? t('Your card does not work any more.') : t('{of} card does not work any more.', { of: whose }))
+    const by = nameOf(view, card.lostBy), what = card.closed === 'gone' ? (own ? t('Your card does not work any more.') : t('{of} card does not work any more.', { of: whose }))
       : own ? t('{by} reported your card as lost. It is closed for good.', { by }) : card.lostBy === me ? t('You reported {of} card as lost. It is closed for good.', { of: whose }) : t('{by} reported {of} card as lost. It is closed for good.', { by, of: whose });
     return [what, card.notice && t(card.notice), card.left ? t('The {amount} on it is lost for everyone.', { amount }) : t('There was no money on it.')].filter(Boolean).join(' ');
   }
   if (card.checking) return own ? t('We are asking the card service about your card. Until the answer is there, nobody can pay with it.') : t('We are asking the card service about {of} card. Until the answer is there, nobody can pay with it.', { of: whose });
   if (card.frozen) {
-    const by = said(nameOf(view, card.frozenBy));
+    const by = nameOf(view, card.frozenBy);
     if (own) return card.frozenBy === me ? t('You froze your card. Nobody can pay with it.') : by ? t('{by} froze your card. Nobody can pay with it.', { by }) : t('Your card is frozen. Nobody can pay with it.');
     return card.frozenBy === me ? t('You froze {of} card. Nobody can pay with it.', { of: whose }) : by ? t('{by} froze {of} card. Nobody can pay with it.', { by, of: whose }) : t('{of} card is frozen. Nobody can pay with it.', { of: whose });
   }
   return card.notice ? t(card.notice) : null;
 }
 
-/** Whose the money is that is still on a card when the trip ends. It cannot go back into the pot. */
+/** Whose the money is that is still on a card when the trip ends, and what can be done with it: there is no way back into the pot. */
 export function leftover(view: TripView, card: PublicCard, me?: string): string | null {
   if (card.closed || !card.left) return null;
-  const own = card.holder === me, name = said(holderOf(view, card).name), values = { amount: usd(card.left), of: own ? t('your') : of(name), name, owes: usd(card.owes) };
-  if (card.owes >= card.left) return t('{amount} is still on {of} card. It cannot go back into the pot, but it belongs to everyone who paid in.', values);
-  if (card.owes) return t('{amount} is still on {of} card and cannot go back into the pot. {owes} of it belongs to the others.', values);
-  return own ? t('{amount} is still on your card and cannot go back into the pot. It is part of what you get back.', values) : t('{amount} is still on {of} card and cannot go back into the pot. It is part of what {name} gets back.', values);
+  const own = card.holder === me, name = holderOf(view, card).name, amount = usd(card.left);
+  return [
+    own ? t('{amount} is still on your card.', { amount }) : t('{amount} is still on {of} card.', { amount, of: of(name) }),
+    t('Money does not go back from a card into the pot.'),
+    card.owes < card.left && (own ? t('It counts as part of what you get back.') : t('It counts as part of what {name} gets back.', { name })),
+    card.owes > 0 && card.owes < card.left && t('{owes} of it belongs to the others.', { owes: usd(card.owes) }),
+    card.owes > 0 && (!own ? t('{name} can still spend it for everyone.', { name }) : view.settled ? t('You can still spend it for everyone.') : t('Better spend it for everyone first.')),
+  ].filter(Boolean).join(' ');
 }
-
-/** What stays to be said about a card when the trip is over: the money left on it, or that it was lost. */
-export const afterwards = (view: TripView, card: PublicCard, me?: string) => (card.closed ? cardNews(view, card, me) : leftover(view, card, me));
+/** What stays to be said about a card when the trip is over: the money left on it, that it was lost, or that the card service still owes an answer. */
+export const afterwards = (view: TripView, card: PublicCard, me?: string) => (card.closed ? cardNews(view, card, me) : [leftover(view, card, me), card.notice && t(card.notice)].filter(Boolean).join(' '));
 
 // ---- small things ------------------------------------------------------------------
 

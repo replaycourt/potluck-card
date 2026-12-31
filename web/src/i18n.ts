@@ -1,6 +1,7 @@
 // English is written in the code, German comes from de.ts. The page starts in English, and in
 // German where the browser is German; the link at the top changes it for good.
-import { WORDS } from '../../src/core/example.ts';
+import { COMPANIONS, TRIP, WORDS } from '../../src/core/example.ts';
+import type { TripView } from '../../src/core/protocol.ts';
 import { de } from './de.ts';
 
 export type Lang = 'en' | 'de';
@@ -21,12 +22,15 @@ export function t(text: string, values: Record<string, string | number> = {}): s
   return said.replace(/\{(\w+)\}/g, (all, name) => (name in values ? String(values[name]) : all));
 }
 
-/** Names and shops: those of the demo in the language of the page, what somebody typed as it is. */
-export const said = (word: string) => (WORDS.includes(word) ? t(word) : word);
+/** The trip of the demo in the language of the page. Names that somebody typed stay as they are, on every other trip all of them. */
+export const ours = (v: TripView): TripView => (v.demo ? { ...v, name: v.name === TRIP ? t(TRIP) : v.name, members: v.members.map((m) => (COMPANIONS.includes(m.name) ? { ...m, name: t(m.name) } : m)) } : v);
+const SHOP_WORDS = WORDS.filter((w) => w !== TRIP && !COMPANIONS.includes(w));
+/** What a payment was for: what the page suggests in the language of the page, what somebody typed as it is. */
+export const said = (word: string) => (SHOP_WORDS.includes(word) ? t(word) : word);
 /** The other way round: what goes to the server is the same in both languages. */
-export const unsaid = (word: string) => WORDS.find((w) => t(w) === word) ?? word;
+export const unsaid = (word: string) => SHOP_WORDS.find((w) => t(w) === word) ?? word;
 /** After "by" and "for" German says "Herrn Klein". A name stays on one line. */
-export const to = (name: string) => (lang === 'de' ? said(name).replace(/^Herr (?=\S)/, 'Herrn ') : said(name)).replaceAll(' ', '\u00a0');
+export const to = (name: string) => (lang === 'de' ? name.replace(/^Herr (?=\S)/, 'Herrn ') : name).replaceAll(' ', '\u00a0');
 /** Whose: "Ms Weber’s", "Frau Webers", "Herrn Kleins", "Jonas’". */
 export const of = (name: string) => to(name) + (lang === 'en' ? '’s' : /[sßxz]$/i.test(name) ? '’' : 's');
 export const list = (names: string[]) => new Intl.ListFormat(lang === 'de' ? 'de-DE' : 'en-US').format(names);
