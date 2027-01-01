@@ -36,8 +36,8 @@ export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {
   can: Record<'load' | 'shop' | 'freeze' | 'lose', boolean>;
 }
 
-/** Only of a payment by bank card: `refused`, nothing was paid. `unclear`: the payment service did not answer in time. Should it have been paid, it goes back onto the card. */
-export type ReceiptState = 'sending' | 'confirmed' | 'offline' | 'refused' | 'unclear';
+/** Only of a payment by bank card: `refused`, nothing was paid. `unclear`: the payment service did not answer in time. Should it have been paid, it goes back onto the card. `stuck`: it had been paid, and giving it back did not work. */
+export type ReceiptState = 'sending' | 'confirmed' | 'offline' | 'refused' | 'unclear' | 'stuck';
 /** One transfer on Solana. `members`: whom it is for: one in a payment, up to ten in a refund, and all example families together in theirs. */
 export interface Receipt {
   id: string; kind: 'pay' | 'load' | 'back'; /** By bank card, or back onto it. */ by?: 'card'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string;

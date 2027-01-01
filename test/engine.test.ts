@@ -1965,6 +1965,8 @@ test('who is left out stays so when the answer of the card service gets lost', a
 // ---- paying in by bank card -----------------------------------------------------------
 
 const byCard = (cents: number): Action => ({ do: 'pay', cents, by: 'card' });
+/** Whatever came of it: the trip can end, and everybody gets back what is theirs. */
+const ends = async (s: Awaited<ReturnType<typeof setup>>, who = s.who[0]) => { await s.idle(); assert.ok(s.e.view().can.settle, 'the trip can end'); const back = s.e.view().members.map((m) => m.back); await s.e.act(who, { do: 'settle' }); await s.idle(); assert.deepEqual([s.e.view().settled, s.e.view().settling, s.e.view().members.map((m) => m.back), s.e.view().pot], [true, false, back, 0]); };
 const mine = (e: Engine, id: string, kind = 'pay') => e.view().receipts.filter((r) => r.kind === kind && r.members?.includes(id)).map((r) => [r.by, r.state, r.cents]);
 
 test('by bank card: paid once, into the pot, and what is left goes back onto the card', async () => {
@@ -1980,9 +1982,9 @@ test('by bank card: paid once, into the pot, and what is left goes back onto the
 });
 
 test('a bank card that is refused pays nothing, and there are other ways', async () => {
-  const bank = new FakeBank(), { e, who, idle } = await setup({ bank, pays: [0, 0], card: false }); bank.goes = () => 'refused';
+  const bank = new FakeBank(), s = await setup({ bank, pays: [0, 0], card: false }), { e, who, idle } = s; bank.goes = () => 'refused';
   await e.act(who[1], byCard(3000)); await idle(); assert.deepEqual([mine(e, who[1]), e.view().pot, bank.asked.length], [[['card', 'refused', 3000]], 0, 1]);
-  await e.act(who[1], { do: 'pay', cents: 3000 }); await idle(); bank.goes = () => undefined; await e.act(who[1], byCard(2000)); await idle(); assert.deepEqual([e.view().pot, bank.left, e.view().members[1].paid], [5000, [2000], 5000]);
+  await e.act(who[1], { do: 'pay', cents: 3000 }); await idle(); bank.goes = () => undefined; await e.act(who[1], byCard(2000)); await idle(); assert.deepEqual([e.view().pot, bank.left, e.view().members[1].paid], [5000, [2000], 5000]); await ends(s); assert.deepEqual(bank.left, [0]);
 });
 
 test('an answer that gets lost is asked for again under the same name: paid once, in the pot once, also after a restart', async () => {
@@ -2008,17 +2010,21 @@ test('what was found late and given back is not given back once more at the end'
   await e.act(who[1], { do: 'pay', cents: 3000 }); await idle(); await e.act(who[0], { do: 'settle' }); await idle(); assert.deepEqual([bank.left, chain!.balance[`member:${who[1]}`], mine(e, who[1], 'back')], [[0], 3000, [[undefined, 'confirmed', 3000]]]);
 });
 
+test('a payment found late that cannot be given back is said to be lost', async () => {
+  for (const no of [new BankError(0, 'FAILED'), new BankError(404, 'resource_missing')]) { const bank = new FakeBank(), { e, who, idle, ring } = await setup({ bank, pays: [0, 0], card: false }); let down = true; bank.goes = (what, n) => (what === 'refund' ? no : what === 'pay' && n === 1 ? 'after' : down ? 'before' : undefined); await e.act(who[1], byCard(3000)); await idle(); while (mine(e, who[1])[0][1] === 'sending') await ring(); down = false; while (e.s.charges![0].next) await ring(); assert.deepEqual([mine(e, who[1]), bank.left, offered(e.view(), who[1]).pay], [[['card', 'stuck', 3000]], [3000], true]); }
+});
+
 test('a payment that never reached the payment service is forgotten once that is sure', async () => {
-  const bank = new FakeBank(), { e, who, idle, ring, clock } = await setup({ bank, pays: [0, 0], card: false }); bank.goes = (what) => (what === 'pay' ? 'before' : undefined);
-  await e.act(who[1], byCard(3000)); await idle(); while (e.s.charges![0].next) await ring(); assert.ok(clock.t >= 10 * 60_000); assert.deepEqual([mine(e, who[1]), bank.paid.size, await e.step()], [[['card', 'unclear', 3000]], 0, Infinity]);
+  const bank = new FakeBank(), s = await setup({ bank, pays: [0, 0], card: false }), { e, who, idle, ring, clock } = s; bank.goes = (what) => (what === 'pay' ? 'before' : undefined);
+  await e.act(who[1], byCard(3000)); await idle(); while (e.s.charges![0].next) await ring(); assert.ok(clock.t >= 10 * 60_000); assert.deepEqual([mine(e, who[1]), bank.paid.size, await e.step()], [[['card', 'unclear', 3000]], 0, Infinity]); await e.act(who[1], { do: 'pay', cents: 1000 }); await ends(s);
 });
 
 test('a key that is not accepted is a clear no, unless an earlier try may have worked', async () => {
-  const closed = new BankError(401, 'HTTP'), bank = new FakeBank(), { e, who, idle, ring } = await setup({ bank, pays: [0, 0], card: false }); bank.goes = () => closed;
+  const closed = new BankError(401, 'HTTP'), bank = new FakeBank(), s = await setup({ bank, pays: [0, 0], card: false }), { e, who, idle, ring } = s; bank.goes = () => closed;
   await e.act(who[1], byCard(3000)); await idle(); assert.deepEqual([mine(e, who[1]), bank.asked.length, await e.step()], [[['card', 'refused', 3000]], 1, Infinity]);
   bank.goes = (what, n) => (what === 'pay' && n === 2 ? 'after' : closed); await e.act(who[1], byCard(2000)); await idle(); while (mine(e, who[1])[1][1] === 'sending') await ring(); assert.deepEqual(mine(e, who[1])[1], ['card', 'unclear', 2000]);
   bank.goes = () => undefined; while (e.s.charges![1].next) await ring(); assert.deepEqual([bank.left, e.view().pot], [[0], 0]);
-  bank.goes = () => new BankError(429, 'rate_limit'); await e.act(who[1], byCard(1000)); await idle(); while (mine(e, who[1])[2][1] === 'sending') await ring(); assert.deepEqual(mine(e, who[1])[2], ['card', 'refused', 1000], 'too many questions: nothing was paid');
+  bank.goes = () => new BankError(429, 'rate_limit'); await e.act(who[1], byCard(1000)); await idle(); while (mine(e, who[1])[2][1] === 'sending') await ring(); assert.deepEqual(mine(e, who[1])[2], ['card', 'refused', 1000], 'too many questions: nothing was paid'); bank.goes = () => undefined; await e.act(who[1], { do: 'pay', cents: 1000 }); await ends(s);
 });
 
 test('what came by card goes back onto the card first, the rest as it came, each at most once', async () => {
@@ -2053,11 +2059,11 @@ test('a fault the payment service keeps repeating is got over, and a way back th
 });
 
 test('when the payments of the day are used up nobody is offered a bank card, and a wrong amount uses up none', async () => {
-  let left = 1; const bank = new FakeBank(), { e, who, key, idle } = await setup({ bank, bankRoom: async (take) => left > 0 && (!take || left-- > 0), pays: [0, 0], card: false });
+  let left = 1; const bank = new FakeBank(), s = await setup({ bank, bankRoom: async (take) => left > 0 && (!take || left-- > 0), pays: [0, 0], card: false }), { e, who, key, idle, clock } = s;
   for (const cents of [0, 99, 60_000, 1.5]) await assert.rejects(e.act(who[1], byCard(cents))); await idle(); assert.equal(left, 1);
   bank.goes = (_, n) => (n === 1 ? new BankError(429, 'rate_limit') : undefined); await e.act(who[1], byCard(1000)); await idle(); assert.deepEqual([left, bank.left, e.view().bank], [0, [1000], true], 'counted once, also when it was asked twice');
-  await e.act(who[1], byCard(1000)); await idle(); assert.deepEqual([mine(e, who[1]).at(-1), bank.left, e.view().bank], [['card', 'refused', 1000], [1000], false]);
-  left = 5; await e.join('Zoe'); assert.equal(e.view().bank, true, 'the next day'); left = 0; await e.join('Yann', key); assert.equal(e.view().bank, false, 'who joins is not offered what would not work');
+  await e.act(who[1], byCard(1000)); await idle(); assert.deepEqual([mine(e, who[1]).at(-1), bank.left, e.view().bank], [['card', 'refused', 1000], [1000], false]); assert.ok(e.view().can.settle); clock.t += 3_600_000; assert.equal(e.view().bank, true, 'an hour later it may be tried again, also when nobody joins');
+  left = 5; await e.join('Zoe'); assert.equal(e.view().bank, true, 'the next day'); left = 0; await e.join('Yann', key); assert.equal(e.view().bank, false, 'who joins is not offered what would not work'); await ends(s);
   const open = await setup({ bank: new FakeBank(), bankRoom: async () => { throw new Error('no storage'); }, pays: [0, 0], card: false }); await open.e.act(open.who[1], byCard(1000)); await open.idle(); assert.equal(open.e.view().pot, 1000, 'not knowing is no reason to refuse');
 });
 

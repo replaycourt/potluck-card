@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { RuleError } from '../core/ledger.ts';
 import { CODE_LETTERS, TRIP_CODE, type Action, type Status, type TripView } from '../core/protocol.ts';
 import { Stripe } from './bank.ts';
+import { admit } from './door.ts';
 import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
 import { Devnet, masked, walletAddress, type Party } from './solana.ts';
@@ -153,14 +154,9 @@ export class Queue extends DurableObject<Env> {
 export class Door extends DurableObject<Env> {
   /** Without `count` it only says whether there is room. */
   async pass(limit: number, windowMs: number, count = true): Promise<boolean> {
-    const now = Date.now();
-    const hits = ((await this.ctx.storage.get<number[]>('hits')) ?? []).filter((t) => t > now - windowMs);
-    if (hits.length >= limit) return false;
-    if (!count) return true;
-    hits.push(now);
-    await this.ctx.storage.put('hits', hits);
-    await this.ctx.storage.setAlarm(now + windowMs);
-    return true;
+    const now = Date.now(), before = (await this.ctx.storage.get<number[]>('hits')) ?? [], { ok, hits } = admit(before, now, limit, windowMs, count);
+    if (ok && count) { await this.ctx.storage.put('hits', hits); await this.ctx.storage.setAlarm(now + windowMs); }
+    return ok;
   }
   override async alarm() { await this.ctx.storage.deleteAll(); }
 }

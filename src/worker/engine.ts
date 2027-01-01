@@ -93,7 +93,7 @@ export interface TripState {
   key: string;
   ledger: L.Ledger;
   tokens: Record<string, string>; // sha-256 of the token -> member id
-  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; bankFull?: boolean; cards: Work[]; potAddress: string | null;
+  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; /** Since when the payments by bank card of the day are used up, as far as this trip knows. */ bankFull?: number; cards: Work[]; potAddress: string | null;
   chainOff: boolean; // no key, or the test network failed once: the rest of the trip stays off chain
   halted?: boolean; // an answer looked like real money: no more card work on this trip
   notice: string | null;
@@ -200,7 +200,7 @@ export class Engine {
   }
 
   private get charges(): Charge[] { return this.s.charges ??= []; }
-  private get hasBank() { return !!this.d.bank && !this.s.bankFull && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
+  private get hasBank() { return !!this.d.bank && !(this.s.bankFull !== undefined && this.d.now() - this.s.bankFull < HOUR) && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
   private workOf(card: string): Work { return this.s.cards.find((w) => w.id === card)!; }
   private cardOf(w: Work): L.Card { return L.cardOf(this.s.ledger, w.id); }
   private id(prefix: string) { return `${prefix}${++this.s.n}`; }
@@ -228,7 +228,7 @@ export class Engine {
     const members = this.s.ledger.members, same = members.find((m) => m.name.toLowerCase() === name.toLowerCase());
     if (same && !same.example) throw new L.RuleError('NAME_TAKEN', 'That nickname is taken on this trip.');
     const member = this.id('m');
-    if (this.d.bank) this.s.bankFull = full;
+    this.s.bankFull = full ? this.d.now() : undefined;
     L.addMember(this.s.ledger, member, name, { goes });
     if (same) same.name = freeName(members);
     this.s.tokens[hash] = member;
@@ -330,7 +330,7 @@ export class Engine {
       case 'seed': return !this.s.demo ? no('NO_DEMO', 'Only the trip of the demo has example families.') : l.members.some((m) => m.example) ? no('SEEDED', 'The example families are here already.') : null;
       case 'take': return this.s.halted ? no('NO_CARD', 'Cards are switched off for this trip.') : L.noTake(l);
       case 'settle':
-        if (this.payments().length || this.charges.some((c) => !c.payment && !c.late)) return no('PAYING', 'A payment is still on its way into the pot. Try again in a moment.');
+        if (this.s.receipts.some((r) => r.kind === 'pay' && r.state === 'sending')) return no('PAYING', 'A payment is still on its way into the pot. Try again in a moment.');
         return cards.some((w) => waiting(w.job)) ? loading() : cards.some((w) => waiting(w.question)) ? checking() : L.noSettle(l);
       case 'load': case 'shop': case 'freeze': case 'lose': break;
       default: return no('BAD_ACTION', 'Unknown action.');
@@ -753,8 +753,8 @@ export class Engine {
     const { bank } = this.d, now = this.d.now(), name = (await sha256(`${this.s.code}/${c.id}`)).slice(0, 40); // the code opens the trip, so it goes nowhere
     const receipt = (id: string) => this.s.receipts.find((r) => r.id === id)!;
     const later = () => this.d.now() + Math.max(now - c.since >= BANK_PATIENCE ? NOW_AND_THEN : 2000, (now - c.since) / 4); // less and less often
-    /** This is how it ends. A payment that was given up has nobody waiting for how it ends. */
-    const over = (state: Receipt['state']) => { c.next = undefined; if (!c.late) receipt(c.payment ? `${c.id}b` : c.id).state = state; };
+    /** This is how it ends. Of a payment that was given up, people only hear when its money could not be given back. */
+    const over = (state: Receipt['state']) => { c.next = undefined; if (!c.late) receipt(c.payment ? `${c.id}b` : c.id).state = state; else if (state === 'offline') receipt(c.id).state = 'stuck'; };
     const before = !!c.maybe;
     try {
       if (!bank) throw new BankError(401, 'NO_KEY');
@@ -762,7 +762,7 @@ export class Engine {
         let paid = before ? await bank.find(name, c.cents, c.since) : null;
         if (!paid && c.late) { if (now - c.since >= BANK_SURE) c.next = undefined; else c.next = later(); return await this.commit(); } // it never was, or not yet
         if (!paid) {
-          if (!c.counted && !await this.bankRoom(true)) { this.s.bankFull = true; over('refused'); return await this.commit(); }
+          if (!c.counted && !await this.bankRoom(true)) { this.s.bankFull = this.d.now(); over('refused'); return await this.commit(); }
           c.counted = true;
           c.maybe = true; await this.save(); // on record before: an answer can get lost, and so can we
           paid = await bank.pay(name, c.cents, c.turn ?? 0);

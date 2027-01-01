@@ -313,6 +313,7 @@ export const de: Record<string, string> = {
   'For experts: Stripe, in test mode.': 'Für Fachleute: Stripe im Testmodus.',
   'The payment by bank card did not work. Nothing was paid.': 'Die Zahlung mit der Bankkarte hat nicht geklappt. Es wurde nichts bezahlt.',
   'The payment service does not answer, so nothing went into the pot. If it did take {amount} from the card, that goes back onto it by itself.': 'Der Zahlungsdienst antwortet nicht, deshalb ist nichts im Topf angekommen. Falls er doch {amount} von der Karte genommen hat, gehen sie von selbst dorthin zurück.',
+  'The payment service took {amount} from the card after all, and giving it back did not work. It was test money.': 'Der Zahlungsdienst hat doch {amount} von der Karte genommen, und das Zurückgeben hat nicht geklappt. Es war Spielgeld.',
   'Paid with a test card.': 'Mit einer Testkarte bezahlt.',
   '{amount} of that is on its way back onto the bank card.': 'Davon sind {amount} auf dem Weg zurück auf die Bankkarte.',
   'The way back onto the bank card did not work. It was test money.': 'Der Weg zurück auf die Bankkarte hat nicht geklappt. Es war Spielgeld.',

@@ -11,6 +11,13 @@ const SECRET = 'only-for-this-test';
 process.env.WRANGLER_SEND_METRICS = 'false';
 mkdirSync('.tmp', { recursive: true });
 const dir = mkdtempSync(resolve('.tmp/worker-test-'));
+/** What was asked of Stripe, answered here: nothing of this test leaves the machine. */
+const asked: { path: string; method: string; name: string | null; body: Record<string, string> }[] = [];
+async function outside(request: { url: string; method: string; headers: { get(name: string): string | null }; text(): Promise<string> }) {
+  const url = new URL(request.url); if (url.hostname !== 'api.stripe.com') return new Response('{}', { status: 502 });
+  const body = Object.fromEntries(new URLSearchParams(await request.text())), path = url.pathname.replace('/v1/', ''), name = request.headers.get('idempotency-key'); asked.push({ path, method: request.method, name, body });
+  return Response.json(path === 'payment_intents' ? { id: `pi_${asked.length}`, status: 'succeeded', livemode: false, currency: 'usd', amount_received: Number(body.amount), metadata: { ref: body['metadata[ref]'] } } : { status: 'succeeded', amount: Number(body.amount), currency: 'usd' });
+}
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
 let base = '';
 
@@ -18,8 +25,8 @@ before(async () => {
   worker = await unstable_startWorker({
     config: 'wrangler.jsonc',
     envFiles: [], // a developer's real keys never get into the test
-    bindings: { VIBED_WEBHOOK_SECRET: { type: 'plain_text', value: SECRET } },
-    dev: { server: { hostname: '127.0.0.1', port: 0 }, persist: join(dir, 'state'), inspector: false, logLevel: 'error', watch: false, liveReload: false },
+    bindings: { VIBED_WEBHOOK_SECRET: { type: 'plain_text', value: SECRET }, STRIPE_TEST_SECRET_KEY: { type: 'plain_text', value: 'sk_test_only_for_this_test' } },
+    dev: { server: { hostname: '127.0.0.1', port: 0 }, persist: join(dir, 'state'), inspector: false, logLevel: 'error', watch: false, liveReload: false, outboundService: outside as never },
   });
   await worker.ready;
   base = (await worker.url).origin;
@@ -44,7 +51,7 @@ const until = async (code: string, ok: (v: TripView) => boolean) => { let v: any
 const hook = (event: unknown, secret = SECRET) => { const raw = JSON.stringify(event); return call('POST', '/api/vibed/webhook', raw, { 'x-vibed-signature': createHmac('sha256', secret).update(raw).digest('hex') }); };
 
 test('says what it is connected to', async () => {
-  assert.deepEqual((await call('GET', '/api/status')).json, { engine: 'local', chain: 'off', bank: 'off' });
+  assert.deepEqual((await call('GET', '/api/status')).json, { engine: 'local', chain: 'off', bank: 'test' });
 });
 
 test('only people with a token of this trip can act', async () => {
@@ -145,6 +152,13 @@ test('bad requests get an answer, not a crash', async () => {
   assert.equal((await call('POST', '/api/trips', `{"name":"${'x'.repeat(5000)}"}`)).status, 400);
   const trip = await newTrip();
   assert.equal((await call('GET', `/api/trips/${trip.code}/live`)).status, 426);
+});
+
+test('paying in by bank card: once at the payment service, into the pot, and back onto the card', async () => {
+  const { code, key } = await newTrip(), teacher = await person(code, 'Ms Adler', key), kim = await person(code, 'Kim'); assert.equal((await call('GET', `/api/trips/${code}`)).json.bank, true);
+  assert.equal((await kim.act({ do: 'pay', cents: 15000, by: 'card' })).status, 200); const v = await until(code, (x) => x.pot === 15000); assert.deepEqual(v.receipts.map((r) => [r.kind, r.by, r.cents]), [['pay', 'card', 15000]]);
+  assert.deepEqual(asked.map((a) => [a.method, a.path, a.body.amount, a.body.payment_method]), [['POST', 'payment_intents', '15000', 'pm_card_visa']]); assert.ok(!JSON.stringify(asked).includes(code), 'the code of the trip goes nowhere');
+  assert.equal((await teacher.act({ do: 'settle' })).status, 200); await until(code, (x) => x.settled && !x.settling); assert.deepEqual([asked.length, asked[1].path, asked[1].body.amount, asked[1].name], [2, 'refunds', '15000', `${asked[0].name}-back`]);
 });
 
 test('one visitor cannot use up the demo for everyone', async () => {

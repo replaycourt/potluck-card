@@ -201,6 +201,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
       : <>
         {last?.state === 'refused' && <p class="news" role="status">{t('The payment by bank card did not work. Nothing was paid.')}</p>}
         {last?.state === 'unclear' && <p class="news" role="status">{t('The payment service does not answer, so nothing went into the pot. If it did take {amount} from the card, that goes back onto it by itself.', { amount: usd(last.cents) })}</p>}
+        {last?.state === 'stuck' && <p class="news" role="status">{t('The payment service took {amount} from the card after all, and giving it back did not work. It was test money.', { amount: usd(last.cents) })}</p>}
         {first && <h2>{t('Pay in your part')}</h2>}
         {open && <Money id="payin" label={t('How much do you pay in?')} value={text} onInput={setText} />}
         {open && text.trim() !== '' && !ok && <p class="note">{typed === null ? t('Please type an amount, such as 25 or 25.50.') : typed < 100 ? t('Chip in at least $1.') : t('At most $500 per person in this demo.')}</p>}
