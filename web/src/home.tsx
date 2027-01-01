@@ -7,12 +7,12 @@ import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { CardFace } from './card.tsx';
 import { exact, page, t, to, usd } from './i18n.ts';
 import { Ask, Shell, Start } from './site.tsx';
-import classThree from './pictures/class-three.webp';
-import classTwo from './pictures/class-two.webp';
-import classWide from './pictures/class-wide.webp';
-import stepOne from './pictures/step-1.webp';
-import stepThree from './pictures/step-3.webp';
-import stepTwo from './pictures/step-2.webp';
+import classThree from './pictures/class-three.svg';
+import classTwo from './pictures/class-two.svg';
+import classWide from './pictures/class-wide.svg';
+import stepOne from './pictures/step-1.svg';
+import stepThree from './pictures/step-3.svg';
+import stepTwo from './pictures/step-2.svg';
 import './home.css';
 
 const WEBER = COMPANIONS[0]!, KLEIN = COMPANIONS[1]!, ALL = FAMILIES * EACH;
@@ -30,13 +30,13 @@ const Opening = () => <section class="opening">
   <picture>
     <source media="(max-width: 640px)" srcset={classThree} />
     <source media="(max-width: 900px)" srcset={classTwo} />
-    <img class="opening-class" src={classWide} fetchpriority="high" alt={t('Class 7b from behind: 24 children sit on the quay and look out over the sea early in the morning, with a teacher on each side. The one on the right holds her phone, with the card on its screen.')} />
+    <img class="opening-class" src={classWide} alt={t('Class 7b from behind: 24 children sit on the quay and look out over the sea early in the morning, with a teacher on each side. The one on the right holds her phone, with the card on its screen.')} />
   </picture>
 </section>;
 
 const Sum = ({ what, cents }: { what: string; cents: number }) => <p class="row"><span>{what}</span><b class="num">{exact(cents)}</b></p>;
 const Step = ({ n, title, words, picture, alt, on, children }: { n: number; title: string; words: string; picture: string; alt: string; /** What stands on the phone in the picture. */ on?: ComponentChildren; /** The amounts. */ children: ComponentChildren }) => <li class="step">
-  <div class="step-picture"><img src={picture} alt={alt} width="1280" height="1120" loading="lazy" />{on}</div>
+  <div class="step-picture"><img src={picture} alt={alt} loading="lazy" />{on}</div>
   <div class="step-words"><h3><span>{n}</span>{title}</h3><p>{words}</p></div>
   <div class="step-sums">{children}</div>
 </li>;
@@ -44,13 +44,13 @@ const Step = ({ n, title, words, picture, alt, on, children }: { n: number; titl
 const Steps = () => <section class="how-short"><div class="wrap">
   <h2>{t('This is how it works.')}</h2>
   <ol class="steps">
-    <Step n={1} title={t('Families pay in')} words={t('They open a link or scan a QR code and pay by bank card on their phone. No app, no account.')} picture={stepOne} alt={t('In the morning at the kitchen table: a girl holds up a letter with a QR code, and her mother scans it with her phone. The backpack is packed.')}>
+    <Step n={1} title={t('Families pay in')} words={t('They open a link or scan a QR code and pay by bank card on their phone. No app, no account.')} picture={stepOne} alt={t('A hand holds a phone in front of a letter on the fridge. The phone scans the QR code on it.')}>
       <Sum what={t('From each family')} cents={EACH} /><Sum what={t('In the pot')} cents={ALL} />
     </Step>
-    <Step n={2} title={t('Teachers pay the bills')} words={t('The teachers who go along have a card on their phone. Before paying, they move the amount of the bill from the pot onto the card.')} picture={stepTwo} alt={t('At noon at the reception of the hostel: the teacher holds her phone with the card to the card terminal, and the host waits. A boy sits there with a football. At the open door two children stand arm in arm, and one of them points to the yellow bus by the sea.')}>
+    <Step n={2} title={t('Teachers pay the bills')} words={t('The teachers who go along have a card on their phone. Before paying, they move the amount of the bill from the pot onto the card.')} picture={stepTwo} alt={t('A teacher stands at the counter of the hostel and holds her phone with the card to the card terminal. Outside the window the yellow bus waits by the sea.')}>
       <Sum what={t(HOTEL.merchant)} cents={-HOTEL.cents} /><Sum what={t(BUS.merchant)} cents={-BUS.cents} /><Sum what={t('Cards and fees')} cents={-WHOLE_COSTS} />
     </Step>
-    <Step n={3} title={t('The rest goes back')} words={t('Every family gets its part back.')} picture={stepThree} alt={t('In the evening in front of the house: mother and daughter hug, the bus drives off. The mother’s phone shows a green tick.')} on={<p class="on-phone" aria-hidden="true">+{exact(BACK)}</p>}>
+    <Step n={3} title={t('The rest goes back')} words={t('Every family gets its part back.')} picture={stepThree} alt={t('In the evening on the kitchen table at home: a phone, a jar of shells, and the backpack on the chair.')} on={<p class="on-phone"><b class="num">{exact(BACK)}</b><span>{t('back')}</span></p>}>
       <Sum what={t('Left over')} cents={REST} /><Sum what={t('To each family')} cents={BACK} />
     </Step>
   </ol>

@@ -31,8 +31,9 @@
 .steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(28px, 3.4vw, 48px); }
 .step { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; }
 .step-picture { position: relative; container-type: inline-size; margin-bottom: 24px; }
-.step-picture img { display: block; width: 100%; height: auto; aspect-ratio: 640 / 560; border-radius: 4px; }
-.on-phone { position: absolute; left: 71.48%; top: 41.76%; width: 14.92%; transform: rotate(6deg); text-align: center; white-space: nowrap; font-size: 3.85cqw; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; word-spacing: 0; }
+.step-picture img { display: block; width: 100%; aspect-ratio: 640 / 560; border-radius: 4px; }
+.on-phone { position: absolute; left: 53.3%; top: 55.5%; width: 21.5%; text-align: center; font-size: max(14px, 3.9cqw); line-height: 1.25; }
+.on-phone b { display: block; font-weight: 600; font-size: max(15px, 4.7cqw); letter-spacing: -.03em; word-spacing: 0; }
 .step-words { display: contents; }
 .step-words h3 { text-wrap: balance; }
 .step-words h3 span { color: var(--dim); font-weight: 500; margin-right: .5em; }
@@ -40,7 +41,7 @@
 .step-sums { margin-top: 20px; }
 .step-sums .row { padding-block: 9px; border-top: 1px solid var(--line); font-size: 16px; }
 .step-sums b { font-weight: 600; }
-@media (max-width: 1060px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 56px; max-width: 560px; } .step { display: block; } } /* side by side only where the amount in the third picture can be read */
+@media (max-width: 900px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 56px; max-width: 560px; } .step { display: block; } }
 
 /* ---- 3 two phones: one pays, everybody sees it ---- */
 .phones { background: var(--mist); padding-block: var(--gap); }

@@ -109,7 +109,3 @@ POTLUCK_SOLANA_RPC=https://...   # your own devnet entry; needed on Cloudflare, 
 ## Typefaces
 
 [Besley](https://github.com/indestructibletype/Besley) and [Instrument Sans](https://github.com/Instrument/instrument-sans), both under the SIL Open Font License 1.1. The files there hold only the letters this page needs, in one width each; the licences are beside them, in `web/public/fonts/`.
-
-## Pictures
-
-The class at the sea and the three scenes of the start page were drawn for this project with scripts of its own; only the finished files are here (`web/src/pictures/`). There are no photos, and nobody in them is real. The amount on the phone in the third scene is text of the page, worked out from the example.
