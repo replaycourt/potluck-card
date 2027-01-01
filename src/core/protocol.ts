@@ -28,6 +28,8 @@ export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {
   left: number;
   /** How much of that belongs to the others, if the trip ended now. */
   owes: number;
+  /** What the money on it was fetched for, until something was paid. */
+  plan?: { what: string; without: string[] };
   /** An answer of the card service is missing. Until it is there, nobody can pay with this card. */
   checking: boolean;
   /** Something everyone should know about this card, such as money that did not get onto it. */
@@ -102,7 +104,7 @@ export type Action =
   | { do: 'withdraw'; receipt: string } // one's own bank transfer: it will not come
   // All of these only for companions, or on a trip where everyone pays for whoever has paid in.
   | { do: 'take' } // a card of one's own
-  | { do: 'load'; cents: number } // the bill: what is missing for it goes from the pot to one's own card
+  | { do: 'load'; cents: number; /** What it is for, and who is not part of it: known again when the page is opened anew before paying. */ what?: string; without?: string[] } // the bill: what is missing for it goes from the pot to one's own card
   | { do: 'shop'; merchant: string; cents: number; /** Who is not part of this bill. */ without?: string[] } // with one's own card
   | { do: 'freeze'; card: string; on: boolean }
   | { do: 'lose'; card: string } // for good

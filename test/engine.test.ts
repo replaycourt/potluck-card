@@ -2059,7 +2059,7 @@ test('without a payment service, or after ten such payments on one trip, nobody 
 test('a restart while the payment service is asked: what may have worked is looked for, whatever it says next', async () => {
   for (const next of [new BankError(401, 'HTTP'), new BankError(429, 'rate_limit'), undefined]) {
     const bank = new FakeBank(), { e, who, restart, idle, ring } = await setup({ bank, pays: [0, 0], card: false }); await e.act(who[1], byCard(3000));
-    let answer!: () => void; bank.hold = new Promise((r) => { answer = r; }); const asking = e.step(); await new Promise((r) => setTimeout(r)); const again = restart(); e.end(); answer(); await asking; bank.hold = null; // it was paid, and nobody heard of it
+    let answer!: () => void; bank.hold = new Promise((r) => { answer = r; }); const asking = e.step(); while (!bank.asked.length) await new Promise((r) => setTimeout(r)); const again = restart(); e.end(); answer(); await asking; bank.hold = null; // it was paid, and nobody heard of it
     assert.deepEqual([bank.left, again.view().receipts.map((r) => r.state)], [[3000], ['sending']]); bank.goes = () => next; await idle(again); while (again.view().receipts[0].state === 'sending') await ring(again);
     assert.equal(again.view().receipts[0].state, next ? 'unclear' : 'confirmed'); bank.goes = () => undefined; while (again.s.charges![0].next) await ring(again); assert.deepEqual([bank.left, again.view().pot], next ? [[0], 0] : [[3000], 3000], String(next));
   }
@@ -2102,6 +2102,13 @@ test('when saving fails just as the payment comes, it is in the pot once all the
 test('when a trip ends while a payment is about to be asked for, it is not asked for any more', async () => {
   const bank = new FakeBank(); let end = () => {}; const { e, who } = await setup({ bank, bankRoom: async () => { end(); return true; }, pays: [0, 0], card: false }); await e.act(who[1], byCard(3000)); end = () => e.end(); await e.step(); assert.deepEqual([bank.asked, bank.left], [[], []]);
   const other = new FakeBank(), s = await setup({ bank: other, pays: [0, 0], card: false }); await s.e.act(s.who[1], byCard(3000)); await s.idle(); await s.e.act(s.who[0], { do: 'settle' }); const save = s.deps.save; s.deps.save = async (x) => { await save(x); if (s.e.s.charges![0].maybe) s.e.end(); }; await s.e.step(); assert.deepEqual([other.asked.length, other.left], [1, [3000]], 'nor is anything given back that nobody would hear of');
+});
+
+test('what the money was fetched for is known again when the page is opened anew, until something is paid', async () => {
+  const s = await setup({ pays: [15000, 15000] }), [ann, ben] = s.who, plan = (e = s.e) => card(e).plan; assert.equal(plan(), undefined);
+  await s.e.act(ann, { do: 'load', cents: 9000, what: ' Bus <b> ', without: [ben, 'nobody'] }); assert.deepEqual(plan(), { what: 'Bus b', without: [ben] }); await s.idle(); assert.deepEqual(plan(s.restart()), { what: 'Bus b', without: [ben] });
+  await s.e.act(ann, { do: 'shop', merchant: 'Bus', cents: 9000 }); await s.idle(); assert.equal(plan(), undefined, 'that bill is paid');
+  await s.e.act(ann, { do: 'load', cents: 2000, what: 7 as unknown as string, without: 'x' as unknown as string[] }); assert.equal(plan(), undefined, 'nothing was said about this one'); await s.idle();
 });
 
 // ---- paying in by bank transfer -------------------------------------------------------

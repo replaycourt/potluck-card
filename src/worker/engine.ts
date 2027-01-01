@@ -86,6 +86,7 @@ interface Work {
   cardId?: string; // the same card at the card service
   job?: CardJob;
   question?: Question;
+  plan?: { what: string; without: string[]; paid: number }; // `paid`: how many payments the card had made by then
   /** The stand-in for the card service with all it knows. Once there, for as long as the card is. */
   standIn?: FakeState;
   /** Lost, but the card service has not confirmed yet that it is frozen. */
@@ -203,7 +204,7 @@ export class Engine {
       pot: l.pot, fees: l.fees,
       cards: l.cards.map((c): PublicCard => {
         const { at: _, closedAt: __, ...card } = c, w = this.workOf(c.id);
-        return { ...card, left: L.onCard(l, c.id), owes: now.owes[c.id] ?? 0, checking: !!w.question, notice: w.notice, standIn: !!w.standIn, can: { load: can('load', c), shop: can('shop', c), freeze: can('freeze', c), lose: can('lose', c) } };
+        return { ...card, left: L.onCard(l, c.id), owes: now.owes[c.id] ?? 0, checking: !!w.question, notice: w.notice, standIn: !!w.standIn, ...(w.plan && w.plan.paid === this.paidWith(c.id) && (w.plan.what || w.plan.without.length) ? { plan: { what: w.plan.what, without: w.plan.without } } : {}), can: { load: can('load', c), shop: can('shop', c), freeze: can('freeze', c), lose: can('lose', c) } };
       }),
       purchases: l.purchases, entries: L.entries(l), receipts,
       settled: !!l.end, settling: receipts.some((r) => r.kind === 'back' && r.state === 'sending'),
@@ -340,6 +341,8 @@ export class Engine {
       case 'load': {
         if (l.loads.length >= MAX_PURCHASES) throw this.full();
         const kind = card!.status === 'taken' ? 'issue' : 'load', cents = L.load(l, card!.id, a.cents);
+        const { what, without } = a, people = Array.isArray(without) ? l.members.filter((m) => without.includes(m.id)).map((m) => m.id) : [];
+        w!.plan = { what: cleanName(what, 24), without: people, paid: this.paidWith(card!.id) };
         // The money has left the pot: from here on step() brings it to the card, or back.
         if (cents) { w!.job = { id: this.id('j'), kind, cents, since: this.d.now(), next: this.d.now() }; w!.notice = null; }
         break;
@@ -362,6 +365,7 @@ export class Engine {
   /** Nobody waits for it any more. What comes all the same goes back. */
   private giveUp(t: Wire) { t.over = 'off'; t.next = this.d.now(); this.receipt(t.id).state = 'withdrawn'; }
 
+  private paidWith(card: string) { return this.s.ledger.purchases.filter((p) => p.card === card && p.approved).length; }
   private full() { return new L.RuleError('FULL', `This demo stops at ${MAX_PURCHASES} purchases.`); }
   private payments() { return this.s.chain.filter((j) => j.kind === 'pay'); }
 

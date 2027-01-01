@@ -30,19 +30,19 @@ export const GoesBack = ({ over, late }: { /** More than was announced. */ over:
 
 /** The account is there, the money is not. */
 export function Waiting({ receipt, onWithdraw, ...play }: { receipt: Receipt; onWithdraw(): void } & Play) {
-  const { bank, routing, account, reference, came } = receipt.transfer!, amount = usd(receipt.cents);
+  const { bank, routing, account, reference, came } = receipt.transfer!, amount = usd(receipt.cents), rest = receipt.cents - came;
   return <div class="bankcard wire">
-    <h2>{t('Transfer {amount}', { amount })}</h2>
+    <h2>{came ? t('Transfer {rest} more', { rest: usd(rest) }) : t('Transfer {amount}', { amount })}</h2>
     <p class="note">{t('Type this into your online banking. A real transfer usually takes one to three working days. It counts as soon as all of it is there.')}</p>
     <dl>
-      <Copied what={t('Recipient')} value="Potluck Card" /><Copied what={t('Amount')} value={amount} copy={plain(receipt.cents)} />
+      <Copied what={t('Recipient')} value="Potluck Card" /><Copied what={t('Amount')} value={usd(rest)} copy={plain(rest)} />
       <Copied what={t('Account number')} value={account} /><Copied what={t('Routing number')} value={routing} />
       <div><dt>{t('Bank')}</dt><dd>{bank}</dd></div><Copied what={t('Reference')} value={reference} />
     </dl>
-    <p class="news">{t('This is a test account. Please do not send real money there.')}</p>
-    {came > 0 && <p class="news fresh" role="status">{t('{came} has arrived, {rest} is still missing.', { came: usd(came), rest: usd(receipt.cents - came) })}</p>}
+    <p class="news">{t('This is a test account in the United States, since everything here is in dollars. Please do not send real money there.')}</p>
+    {came > 0 && <p class="news fresh" role="status">{t('{came} has arrived, {rest} is still missing.', { came: usd(came), rest: usd(rest) })}</p>}
+    <details class="rule"><summary>{t('What if it is too little or too much?')}</summary><p>{t('Exactly {amount} counts, once, and only before the pot is closed. If less comes, we wait for the rest. If the rest never comes, or more than that, it goes back to the account it came from.', { amount })}</p></details>
     <PlayBank receipt={receipt} {...play} />
-    <details class="rule"><summary>{t('What if it is too little or too much?')}</summary><p>{t('Exactly {amount} counts, once, and only before the pot is closed. If less comes, we wait for the rest. Whatever comes beyond that goes back to the account it came from.', { amount })}</p></details>
     <button type="button" class="btn line" disabled={play.busy} onClick={onWithdraw}>{t('Pay another way instead')}</button>
     <p class="note">{t('For experts: Stripe, in test mode.')}</p>
   </div>;

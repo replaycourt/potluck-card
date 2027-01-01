@@ -71,7 +71,7 @@ export function Stage() {
     {mode === 'story' ? <Story key={round} demo={demo} setDemo={keep} view={now} gone={gone} onFree={() => again('free')} onAgain={() => again('story')} />
       : <Free key={round} demo={demo} setDemo={keep} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}
     {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
-    {demo && view?.engine === 'local' && <p class="aside">{t('The cards people pay with from the pot are imitations right now. The card service is not part of it.')}</p>}
+    {demo && view?.engine === 'local' && <p class="aside">{t('The cards in this pot are played by our own server right now, because no test card of the card service is free.')}</p>}
     {demo && view?.chain === 'off' && <p class="aside">{t('The test network is not part of it right now. No transfers are sent.')}</p>}
     {demo && view && unsentBack(view) !== 'none' && <p class="aside">{unsentBack(view) === 'all' ? t('The test network did not answer at the end. The way back was not really sent.') : t('The test network did not always answer at the end. A part of the way back was not really sent.')}</p>}
     {demo && view?.potAddress && view.chain === 'devnet' && <p class="aside"><a href={`https://explorer.solana.com/address/${view.potAddress}?cluster=devnet`} target="_blank" rel="noreferrer">{t('For experts: see this pot on the test network (Solana devnet)')}</a></p>}

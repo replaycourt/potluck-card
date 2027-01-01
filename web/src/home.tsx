@@ -25,7 +25,7 @@ const Opening = () => <section class="opening">
       <div class="buttons"><a class="button" href={page('/new')}>{t('Start a pot')}</a><a class="button button-line" href={page('/how')}>{t('See how it works')}</a></div>
       <p class="opening-who">{t('One person starts the pot, all others get a link. Our example: class 7b goes to the sea.')}</p>
     </div>
-    <div class="opening-card"><CardFace look="loaded" holder={t(WEBER)} last4="4242" label={t('The payment card of Ms Weber, a test card. Its picture shows 24 sails on the sea and a yellow bus.')} /></div>
+    <div class="opening-card"><CardFace look="loaded" holder={t(WEBER)} last4="7796" label={t('The payment card of Ms Weber, a test card. Its picture shows 24 sails on the sea and a yellow bus.')} /></div>
   </div>
   <img class="opening-class" src={classWide} alt={t('Class 7b from behind: the children sit on the quay and look out over the sea early in the morning, with a teacher on each side.')} />
 </section>;
@@ -41,7 +41,7 @@ const Steps = () => <section class="how-short"><div class="wrap">
   <h2>{t('This is how it works.')}</h2>
   <p class="lead">{t('Class 7b and its trip to the sea as an example.')}</p>
   <ol class="steps">
-    <Step n={1} title={t('Families pay in')} words={t('They open a link or scan a QR code and pay by bank card on their phone. No app, no account.')} picture={stepOne} alt={t('Breakfast in the morning: a girl holds up the letter with the QR code, and her mother has her phone ready.')}>
+    <Step n={1} title={t('Families pay in')} words={t('They open a link or scan a QR code and pay on their phone: by bank card, by bank transfer or with digital dollars (USDC). No app, no account.')} picture={stepOne} alt={t('Breakfast in the morning: a girl holds up the letter with the QR code, and her mother has her phone ready.')}>
       <Sum what={t('From each family')} cents={EACH} /><Sum what={t('In the pot')} cents={ALL} />
     </Step>
     <Step n={2} title={t('Teachers pay the bills')} words={t('The teachers who go along have a card on their phone. Before paying, they move the amount of the bill from the pot onto the card.')} picture={stepTwo} alt={t('At the counter of the hostel: the teacher pays with her phone, and the innkeeper looks on. Outside, two children look at the sea, and the yellow bus waits.')}>
