@@ -4,8 +4,6 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { choose, lang, page, t } from './i18n.ts';
 import { MarkOnDark } from './card.tsx';
 import { inOther } from './self.ts';
-import sailsBlock from './pictures/sails-block.svg';
-import sailsRow from './pictures/sails-row.svg';
 
 const at = location.pathname.replace(/\/$/, '') || '/', here = (path: string) => (at === path ? 'page' as const : undefined);
 /** A place on the start page: there it only scrolls. */
@@ -53,9 +51,8 @@ export const Shell = ({ children }: { children: ComponentChildren }) => <><Head 
 /** A question that opens with a tap. */
 export const Ask = ({ q, children }: { q: string; children: ComponentChildren }) => <details><summary>{q}</summary><p>{children}</p></details>;
 
-/** The last thing on a page: one's own trip. One sail for each of the 24 families of the example. */
+/** The last thing on a page: a pot of one's own. */
 export const Start = () => <section class="start"><div class="wrap">
-  <picture><source media="(max-width: 640px)" srcset={sailsBlock} /><img class="start-sails" src={sailsRow} alt="" /></picture>
   <h2>{t('And what is your pot for?')}</h2>
   <p class="lead">{t('Start one and try it out with test money.')}</p>
   <div class="buttons"><a class="button" href={page('/new')}>{t('Start a pot')}</a></div>

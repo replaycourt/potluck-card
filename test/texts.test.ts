@@ -38,7 +38,7 @@ test('every text of the page has a German one', () => {
   assert.deepEqual([...used()].filter((s) => !(s in de)), []);
   assert.deepEqual(WORDS.filter((s) => !(s in de)), []);
   assert.ok(used().size > 250, String(used().size));
-  assert.deepEqual([...used("t(a === 'x' || b === 1 ? 'One, {n}' : f('Two'), { n: t('Three') }) at('no')")], ['One, {n}', 'Two', 'Three'], 'the search itself');
+  assert.deepEqual([...used("t(a === 'x' || b === 1 ? 'One, {n}' : f('Two'), { n: t('Three') }) at('no') t(`At most ${MAX_CARDS} cards.`)")], ['One, {n}', 'Two', 'Three', `At most ${MAX_CARDS} cards.`], 'the search itself');
 });
 
 test('everything the server says to a visitor has a German text', () => {

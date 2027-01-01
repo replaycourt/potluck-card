@@ -21,19 +21,17 @@
 .opening-card { transform: rotate(4deg); }
 .opening-card .pc, .phone-card .pc { max-width: none; animation: none; }
 .opening-card .pc-face { box-shadow: 0 0 0 1.5px rgba(255,240,196,.42), 0 30px 60px -20px rgba(0,0,0,.7); }
-.opening-class { display: block; width: 100%; aspect-ratio: 1640 / 384; max-height: 470px; object-fit: cover; object-position: 50% 100%; }
-@media (max-width: 900px) { .opening .wrap { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-bottom: 44px; } .opening-card { justify-self: center; width: min(76%, 380px); transform: rotate(3deg); } .opening-class { aspect-ratio: 1000 / 530; max-height: none; } }
-@media (max-width: 640px) { .opening-class { aspect-ratio: 690 / 620; } }
+.opening-class { display: block; width: 100%; height: clamp(300px, 30vw, 560px); object-fit: cover; object-position: 50% 62%; }
+@media (max-width: 900px) { .opening .wrap { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-bottom: 44px; } .opening-card { justify-self: center; width: min(76%, 380px); transform: rotate(3deg); } }
+@media (max-width: 640px) { .opening-class { height: 300px; object-position: 46% 100%; } }
 
 /* ---- 2 how it works: three pictures, one for each step. Pictures, headings, words and amounts of all three begin at the same height ---- */
 .how-short { padding-block: var(--gap); }
 .how-short .lead { margin: 18px 0 clamp(32px, 3.6vw, 52px); }
 .steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(28px, 3.4vw, 48px); }
 .step { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; }
-.step-picture { position: relative; container-type: inline-size; margin-bottom: 24px; }
-.step-picture img { display: block; width: 100%; aspect-ratio: 640 / 560; border-radius: 4px; }
-.on-phone { position: absolute; left: 53.3%; top: 55.5%; width: 21.5%; text-align: center; font-size: max(14px, 3.9cqw); line-height: 1.25; }
-.on-phone b { display: block; font-weight: 600; font-size: max(15px, 4.7cqw); letter-spacing: -.03em; word-spacing: 0; }
+.step-picture { margin-bottom: 24px; }
+.step-picture img { display: block; width: 100%; height: auto; border-radius: 4px; }
 .step-words { display: contents; }
 .step-words h3 { text-wrap: balance; }
 .step-words h3 span { color: var(--dim); font-weight: 500; margin-right: .5em; }
@@ -105,6 +103,5 @@
 
 /* ---- 6 last call ---- */
 .start { background: var(--ink); color: #fff; padding-block: clamp(64px, 7vw, 104px); }
-.start-sails { display: block; width: 100%; height: auto; margin-bottom: clamp(36px, 4vw, 56px); }
 .start h2 { letter-spacing: -.014em; line-height: 1.08; }
 .start .lead { margin-top: 18px; color: var(--on-dark); }

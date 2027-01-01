@@ -30,7 +30,7 @@ Among friends everyone may be allowed to pay: with the switch "Everyone who pays
 - The server checks every action itself. Somebody who only pays in and calls it directly gets a 403 for everything except paying in.
 - The page asks the same rules what somebody can do right now (`offered()` in `src/core/protocol.ts`), so it does not offer what the server would refuse.
 
-**A phone is gone?** Anyone else who goes along can freeze its card, and unfreeze it when the phone turns up. If it stays gone, they report the card as lost. That closes it for good. Everybody sees who did it and how much was on it, and that amount is lost for all of them.
+**A phone is gone?** Anyone else who pays the bills can freeze its card, and unfreeze it when the phone turns up. If it stays gone, they report the card as lost. That closes it for good. Everybody sees who did it and how much was on it, and that amount is lost for all of them.
 
 **Money left on a card** cannot go back into the pot: the Cards API has no way to take it off again. At the end the page says how much it is and whose it is.
 
@@ -76,12 +76,16 @@ The story at `/how` is not a film. Every tap acts on a trip of its own on the se
 
 English is written in the code, German comes from `web/src/de.ts` through `t()` in `web/src/i18n.ts`. The page starts in English for everybody; the link at the top changes it, and links that are sent from the German page open in German. `test/texts.test.ts` checks that no text is missing and none is left over.
 
+## Pictures
+
+The scenes in `web/src/pictures/` are painted with [Z-Image-Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), an open image model (Apache 2.0), with small repairs afterwards. The QR code on the letter is a real one and leads to the demo. Nobody in them exists.
+
 ## Known limits
 
 - Up to 40 people, three cards and 100 payments per trip, $500 per person and $5,000 per bill. Trips are deleted after 48 hours, those of the story after 4, and all of them 6 hours after they were settled. Then their test money goes back to the demo.
 - The card terminal is acted out: a tap on "Pay now" stands for it. In the sandbox fetched money arrives within seconds; with a real card usually about a minute, now and then up to an hour, and the card service checks loads of $800 and more by hand first.
-- A card that somebody else froze cannot be unfrozen from its own phone. But whoever holds an unlocked phone with the link for people who go along could join once more under another name. So against a phone that stays gone, only reporting the card as lost helps.
-- Someone who joined as a family cannot turn into someone who goes along. They join once more with the other link.
+- A card that somebody else froze cannot be unfrozen from its own phone. But whoever holds an unlocked phone with the link for those who pay the bills could join once more under another name. So against a phone that stays gone, only reporting the card as lost helps.
+- Someone who joined to pay in cannot turn into someone who pays the bills. They join once more with the other link.
 - The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, our own stand-in plays the new cards, and the page says so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
 - Six people per trip can pay in with a key of their own. What goes back to such an address stays there, and its token account stays open: only its phone could change that. So once the demo has less than 5 test USDC or 0.1 SOL, everybody pays in without a key of their own until there is more.
