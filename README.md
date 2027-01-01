@@ -49,14 +49,15 @@ $20.10 for each card and 3% on whatever is fetched. The server fetches only what
 | Vibed Cards API client, refuses live keys and live answers | `src/worker/vibed.ts` |
 | Solana devnet transfers, refuses any other network | `src/worker/solana.ts` |
 | API, one Durable Object per trip, WebSockets | `src/worker/index.ts` |
-| The story and free play on the start page | `web/src/stage.tsx` |
+| The start page, all its amounts worked out with the rules | `web/src/home.tsx` |
+| The story and free play, at `/how` | `web/src/stage.tsx` |
+| What is real and what is acted out, costs, questions, at `/real` | `web/src/real.tsx` |
 | The phone in its two roles | `web/src/phone.tsx` |
 | The payment card, as it is drawn everywhere | `web/src/card.tsx` |
 | The key of a phone, and what it checks before it signs | `web/src/wallet.ts`, `web/src/signing.ts` |
-| The class photo at the top of the start page | `web/src/opening.tsx`, `web/src/photo/` |
 | The film, 94 seconds | `web/public/film/` |
 
-The story on the start page is not a film. Every tap acts on a trip of its own on the server, and the next step begins when that trip has got there. Before the first tap the page asks the server for nothing. The 24 families of the example are marked as example families, with made-up first names: nobody is behind them. If somebody who joins has one of these names, the example family takes another one.
+The story at `/how` is not a film. Every tap acts on a trip of its own on the server, and the next step begins when that trip has got there. Before the first tap the page asks the server for nothing. The 24 families of the example are marked as example families, with made-up first names: nobody is behind them. If somebody who joins has one of these names, the example family takes another one.
 
 **Vibed calls used:** payments for a new card and for loading it, payment status, card, transactions, freeze and unfreeze, signed webhooks, and the sandbox endpoints that stand in for the outside world (customer pays, card switches on, someone buys something). The sandbox decides whether a purchase goes through.
 
@@ -64,7 +65,7 @@ The story on the start page is not a film. Every tap acts on a trip of its own o
 
 **One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So all trips share one queue (`line.ts`). Never call Vibed directly, always go through the queue. With many visitors at once, a step waits for its turn.
 
-**On Solana devnet:** each trip has its own pot address. Paying in, loading a card and paying back are real devnet transactions in Circle's test USDC, at one ten-thousandth of the amount shown ($1 on the page moves 0.0001 test USDC). Whoever joins on a phone of their own pays in with a key of their own: the browser makes it (Ed25519, not extractable, kept in IndexedDB), the server prepares the transaction and pays the network fee, and the phone signs only when it takes exactly what was tapped there, once, in test USDC, into the pot of that trip (`web/src/signing.ts`). The rest of the pot comes back to that address. A phone that cannot sign, or does not within 15 seconds, or a key with which something is wrong, holds nothing up: then the demo pays from an address it keeps for that person, as it does for the companions on the start page. Refunds go out in packets of up to ten people. Each packet stands for itself, with its own receipt, so one that fails does not hold up the others. All example families together are one transfer in and one out. If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
+**On Solana devnet:** each trip has its own pot address. Paying in, loading a card and paying back are real devnet transactions in Circle's test USDC, at one ten-thousandth of the amount shown ($1 on the page moves 0.0001 test USDC). Whoever joins on a phone of their own pays in with a key of their own: the browser makes it (Ed25519, not extractable, kept in IndexedDB), the server prepares the transaction and pays the network fee, and the phone signs only when it takes exactly what was tapped there, once, in test USDC, into the pot of that trip (`web/src/signing.ts`). The rest of the pot comes back to that address. A phone that cannot sign, or does not within 15 seconds, or a key with which something is wrong, holds nothing up: then the demo pays from an address it keeps for that person, as it does for the companions in the story. Refunds go out in packets of up to ten people. Each packet stands for itself, with its own receipt, so one that fails does not hold up the others. All example families together are one transfer in and one out. If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
 
 ## Two languages
 
@@ -72,7 +73,7 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 
 ## Known limits
 
-- Up to 40 people, three cards and 100 payments per trip, $500 per person and $5,000 per bill. Trips are deleted after 48 hours, those from the start page after 4, and all of them 6 hours after they were settled. Then their test money goes back to the demo.
+- Up to 40 people, three cards and 100 payments per trip, $500 per person and $5,000 per bill. Trips are deleted after 48 hours, those of the story after 4, and all of them 6 hours after they were settled. Then their test money goes back to the demo.
 - The card terminal is acted out: a tap on "Pay now" stands for it. In the sandbox fetched money arrives within seconds; with a real card usually about a minute, now and then up to an hour, and the card service checks loads of $800 and more by hand first.
 - A card that somebody else froze cannot be unfrozen from its own phone. But whoever holds an unlocked phone with the link for people who go along could join once more under another name. So against a phone that stays gone, only reporting the card as lost helps.
 - Someone who joined as a family cannot turn into someone who goes along. They join once more with the other link.
@@ -98,4 +99,8 @@ POTLUCK_DEVNET_KEY=[...]   # 64-byte devnet keypair as a JSON array, see scripts
 POTLUCK_SOLANA_RPC=https://...   # your own devnet entry; needed on Cloudflare, where the public one refuses Workers
 ```
 
-`node scripts/walk.mjs http://127.0.0.1:8787 38` walks a whole trip with 38 families through the running API and checks that all phones see the same. `node scripts/play.mjs http://127.0.0.1:8787 out phone de` plays the start page in a browser and takes pictures.
+`node scripts/walk.mjs http://127.0.0.1:8787 38` walks a whole trip with 38 families through the running API and checks that all phones see the same. `node scripts/play.mjs http://127.0.0.1:8787 out phone de` plays the story in a browser and takes pictures.
+
+## Typefaces
+
+[Besley](https://github.com/indestructibletype/Besley) and [Instrument Sans](https://github.com/Instrument/instrument-sans), both under the SIL Open Font License 1.1. The files and their licences are in `web/public/fonts/`.

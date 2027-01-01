@@ -11,7 +11,7 @@ const get = (path: string) => front.fetch(new Request(`https://potluck.test${pat
 test('files, the pages of the app and the server behind it are passed on as they are', async () => {
   assert.equal(await (await get('/api/status')).text(), 'api /api/status');
   for (const [path, kept] of [['/files/index-1.js', '1'], ['/files/a.webp', '2']] as const) { const r = await get(path); assert.deepEqual([r.status, await r.text(), r.headers.get('cache-control')], [200, kept, KEEP['cache-control']]); }
-  for (const path of ['/', '/new', '/t/ABCDEFGH']) { const r = await get(path); assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'text/html; charset=utf-8']); }
+  for (const path of ['/', '/how', '/real', '/new', '/t/ABCDEFGH']) { const r = await get(path); assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'text/html; charset=utf-8']); }
 });
 
 test('a file that is not there is never kept, and never the start page', async () => {

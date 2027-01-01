@@ -148,7 +148,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   // The one button that goes on stands in the same place at every step. On whose phone it is tapped stands before it, and there it lights up.
   const [near, setNear] = useState(false);
   // On a phone that button lies at the lower edge of the window for as long as the story is in it.
-  useEffect(() => { const eye = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: '-45% 0px -35% 0px' }); eye.observe(top.current!.closest('.stage')!); return () => eye.disconnect(); }, []);
+  useEffect(() => { const eye = new IntersectionObserver((seen) => setNear(seen.at(-1)!.isIntersecting), { rootMargin: '-45% 0px -35% 0px' }); eye.observe(top.current!.closest('.stage')!); return () => eye.disconnect(); }, []);
   const says = paying ? t('The families are paying in') : moving && step.do?.do === 'load' ? t('The money is on its way') : busy ? t('One moment') : step.on === undefined ? step.go : `${NAMES[step.on]}: ${step.go}`;
   return <>
     <div class="tell" ref={top}>

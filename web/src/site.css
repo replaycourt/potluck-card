@@ -1,6 +1,6 @@
 /* What all pages share: the typefaces, the head, the foot, and the buttons of the website. Inside a phone the buttons are those of the app (.btn). */
-@font-face { font-family: 'Instrument Sans'; src: url(./fonts/InstrumentSans-wdth-wght.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: Besley; src: url(./fonts/Besley-wdth-wght.woff2) format('woff2'); font-weight: 400 900; font-stretch: 75% 100%; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url(/fonts/instrument-sans.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: Besley; src: url(/fonts/besley.woff2) format('woff2'); font-weight: 400 900; font-stretch: 75% 100%; font-display: swap; }
 html { scroll-behavior: smooth; scroll-padding-top: 76px; }
 .wrap { max-width: calc(1240px + 2 * var(--side)); margin-inline: auto; padding-inline: var(--side); }
 .brand, .pc-brand { font-family: Besley, Georgia, serif; font-stretch: 88%; word-spacing: 0; }

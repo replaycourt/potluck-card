@@ -5,16 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Potluck Card: the film</title>
 <meta name="description" content="The class trip in 94 seconds: families pay in, teachers pay by card, everybody sees it, and the rest goes back. Demo with test money.">
-<meta name="theme-color" content="#DCE7E3">
+<meta name="theme-color" content="#10302B">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4' fill='%23fff'/%3E%3Cpath d='M5 14h22v9a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z' fill='%2386B86B'/%3E%3Cpath d='M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4' fill='none' stroke='%2310302B' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-* { box-sizing: border-box; } html, body { margin: 0; background: #DCE7E3; color: #10302B; font: 600 17px/1.4 system-ui, sans-serif; text-align: center; }
-video { display: block; width: 100%; max-width: calc((100vh - 104px) * 16 / 9); margin: 0 auto; aspect-ratio: 16/9; background: #84D4EB; }
-p { margin: 0; padding: 12px 18px 0; } a { display: inline-block; padding: 12px 26px; border-radius: 12px; background: #F0B429; color: #10302B; font-weight: 700; text-decoration: none; margin: 0 8px 6px 0; } small { font-size: 15px; display: inline-block; padding-bottom: 14px; }
-:focus-visible { outline: 3px solid #10302B; outline-offset: 3px; }
+@font-face { font-family: 'Instrument Sans'; src: url(/fonts/instrument-sans.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: Besley; src: url(/fonts/besley.woff2) format('woff2'); font-weight: 400 900; font-stretch: 75% 100%; font-display: swap; }
+* { box-sizing: border-box; margin: 0; } body { min-height: 100vh; background: #10302B; color: #fff; font: 400 17px/1.5 'Instrument Sans', system-ui, sans-serif; }
+header, footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 22px; max-width: max(320px, calc((100vh - 168px) * 16 / 9)); margin: 0 auto; padding: 12px clamp(20px, 3vw, 32px); }
+.brand { display: inline-flex; align-items: center; gap: 11px; min-height: 48px; color: #fff; font: 600 22px/1 Besley, Georgia, serif; font-stretch: 88%; letter-spacing: -.015em; text-decoration: none; } .brand svg { width: 29px; height: 29px; }
+.demo { padding: 8px 13px; border-radius: 3px; background: #FFF0C4; color: #10302B; font-size: 16px; line-height: 1.3; font-weight: 600; }
+video { display: block; width: 100%; max-width: calc((100vh - 168px) * 16 / 9); margin: 0 auto; aspect-ratio: 16 / 9; background: #0B2521; }
+footer p { color: #D0DCD7; font-size: 16px; } .button { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 28px; border-radius: 4px; background: #F0B429; color: #10302B; font-weight: 600; text-decoration: none; } .button:hover { background: #FFCB55; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 </style>
 </head>
 <body>
-<video src="/film/potluck-card.mp4" poster="/film/poster.jpg" controls playsinline preload="metadata"></video>
-<p><a href="/">Try it yourself</a><small>Demo with test money. All names are made up. Voice: Kokoro, an open speech model.</small></p>
+<header><a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 14h22v9a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z" fill="#86B86B"/><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>Potluck Card</a><p class="demo">Demo with test money</p></header>
+<main><video src="/film/potluck-card.mp4" poster="/film/poster.jpg" controls playsinline preload="metadata"></video></main>
+<footer><p>All names are made up. Voice: Kokoro, an open speech model.</p><a class="button" href="/how">Try it yourself</a></footer>
 </body>
 </html>

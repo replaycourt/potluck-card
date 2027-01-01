@@ -1,4 +1,4 @@
-// Plays the start page in a silent headless browser: the whole story, back and forth again, then free play up to the end.
+// Plays the page "How it works" in a silent headless browser: the whole story, back and forth again, then free play up to the end.
 // Takes a picture of every step and checks that every list adds up to what is in the pot.
 // usage: node scripts/play.mjs [base-url] [out-dir] [desktop|phone] [en|de]
 import { chromium } from 'playwright-core';
@@ -30,8 +30,7 @@ const shot = async (name) => {
 /** What stands in the pot and on the three phones, but for freezing: that belongs to the trip as it is now. */
 const seen = async () => (await page.locator('.scene').innerText()).split('\n').filter((x) => x.trim() && !/^(Freeze|Karte sperren|If .* loses|Falls )/.test(x)).join('\n');
 try {
-  await page.goto(`${base}/?lang=${lang}`); await page.evaluate(() => document.fonts.ready);
-  await page.locator('.words .btn').click(); // to the story: on a phone its button is only there while the story is in the window
+  await page.goto(`${base}/how?lang=${lang}`); await page.evaluate(() => document.fonts.ready);
   const forward = {}, press = (en, de) => page.getByRole('button', { name: say(en, de), exact: true }).click();
   const still = async () => { let a = await place(), b; for (let i = 0; i < 20 && a !== b; i++) { b = a; await page.waitForTimeout(150); a = await place(); } return a; }; // it glides in, and the page glides to the story
   await page.locator('.go1.near').waitFor({ state: 'attached' });
