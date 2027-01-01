@@ -49,7 +49,7 @@ function NewTrip() {
   return <Shell><form class="form" onSubmit={go}>
     <h1>{t('Start a pot')}</h1>
     <label class="field"><span>{t('What is the pot for?')}</span><input value={name} maxLength={TRIP_MAX} autocomplete="off" placeholder={t(TRIP)} onInput={(e) => setName(e.currentTarget.value)} /></label>
-    <label class="field"><span>{everyone ? t('How much does each one pay in?') : t('How much does each one pay in?')} <b>{usd(suggested)}</b></span><input type="range" min={1000} max={50000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
+    <label class="field"><span>{t('How much does each one pay in?')} <b>{usd(suggested)}</b></span><input type="range" min={1000} max={50000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
     <label class="check"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.currentTarget.checked)} /><span><b>{t('Everyone who pays in may also pay')}</b>{t('For friends. Leave this off when only a few are to pay for everyone, as on a class trip.')}</span></label>
     <label class="field"><span>{t('What shall we call you?')}</span><input value={who} maxLength={NAME_MAX} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setWho(e.currentTarget.value)} /></label>
     <p class="note">{everyone ? t('You are the first one. On the next page there is a link for the others.') : t('You can pay for everyone. On the next page there are two links: one for paying in, one for others who are to pay the bills.')}</p>

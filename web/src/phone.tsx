@@ -31,7 +31,7 @@ const Money = ({ id, label, value, onInput }: { id: string; label: string; value
 
 /** The pot is not enough: what can be done about it. */
 const moreNote = (view: TripView): string | null => ({
-  them: view.everyonePays ? t('If more is needed, everyone can pay in more.') : t('If more is needed, the families can pay in more.'),
+  them: view.everyonePays ? t('If more is needed, everyone can pay in more.') : areFamilies(view) ? t('If more is needed, the families can pay in more.') : t('If more is needed, the others can pay in more.'),
   'somebody new': view.everyonePays ? t('If more is needed, somebody else can join and pay in.') : t('If more is needed, somebody can join with the link for paying in.'), nobody: null,
 })[moreFrom(view)];
 
@@ -44,7 +44,7 @@ export function OwnCard({ view, me, on, label }: { view: TripView; me: PublicMem
       : <>
         <div class="none">{t('No card yet')}</div>
         {can.take ? <><button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'take' })}>{t('I take a card')}</button><p class="price">{t('It costs {card} once, paid from the pot.', { card: usd(CARD_PRICE) })}</p></>
-          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A trip has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? `${t('A card and the first money on it take at least {least} from the pot. {amount} of that is still missing.', { least: usd(TAKE_COST), amount: usd(view.needed) })}${view.members.some((m) => m.paid) ? ` ${moreNote(view) ?? ''}` : ''}` : null}</p>}
+          : <p class="note">{view.cards.length >= MAX_CARDS ? t(`A pot has at most ${MAX_CARDS} cards.`) : view.needed > 0 ? `${t('A card and the first money on it take at least {least} from the pot. {amount} of that is still missing.', { least: usd(TAKE_COST), amount: usd(view.needed) })}${view.members.some((m) => m.paid) ? ` ${moreNote(view) ?? ''}` : ''}` : null}</p>}
       </>}
   </div>;
 }

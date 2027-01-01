@@ -42,8 +42,8 @@ export function onCardAtEnd(v: Pick<TripView, 'members'>, card: Pick<PublicCard,
 export const heldUp = (v: Pick<TripView, 'cards'>, id: string): { card: PublicCard; way: 'unfreeze' | 'ask the others' | 'unfreeze or lost' }[] =>
   v.cards.filter((c) => c.frozen && !c.closed && c.left).map((card) => ({ card, way: !mayUnfreeze(card, id) ? 'ask the others' : card.holder !== id && card.can.lose ? 'unfreeze or lost' : 'unfreeze' }));
 
-/** Those who paid in are families, unless everyone pays, or somebody who goes along has paid in too: then they are people. */
-export const areFamilies = (v: { everyonePays: boolean; members: { paid: number; goes: boolean }[] }) => !v.everyonePays && !v.members.some((m) => m.paid && m.goes);
+/** Only in the class trip of the demo those who paid in are families, and only while nobody who pays the bills has paid in too. In a pot of one's own they are people: it may be a club or a wedding. */
+export const areFamilies = (v: { demo: boolean; everyonePays: boolean; members: { paid: number; goes: boolean }[] }) => v.demo && !v.everyonePays && !v.members.some((m) => m.paid && m.goes);
 
 /**
  * Cards that were taken and never made: what they cost comes back at the end. `included`: how much of

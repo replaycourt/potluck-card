@@ -17,6 +17,7 @@ function used(source = pages): Set<string> {
     for (; i < source.length; i++) {
       const c = source[i];
       if (c === "'") { const end = source.indexOf("'", i + 1); if (!compared) found.add(source.slice(i + 1, end)); i = end; compared = false; }
+      else if (c === '`') { const end = source.indexOf('`', i + 1); found.add(source.slice(i + 1, end).replace('${MAX_CARDS}', String(MAX_CARDS)).replace('${MAX_MEMBERS}', String(MAX_MEMBERS))); i = end; compared = false; }
       else if ('([{'.includes(c)) depth++;
       else if (')]}'.includes(c)) { if (!depth--) break; }
       else if (c === ',' && !depth) break;

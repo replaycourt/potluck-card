@@ -4,30 +4,30 @@ One pot for every group whose expenses are handled centrally: a class trip, a cl
 
 **This is a demo with test money.** Cards come from the [Vibed Cards API](https://vibed.cards/developers) sandbox, payments by bank card go through [Stripe](https://docs.stripe.com/testing) in test mode, and the pot is test USDC on Solana devnet. There is no real card and no real money, and nobody is asked for a real name, phone number or email.
 
-## How a trip works
+## How a pot works
 
-1. Someone who goes along starts a trip and gets **two links**, each with a QR code: one for the families, one for others who go along.
-2. The families scan or open theirs, pick a nickname and pay in by bank card: a test card that is filled in already, so nobody types in their own by mistake. Or they try it without a card, with one tap. No app, no account. With only one device: "Try it yourself as a family" below the link opens the same trip in a new tab as somebody else.
-3. Whoever goes along and has to pay takes a card of their own. It costs $20.10 once, from the pot.
+1. Someone who pays for the group starts a pot and gets **two links**, each with a QR code: one for paying in, one for others who are to pay the bills.
+2. All the others scan or open the first one, pick a nickname and pay in by bank card: a test card that is filled in already, so nobody types in their own by mistake. Or they try it without a card, with one tap. No app, no account. With only one device: "Try paying in yourself" below the link opens the same pot in a new tab as somebody else.
+3. Whoever pays the bills takes a card of their own. It costs $20.10 once, from the pot.
 4. They type in what the bill is and fetch exactly that from the pot onto their card. The card service takes 3%, also from the pot. They pay, and the card is empty again.
-   Before a bill is paid they can tap who is not part of it, say because a child is ill and stays behind. The others then share that bill and its fee. Nobody is asked for a reason, and once it is paid that stays as it is.
+   Before a bill is paid they can tap who is not part of it, say because a child on the class trip is ill and stays behind. The others then share that bill and its fee. Nobody is asked for a reason, and once it is paid that stays as it is.
 5. Every phone sees every amount at once: what was paid in, each card, each payment and each fee. The list always adds up to what is in the pot.
-6. When the trip is over, one tap pays the rest back, in even parts.
+6. When everything is paid, one tap closes the pot and pays the rest back, in even parts.
 
-The example on the start page: 24 families pay in $150 each. Ms Weber pays $2,280 for the accommodation, Mr Klein $900 for the bus. Every family gets $11.85 back; $132.50 went to the trip and $5.65 to two cards and to loading them. These numbers are worked out with the real rules (`src/core/example.ts`).
+The example on the start page is a class trip: 24 families pay in $150 each. Ms Weber pays $2,280 for the accommodation, Mr Klein $900 for the bus. Every family gets $11.85 back; $132.50 went to the trip and $5.65 to two cards and to loading them. These numbers are worked out with the real rules (`src/core/example.ts`).
 
-It works the same way for friends, a club or a joint present. With the switch "Everyone who pays in may also pay" there is only one link, and whoever has paid in can take a card.
+Among friends everyone may be allowed to pay: with the switch "Everyone who pays in may also pay" there is only one link, and whoever has paid in can take a card.
 
 ## Who may do what
 
-| | Families | People who go along |
+| | Who pays in | Who pays the bills |
 |---|---|---|
 | Pay in, see every payment, get back their part | yes | yes |
 | Take a card, fetch money, pay | no | yes |
-| Freeze a card, report it as lost, end the trip | no | yes |
+| Freeze a card, report it as lost, close the pot | no | yes |
 
-- The link for people who go along carries a key behind the `#`, a part that browsers do not send to the server. The page sends the key once, when somebody joins, and then takes it out of the address. The server keeps only a hash of it. It is never part of what a family's phone gets to see.
-- The server checks every action itself. A family that calls it directly gets a 403 for everything except paying in.
+- The link for those who pay the bills carries a key behind the `#`, a part that browsers do not send to the server. The page sends the key once, when somebody joins, and then takes it out of the address. The server keeps only a hash of it. It is never part of what the phone of somebody who only pays in gets to see.
+- The server checks every action itself. Somebody who only pays in and calls it directly gets a 403 for everything except paying in.
 - The page asks the same rules what somebody can do right now (`offered()` in `src/core/protocol.ts`), so it does not offer what the server would refuse.
 
 **A phone is gone?** Anyone else who goes along can freeze its card, and unfreeze it when the phone turns up. If it stays gone, they report the card as lost. That closes it for good. Everybody sees who did it and how much was on it, and that amount is lost for all of them.
@@ -39,6 +39,8 @@ It works the same way for friends, a club or a joint present. With the switch "E
 $20.10 for each card and 3% on whatever is fetched. The server fetches only what is missing for a bill, but at least $10 the first time and $9 after that; the page says so before it happens. With a real card the bank behind it takes small fees from the card as well (0.2% when paying with the phone, $0.30 under $50, 1 to 2% abroad, $0.40 in another currency), so a little more than the bill has to be on it; the sandbox takes none. The costs are borne in even parts by all who paid in.
 
 ## How it is built
+
+In the code a pot is called a `trip`, and those who pay the bills are the `companions`: it began with the class trip.
 
 | Part | Where |
 |---|---|

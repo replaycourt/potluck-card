@@ -129,8 +129,9 @@ test('a frozen card with money still on its way: it cannot be reported as lost y
 });
 
 test('families, or people: the same word everywhere', () => {
-  const { l } = trip(), v = (everyonePays: boolean) => ({ everyonePays, members: l.members });
+  const { l } = trip(), v = (everyonePays: boolean, demo = true) => ({ demo, everyonePays, members: l.members });
   assert.deepEqual([areFamilies(v(false)), areFamilies(v(true))], [true, false]);
+  assert.equal(areFamilies(v(false, false)), false, 'in a pot of one’s own they are people: it may be a club or a wedding');
   L.pay(l, 'a', 1000);
   assert.equal(areFamilies(v(false)), false, 'a teacher has paid in too');
 });
