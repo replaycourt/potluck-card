@@ -4,6 +4,7 @@ import './card.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
+import { Money } from './money.tsx';
 import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY, MIN_FIRST_LOAD, MIN_LOAD } from '../../src/core/ledger.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
@@ -28,6 +29,7 @@ const Shell = ({ children }: { children: ComponentChildren }) => <><Head /><main
 const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}><Head /></Opening><main>
   <Stage />
   <Why />
+  <Money />
   <section class="facts" aria-label={t('Good questions')}>
     <div class="qa">
       <article><h3>{t('Who can pay?')}</h3><p>{t('Only who goes along and takes a card. The families pay in and see every payment.')}</p></article>

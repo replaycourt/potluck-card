@@ -29,12 +29,14 @@ function play() {
   });
   const rest = l.pot, end = L.settle(l), i = COMPANIONS.length; // the first family; all get the same
   const members = l.members.map((m, k) => ({ ...m, back: end.back[k], keeps: end.keeps[k], lost: end.lost[k] }));
-  return { rest, back: end.back[i], went: L.whereItWent({ ...l, entries: L.entries(l), cards: [], members }, `f0`) };
+  return { rest, fees: l.fees, back: end.back[i], went: L.whereItWent({ ...l, entries: L.entries(l), cards: [], members }, `f0`) };
 }
-const { rest, back, went } = play();
+const { rest, fees, back, went } = play();
 /** What is left in the pot at the end, and what each family gets of it. */
 export const REST = rest;
 export const BACK = back;
 /** What each family spent: on accommodation and bus, and on cards and loading. */
 export const SPENT = went.spent;
 export const COSTS = went.costs;
+/** Cards and loading for the whole class. */
+export const WHOLE_COSTS = fees;
