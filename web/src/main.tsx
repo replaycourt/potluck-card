@@ -50,7 +50,7 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>
-        <li>{t('Paying in. Here one tap does it. With real money the families would pay in USDC, digital dollars. Paying in and getting money back by bank transfer is not part of it yet.')}</li>
+        <li>{t('Paying in. Here one tap does it. With real money the families would pay in USDC, digital dollars. Paying in by bank card or bank transfer, and getting money back that way, is not part of it yet.')}</li>
         <li>{t('The card terminal at the till. Here you only press “Pay now”.')}</li>
         <li>{t('The names of the {n} example families, of Ms Weber and of Mr Klein. Nobody is behind them.', { n: FAMILIES })}</li>
         <li>{t('The waiting. With a real card fetched money is usually there after about a minute, now and then only after an hour, and from {large} on the card service checks it by hand first. So for a large bill it is best fetched well ahead.', { large: usd(80000) })}</li>
