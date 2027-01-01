@@ -26,7 +26,7 @@ export const de: Record<string, string> = {
   'Questions': 'Fragen',
   'Foot of the page': 'Fuß der Seite',
   'What is real': 'Was echt ist',
-  'Film, 94 seconds': 'Film, 94 Sekunden, auf Englisch',
+  'Film, 95 seconds': 'Film, 95 Sekunden, auf Englisch',
   'Source code': 'Quellcode',
   'Demo with test money: test cards, no real money. A project by replaycourt for the Vibed Hackathon.': 'Vorführung mit Spielgeld: Testkarten, kein echtes Geld. Ein Projekt von replaycourt für den Vibed Hackathon.',
   // the start page

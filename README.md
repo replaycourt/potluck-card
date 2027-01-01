@@ -56,7 +56,7 @@ $20.10 for each card and 3% on whatever is fetched. The server fetches only what
 | The phone in its two roles | `web/src/phone.tsx` |
 | The payment card, as it is drawn everywhere | `web/src/card.tsx` |
 | The key of a phone, and what it checks before it signs | `web/src/wallet.ts`, `web/src/signing.ts` |
-| The film, 94 seconds | `web/public/film/` |
+| The film, 95 seconds | `web/public/film/` |
 
 The story at `/how` is not a film. Every tap acts on a trip of its own on the server, and the next step begins when that trip has got there. Before the first tap the page asks the server for nothing. The 24 families of the example are marked as example families, with made-up first names: nobody is behind them. If somebody who joins has one of these names, the example family takes another one.
 
