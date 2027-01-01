@@ -3,6 +3,8 @@
 import { lang, page } from './i18n.ts';
 
 export const second = new URLSearchParams(location.search).has('family');
+/** Who is offered that: whoever goes along, and where everyone pays everybody. Not a real family, and not the second one once more. */
+export const mayTry = (goes: boolean, everyone: boolean) => !second && (goes || everyone);
 /** The same trip in this browser, as somebody else. */
 export const secondSelf = (code: string) => `${page(`/t/${code}`)}&family`;
 /** Under which name this browser keeps who it is on this trip. */

@@ -13,7 +13,7 @@ import { CompanionInvite, FamilyInvite } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { Real } from './real.tsx';
 import { tripIn } from './reading.ts';
-import { second, secondSelf } from './self.ts';
+import { mayTry, secondSelf } from './self.ts';
 import { Shell, Start, Switch } from './site.tsx';
 import { Stage } from './stage.tsx';
 import { Why } from './why.tsx';
@@ -99,9 +99,9 @@ function TripPage({ code }: { code: string }) {
     <header class="strip"><div><h1>{view.name}</h1><p>{me.name}</p></div>{!view.settled && <button type="button" aria-expanded={open} onClick={() => setInviting(!open)}>{open ? t('Done') : t('Invite')}</button>}</header>
     <main class="screen">
       {!online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
-      {open && <div class="invites"><FamilyInvite url={familyLink(code)} self={!second && (me.goes || everyone) ? secondSelf(code) : undefined} everyone={everyone} />{!everyone && who.key && <CompanionInvite url={companionLink(code, who.key)} />}</div>}
+      {open && <div class="invites"><FamilyInvite url={familyLink(code)} self={mayTry(me.goes, everyone) ? secondSelf(code) : undefined} everyone={everyone} />{!everyone && who.key && <CompanionInvite url={companionLink(code, who.key)} />}</div>}
       <Phone view={view} me={me} send={(a) => act(who, a)} />
-      <footer>{view.engine === 'local' && <p class="note">{t('The cards here are imitations. The card service is not part of it right now.')}</p>}<Switch /></footer>
+      <footer>{view.engine === 'local' && <p class="note">{t('The cards people pay with from the pot are imitations right now. The card service is not part of it.')}</p>}<Switch /></footer>
     </main>
   </div>;
 }

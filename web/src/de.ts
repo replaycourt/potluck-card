@@ -136,7 +136,7 @@ export const de: Record<string, string> = {
   'What was left is back with the families.': 'Der Rest ist wieder bei den Familien.',
   'What was left is on its way back to the families.': 'Der Rest ist auf dem Weg zurück zu den Familien.',
   'The money is on its way': 'Das Geld ist unterwegs',
-  'The cards here are imitations. The card service is not part of it right now.': 'Die Karten hier sind nachgemacht. Der Kartendienst ist gerade nicht dabei.',
+  'The cards people pay with from the pot are imitations right now. The card service is not part of it.': 'Die Karten, mit denen aus dem Topf bezahlt wird, sind gerade nachgemacht. Der Kartendienst ist nicht dabei.',
   'The test network is not part of it right now. No transfers are sent.': 'Das Testnetz ist gerade nicht dabei. Es wird nichts überwiesen.',
   'The test network did not always answer at the end. A part of the way back was not really sent.': 'Das Testnetz hat am Ende nicht immer geantwortet. Ein Teil des Wegs zurück wurde nicht wirklich überwiesen.',
   'The test network did not answer at the end. The way back was not really sent.': 'Das Testnetz hat am Ende nicht geantwortet. Der Weg zurück wurde nicht wirklich überwiesen.',
