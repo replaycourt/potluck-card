@@ -764,7 +764,8 @@ export class Engine {
         if (!paid) {
           if (!c.counted && !await this.bankRoom(true)) { this.s.bankFull = this.d.now(); over('refused'); return await this.commit(); }
           c.counted = true;
-          c.maybe = true; await this.save(); // on record before: an answer can get lost, and so can we
+          c.maybe = true; await this.save(); // // on record before: an answer can get lost, and so can we
+          if (this.ended) return; // nobody could find it again
           paid = await bank.pay(name, c.cents, c.turn ?? 0);
           if (!paid) { over('refused'); return await this.commit(); }
         }
@@ -774,7 +775,7 @@ export class Engine {
           c.payment = paid;
         }
       } else if (c.back) {
-        c.maybe = true; await this.save();
+        c.maybe = true; await this.save(); if (this.ended) return;
         await bank.refund(`${name}-back`, c.payment, c.back, c.turn ?? 0, before);
         over('confirmed');
       }
@@ -783,6 +784,7 @@ export class Engine {
       this.d.log?.(`bank card ${c.id}: ${no.status} ${no.code}`);
       c.maybe = before || no.maybe; // an answer that says "nothing happened" is about this try, not about the ones before
       if (no.kept) c.turn = (c.turn ?? 0) + 1;
+      if (no.status === 401 || no.status === 403) this.s.bankFull = this.d.now(); // the key does not open it any more: nobody is offered it for a while
       if (no.failed || (!no.temporary && !c.maybe)) over(c.payment ? 'offline' : 'refused'); // it is certain that it did not work
       else if (!c.payment && !c.late && now - c.since >= BANK_PATIENCE) {
         if (c.maybe) { receipt(c.id).state = 'unclear'; c.late = true; c.next = later(); } else over('refused');

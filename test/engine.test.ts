@@ -2020,11 +2020,11 @@ test('a payment that never reached the payment service is forgotten once that is
 });
 
 test('a key that is not accepted is a clear no, unless an earlier try may have worked', async () => {
-  const closed = new BankError(401, 'HTTP'), bank = new FakeBank(), s = await setup({ bank, pays: [0, 0], card: false }), { e, who, idle, ring } = s; bank.goes = () => closed;
+  const closed = new BankError(401, 'HTTP'), bank = new FakeBank(), s = await setup({ bank, pays: [0, 0], card: false }), { e, who, idle, ring, clock } = s; bank.goes = () => closed;
   await e.act(who[1], byCard(3000)); await idle(); assert.deepEqual([mine(e, who[1]), bank.asked.length, await e.step()], [[['card', 'refused', 3000]], 1, Infinity]);
-  bank.goes = (what, n) => (what === 'pay' && n === 2 ? 'after' : closed); await e.act(who[1], byCard(2000)); await idle(); while (mine(e, who[1])[1][1] === 'sending') await ring(); assert.deepEqual(mine(e, who[1])[1], ['card', 'unclear', 2000]);
+  assert.equal(e.view().bank, false, 'it is not offered again at once'); clock.t += 3_600_000; bank.goes = (what, n) => (what === 'pay' && n === 2 ? 'after' : closed); await e.act(who[1], byCard(2000)); await idle(); while (mine(e, who[1])[1][1] === 'sending') await ring(); assert.deepEqual(mine(e, who[1])[1], ['card', 'unclear', 2000]);
   bank.goes = () => undefined; while (e.s.charges![1].next) await ring(); assert.deepEqual([bank.left, e.view().pot], [[0], 0]);
-  bank.goes = () => new BankError(429, 'rate_limit'); await e.act(who[1], byCard(1000)); await idle(); while (mine(e, who[1])[2][1] === 'sending') await ring(); assert.deepEqual(mine(e, who[1])[2], ['card', 'refused', 1000], 'too many questions: nothing was paid'); bank.goes = () => undefined; await e.act(who[1], { do: 'pay', cents: 1000 }); await ends(s);
+  clock.t += 3_600_000; bank.goes = () => new BankError(429, 'rate_limit'); await e.act(who[1], byCard(1000)); await idle(); while (mine(e, who[1])[2][1] === 'sending') await ring(); assert.deepEqual(mine(e, who[1])[2], ['card', 'refused', 1000], 'too many questions: nothing was paid'); bank.goes = () => undefined; await e.act(who[1], { do: 'pay', cents: 1000 }); await ends(s);
 });
 
 test('what came by card goes back onto the card first, the rest as it came, each at most once', async () => {
@@ -2083,4 +2083,9 @@ test('when saving fails just as the payment comes, it is in the pot once all the
   const bank = new FakeBank(), { e, who, store, clock, idle, chain } = await setup({ bank, pays: [0, 0], card: false }); await e.act(who[1], byCard(3000));
   let answer!: () => void; bank.hold = new Promise((r) => { answer = r; }); const asking = e.step(); await new Promise((r) => setTimeout(r)); store.fails = true; answer(); const next = await asking; assert.equal(e.s.charges![0].next, undefined, 'nothing more to ask'); assert.ok(next <= clock.t, 'the way into the pot is next');
   store.fails = false; bank.hold = null; await idle(); assert.deepEqual([mine(e, who[1]), bank.left, e.view().pot, chain!.balance.pot, bank.asked.length], [[['card', 'confirmed', 3000]], [3000], 3000, 3000, 1]);
+});
+
+test('when a trip ends while a payment is about to be asked for, it is not asked for any more', async () => {
+  const bank = new FakeBank(); let end = () => {}; const { e, who } = await setup({ bank, bankRoom: async () => { end(); return true; }, pays: [0, 0], card: false }); await e.act(who[1], byCard(3000)); end = () => e.end(); await e.step(); assert.deepEqual([bank.asked, bank.left], [[], []]);
+  const other = new FakeBank(), s = await setup({ bank: other, pays: [0, 0], card: false }); await s.e.act(s.who[1], byCard(3000)); await s.idle(); await s.e.act(s.who[0], { do: 'settle' }); const save = s.deps.save; s.deps.save = async (x) => { await save(x); if (s.e.s.charges![0].maybe) s.e.end(); }; await s.e.step(); assert.deepEqual([other.asked.length, other.left], [1, [3000]], 'nor is anything given back that nobody would hear of');
 });

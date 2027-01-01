@@ -56,7 +56,11 @@ export class Trip extends DurableObject<Env> {
       chain: env.POTLUCK_DEVNET_KEY ? new Devnet(env.POTLUCK_DEVNET_KEY, env.POTLUCK_SOLANA_RPC || undefined) : null,
       bank: env.STRIPE_TEST_SECRET_KEY ? new Stripe(env.STRIPE_TEST_SECRET_KEY) : null,
       // A sandbox of the payment service takes 1,000 questions in three days: a payment is one, giving it back another.
-      bankRoom: (take: boolean) => env.DOOR.get(env.DOOR.idFromName('bank')).pass(120, 24 * HOUR, take),
+      // So that nobody uses up all of them, only some are for the trips somebody starts from one address.
+      bankRoom: async (take: boolean) => {
+        const from = await ctx.storage.get<string>('from'), door = (name: string, limit: number) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, 24 * HOUR, take);
+        return (!from || await door(`bank ${from}`, 40)) && await door('bank', 120);
+      },
       wake: () => this.work(),
       save: async (s: TripState) => { await ctx.storage.put('trip', s); },
       changed: (view: TripView) => this.tell(view),
@@ -105,9 +109,10 @@ export class Trip extends DurableObject<Env> {
     }
   }
 
-  async create(code: string, input: Record<string, unknown>) {
+  async create(code: string, input: Record<string, unknown>, /** A hash of the address it is started from. */ from: string) {
     return answer(async () => {
       if (this.engine) throw new RuleError('TAKEN', 'Try again.');
+      await this.ctx.storage.put('from', from);
       const { engine, created } = await Engine.create(code, input, await this.deps());
       this.start(engine);
       return created; // the only time that the server names the key by itself
@@ -194,7 +199,7 @@ export default {
       if (!await env.DOOR.get(env.DOOR.idFromName(ip)).pass(40, HOUR)) return fail(429, 'BUSY', 'A lot of trips were started from here in the last hour. Try again a little later.'); // a whole office or a mobile network may stand behind one address
       if (!await env.DOOR.get(env.DOOR.idFromName('everyone')).pass(90, 10 * 60_000)) return fail(429, 'BUSY', 'A lot of trips are starting right now. Try again in a few minutes.');
       const code = newCode();
-      return env.TRIP.get(env.TRIP.idFromName(code)).create(code, input);
+      return env.TRIP.get(env.TRIP.idFromName(code)).create(code, input, ip);
     }
 
     const code = (path[2] ?? '').toUpperCase();

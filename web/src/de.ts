@@ -316,7 +316,7 @@ export const de: Record<string, string> = {
   'The payment service took {amount} from the card after all, and giving it back did not work. It was test money.': 'Der Zahlungsdienst hat doch {amount} von der Karte genommen, und das Zurückgeben hat nicht geklappt. Es war Spielgeld.',
   'Paid with a test card.': 'Mit einer Testkarte bezahlt.',
   '{amount} of that is on its way back onto the bank card.': 'Davon sind {amount} auf dem Weg zurück auf die Bankkarte.',
-  'The way back onto the bank card did not work. It was test money.': 'Der Weg zurück auf die Bankkarte hat nicht geklappt. Es war Spielgeld.',
+  '{amount} of that did not get back onto the bank card. It was test money.': 'Davon sind {amount} nicht zurück auf die Bankkarte gekommen. Es war Spielgeld.',
   '{amount} of that is back on the bank card, a test card.': 'Davon sind {amount} zurück auf der Bankkarte, einer Testkarte.',
   'Pay in your part': 'Zahle deinen Teil ein',
   'Pay in': 'Einzahlen',
