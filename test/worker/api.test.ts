@@ -161,6 +161,15 @@ test('paying in by bank card: once at the payment service, into the pot, and bac
   assert.equal((await teacher.act({ do: 'settle' })).status, 200); await until(code, (x) => x.settled && !x.settling); assert.deepEqual([asked.length, asked[1].path, asked[1].body.amount, asked[1].name], [2, 'refunds', '15000', `${asked[0].name}-back`]);
 });
 
+test('payments by bank card: so many a day for the trips of one address, and others can still pay', async () => {
+  const start = async (ip: string) => (await call('POST', '/api/trips', { name: 'Zoo' }, { 'cf-connecting-ip': ip })).json.code as string, before = asked.length;
+  /** So many people join one trip, and each of them pays one dollar by card. */
+  const pay = async (code: string, n: number) => { const all = await Promise.all(Array.from({ length: n }, (_, i) => person(code, `P${i}`))); await Promise.all(all.map((p) => p.act({ do: 'pay', cents: 100, by: 'card' }))); return until(code, (v) => v.receipts.length === n && v.receipts.every((r) => r.state !== 'sending')); };
+  const trips = await Promise.all(Array.from({ length: 5 }, () => start('10.7.7.7'))), full = await Promise.all(trips.slice(0, 4).map((code) => pay(code, 10))); assert.ok(full.every((v) => v.pot === 1000)); assert.equal(asked.length - before, 40);
+  const late = await person(trips[4], 'Kim'), v = (await call('GET', `/api/trips/${trips[4]}`)).json; assert.equal(v.bank, false, 'it is not offered any more'); assert.equal((await late.act({ do: 'pay', cents: 100, by: 'card' })).json.error?.code, 'NO_BANK'); assert.equal((await late.act({ do: 'pay', cents: 100 })).status, 200, 'without a card it goes on');
+  assert.equal((await pay(await start('10.7.7.8'), 1)).pot, 100); assert.equal(asked.length - before, 41);
+});
+
 test('one visitor cannot use up the demo for everyone', async () => {
   const codes: number[] = [];
   for (let i = 0; i < 42; i++) codes.push((await call('POST', '/api/trips', {}, { 'cf-connecting-ip': '10.9.9.9' })).status);

@@ -93,7 +93,7 @@ export interface TripState {
   key: string;
   ledger: L.Ledger;
   tokens: Record<string, string>; // sha-256 of the token -> member id
-  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; /** Since when the payments by bank card of the day are used up, as far as this trip knows. */ bankFull?: number; cards: Work[]; potAddress: string | null;
+  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; /** Since when the payments by bank card of the day are used up, as far as this trip knows. */ bankFull?: number; /** Since when the payment service does not accept our key. */ bankShut?: number; cards: Work[]; potAddress: string | null;
   chainOff: boolean; // no key, or the test network failed once: the rest of the trip stays off chain
   halted?: boolean; // an answer looked like real money: no more card work on this trip
   notice: string | null;
@@ -200,7 +200,7 @@ export class Engine {
   }
 
   private get charges(): Charge[] { return this.s.charges ??= []; }
-  private get hasBank() { return !!this.d.bank && !(this.s.bankFull !== undefined && this.d.now() - this.s.bankFull < HOUR) && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
+  private get hasBank() { const lately = (t?: number) => t !== undefined && this.d.now() - t < HOUR; return !!this.d.bank && !lately(this.s.bankFull) && !lately(this.s.bankShut) && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
   private workOf(card: string): Work { return this.s.cards.find((w) => w.id === card)!; }
   private cardOf(w: Work): L.Card { return L.cardOf(this.s.ledger, w.id); }
   private id(prefix: string) { return `${prefix}${++this.s.n}`; }
@@ -764,7 +764,7 @@ export class Engine {
         if (!paid) {
           if (!c.counted && !await this.bankRoom(true)) { this.s.bankFull = this.d.now(); over('refused'); return await this.commit(); }
           c.counted = true;
-          c.maybe = true; await this.save(); // // on record before: an answer can get lost, and so can we
+          c.maybe = true; await this.save(); // on record before: an answer can get lost, and so can we
           if (this.ended) return; // nobody could find it again
           paid = await bank.pay(name, c.cents, c.turn ?? 0);
           if (!paid) { over('refused'); return await this.commit(); }
@@ -784,7 +784,7 @@ export class Engine {
       this.d.log?.(`bank card ${c.id}: ${no.status} ${no.code}`);
       c.maybe = before || no.maybe; // an answer that says "nothing happened" is about this try, not about the ones before
       if (no.kept) c.turn = (c.turn ?? 0) + 1;
-      if (no.status === 401 || no.status === 403) this.s.bankFull = this.d.now(); // the key does not open it any more: nobody is offered it for a while
+      if (no.status === 401 || no.status === 403) this.s.bankShut = this.d.now(); // nobody is offered it for a while
       if (no.failed || (!no.temporary && !c.maybe)) over(c.payment ? 'offline' : 'refused'); // it is certain that it did not work
       else if (!c.payment && !c.late && now - c.since >= BANK_PATIENCE) {
         if (c.maybe) { receipt(c.id).state = 'unclear'; c.late = true; c.next = later(); } else over('refused');

@@ -83,7 +83,7 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 - The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, our own stand-in plays the new cards, and the page says so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
 - Six people per trip can pay in with a key of their own. What goes back to such an address stays there, and its token account stays open: only its phone could change that. So once the demo has less than 5 test USDC or 0.1 SOL, everybody pays in without a key of their own until there is more.
-- Ten payments by bank card per trip and 120 a day on the whole server, because a Stripe sandbox takes only so many calls. After that people try it without a card. When a trip is deleted that nobody has settled, what was paid by test card stays at Stripe.
+- Ten payments by bank card per trip, 40 a day for the trips started from one address, and 120 a day on the whole server, because a Stripe sandbox takes only so many calls. After that people try it without a card. When a trip is deleted that nobody has settled, what was paid by test card stays at Stripe.
 - 40 trips per hour can be started from one address, 90 in ten minutes from all together.
 
 ## Run it
