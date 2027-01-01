@@ -3,7 +3,7 @@ import './style.css';
 import './card.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { COSTS, EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
+import { EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
 import { Money } from './money.tsx';
 import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY, MIN_FIRST_LOAD, MIN_LOAD } from '../../src/core/ledger.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
@@ -38,7 +38,7 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
       <article><h3>{t('What if the pot is not enough?')}</h3><p>{t('The page says how big a bill it is still enough for. The families can pay in more at any time, {max} each in all at most.', { max: usd(MAX_PAY) })}</p></article>
       <article><h3>{t('What if somebody stays behind?')}</h3><p>{t('Before a bill is paid, the teacher taps who is not part of it: say a child is ill and stays at the hostel while the class goes to the museum. Then the other families share that bill. Nobody is asked for a reason.')}</p></article>
       <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
-      <article><h3>{t('What does it cost?')}</h3><p>{t('{card} for each card, once, and {percent}% whenever money is fetched. At the end of the example above that is {costs} for each family, of {each}. With a real card the bank behind it takes small fees from the card as well: {phone}% when paying with the phone, {small} on payments under {under}, 1 to 2% abroad, {other} in another currency. So a little more than the bill has to be on it then.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, costs: usd(COSTS), each: usd(EACH), phone: lang === 'de' ? '0,2' : '0.2', small: usd(30), under: usd(5000), other: usd(40) })}</p></article>
+      <article><h3>{t('What would a real card cost on top?')}</h3><p>{t('With a real card the bank behind it takes small fees from the card: {phone}% when paying with the phone, {small} on payments under {under}, 1 to 2% abroad, {other} in another currency. So a little more than the bill has to be on it then.', { phone: lang === 'de' ? '0,2' : '0.2', small: usd(30), under: usd(5000), other: usd(40) })}</p></article>
     </div>
     <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links, each with a QR code to scan: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href={page('/new')}>{t('Start a trip')}</a></div>
     <h2>{t('What is real here, and what is acted out')}</h2>

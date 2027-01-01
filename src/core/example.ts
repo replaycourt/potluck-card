@@ -40,3 +40,5 @@ export const SPENT = went.spent;
 export const COSTS = went.costs;
 /** Cards and loading for the whole class. */
 export const WHOLE_COSTS = fees;
+/** What cards and loading would be for each family if only one of the two took a card. */
+export const ONE_CARD_COSTS = Math.round((WHOLE_COSTS - L.CARD_PRICE) / FAMILIES);
