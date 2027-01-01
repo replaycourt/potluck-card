@@ -1,15 +1,18 @@
-// The start page: what this is, the money of a whole trip as one drawing, two phones, what it costs, questions.
+// The start page: what this is, how it works in three pictures, two phones, what it costs, questions.
 // All amounts come from the example (src/core/example.ts), which is worked out with the rules of the app.
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { BACK, BUS, COMPANIONS, COSTS, EACH, FAMILIES, HOTEL, REST, SPENT, TRIP, WHOLE_COSTS } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { CardFace } from './card.tsx';
-import { exact, page, signed, t, to, usd } from './i18n.ts';
+import { exact, page, t, to, usd } from './i18n.ts';
 import { Ask, Shell, Start } from './site.tsx';
 import classThree from './pictures/class-three.svg';
 import classTwo from './pictures/class-two.svg';
 import classWide from './pictures/class-wide.svg';
+import stepOne from './pictures/step-1.svg';
+import stepThree from './pictures/step-3.svg';
+import stepTwo from './pictures/step-2.svg';
 import './home.css';
 
 const WEBER = COMPANIONS[0]!, KLEIN = COMPANIONS[1]!, ALL = FAMILIES * EACH;
@@ -31,35 +34,25 @@ const Opening = () => <section class="opening">
   </picture>
 </section>;
 
-/** How high the money stands in the drawing, which is 300 high and, but for a little air, the whole pot. */
-const HIGH = 300, y = (cents: number) => +(HIGH - (cents / ALL) * (HIGH - 6)).toFixed(1);
-/** A level that changes in steps: from `first` on, at each `[x, cents]` to a new height. */
-const level = (first: number, steps: [x: number, cents: number][]) => `M0 ${HIGH}V${y(first)}${steps.map(([x, cents]) => `H${+x.toFixed(2)}V${y(cents)}`).join('')}H100V${HIGH}Z`;
-const each = (from: number, by: number, x0: number, x1: number) => Array.from({ length: FAMILIES }, (_, i): [number, number] => [x0 + ((x1 - x0) * i) / FAMILIES, from + by * (i + 1)]);
-const AFTER_HOTEL = ALL - HOTEL.cents, AFTER_BUS = AFTER_HOTEL - BUS.cents;
-/** What is written just above a level. */
-const above = (cents: number, left: string) => ({ left, bottom: `calc(var(--full) * ${((HIGH - y(cents)) / HIGH + .035).toFixed(3)})` });
-
-const Part = ({ n, title, words, path, children }: { n: number; title: string; words: string; path: string; /** What is written in the drawing. */ children: ComponentChildren }) => <li>
-  <div class="step-drawing"><svg viewBox={`0 0 100 ${HIGH}`} preserveAspectRatio="none" aria-hidden="true"><path d={path} /></svg>{children}</div>
+const Sum = ({ what, cents }: { what: string; cents: number }) => <p class="row"><span>{what}</span><b class="num">{exact(cents)}</b></p>;
+const Step = ({ n, title, words, picture, alt, on, children }: { n: number; title: string; words: string; picture: string; alt: string; /** What stands on the phone in the picture. */ on?: ComponentChildren; /** The amounts. */ children: ComponentChildren }) => <li class="step">
+  <div class="step-picture"><img src={picture} alt={alt} loading="lazy" />{on}</div>
   <div class="step-words"><h3><span>{n}</span>{title}</h3><p>{words}</p></div>
+  <div class="step-sums">{children}</div>
 </li>;
 
-const Level = () => <section class="level"><div class="wrap">
-  <h2>{t('One pot, from the first dollar to the last.')}</h2>
+const Steps = () => <section class="how-short"><div class="wrap">
+  <h2>{t('This is how it works.')}</h2>
   <ol class="steps">
-    <Part n={1} title={t('Families pay in')} words={t('They open a link or scan a QR code and pay by bank card on their phone. No app, no account.')} path={level(0, each(0, EACH, 0, 94))}>
-      <p class="at-families"><span>{t('{n} families pay', { n: FAMILIES })}</span><b class="num">{t('{amount} each', { amount: usd(EACH) })}</b></p>
-      <p class="at-pot"><span>{t('In the pot')}</span><b class="num">{usd(ALL)}</b></p>
-    </Part>
-    <Part n={2} title={t('Teachers pay the bills')} words={t('The teachers who go along have a card on their phone. Before paying, they move the amount of the bill from the pot onto the card.')} path={level(ALL, [[10, AFTER_HOTEL], [43.5, AFTER_BUS], [70, REST]])}>
-      <p style={above(AFTER_HOTEL, '12%')}><span>{t(HOTEL.merchant)}</span><b class="num">{signed(-HOTEL.cents)}</b></p>
-      <p style={above(AFTER_BUS, '45.5%')}><span>{t(BUS.merchant)}</span><b class="num">{signed(-BUS.cents)}</b></p>
-      <p class="at-fees" style={above(REST, '71.5%')}><span>{t('Cards and fees')}</span><b class="num">{signed(-WHOLE_COSTS)}</b></p>
-    </Part>
-    <Part n={3} title={t('The rest goes back')} words={t('Every family gets its part back.')} path={level(REST, each(REST, -BACK, 8, 100))}>
-      <p style={above(REST, '0')}><span>{t('{amount} left over', { amount: usd(REST) })}</span><b class="num">{t('{amount} each', { amount: usd(BACK) })}</b></p>
-    </Part>
+    <Step n={1} title={t('Families pay in')} words={t('They open a link or scan a QR code and pay by bank card on their phone. No app, no account.')} picture={stepOne} alt={t('A hand holds a phone in front of a letter on the fridge. The phone scans the QR code on it.')}>
+      <Sum what={t('From each family')} cents={EACH} /><Sum what={t('In the pot')} cents={ALL} />
+    </Step>
+    <Step n={2} title={t('Teachers pay the bills')} words={t('The teachers who go along have a card on their phone. Before paying, they move the amount of the bill from the pot onto the card.')} picture={stepTwo} alt={t('A teacher stands at the counter of the hostel and holds her phone with the card to the card terminal. Outside the window the yellow bus waits by the sea.')}>
+      <Sum what={t(HOTEL.merchant)} cents={-HOTEL.cents} /><Sum what={t(BUS.merchant)} cents={-BUS.cents} /><Sum what={t('Cards and fees')} cents={-WHOLE_COSTS} />
+    </Step>
+    <Step n={3} title={t('The rest goes back')} words={t('Every family gets its part back.')} picture={stepThree} alt={t('In the evening on the kitchen table at home: a phone, a jar of shells, and the backpack on the chair.')} on={<p class="on-phone"><b class="num">{exact(BACK)}</b><span>{t('back')}</span></p>}>
+      <Sum what={t('Left over')} cents={REST} /><Sum what={t('To each family')} cents={BACK} />
+    </Step>
   </ol>
 </div></section>;
 
@@ -138,5 +131,5 @@ const Questions = () => <section class="questions" id="questions"><div class="wr
 export function Home() {
   // The page is drawn after it is loaded, so a link to a place on it has to be followed here.
   useEffect(() => { if (/^#\w+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, []);
-  return <Shell><Opening /><Level /><Phones /><Costs /><Questions /><Start /></Shell>;
+  return <Shell><Opening /><Steps /><Phones /><Costs /><Questions /><Start /></Shell>;
 }
