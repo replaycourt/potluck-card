@@ -25,9 +25,9 @@ const Opening = () => <section class="opening">
       <div class="buttons"><a class="button" href={page('/new')}>{t('Start a pot')}</a><a class="button button-line" href={page('/how')}>{t('See how it works')}</a></div>
       <p class="opening-who">{t('One person starts the pot, all others get a link. Our example: class 7b goes to the sea.')}</p>
     </div>
-    <div class="opening-card"><CardFace look="loaded" holder={t(WEBER)} last4="7796" label={t('The payment card of Ms Weber, a test card. Its picture shows 24 sails on the sea and a yellow bus.')} /></div>
+    <div class="opening-card"><CardFace look="loaded" holder={t(WEBER)} last4="7796" label={t('The payment card of Ms Weber, a test card. Its picture shows sails on the sea at sunset and a yellow bus.')} /></div>
   </div>
-  <img class="opening-class" src={classWide} alt={t('Class 7b from behind: the children sit on the quay and look out over the sea early in the morning, with a teacher on each side.')} />
+  <img class="opening-class" src={classWide} alt={t('Class 7b from behind: the children sit side by side on the quay and look out over the sea early in the morning.')} />
 </section>;
 
 const Sum = ({ what, cents }: { what: string; cents: number }) => <p class="row"><span>{what}</span><b class="num">{exact(cents)}</b></p>;

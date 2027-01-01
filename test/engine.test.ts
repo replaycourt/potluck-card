@@ -2105,10 +2105,10 @@ test('when a trip ends while a payment is about to be asked for, it is not asked
 });
 
 test('what the money was fetched for is known again when the page is opened anew, until something is paid', async () => {
-  const s = await setup({ pays: [15000, 15000] }), [ann, ben] = s.who, plan = (e = s.e) => card(e).plan; assert.equal(plan(), undefined);
-  await s.e.act(ann, { do: 'load', cents: 9000, what: ' Bus <b> ', without: [ben, 'nobody'] }); assert.deepEqual(plan(), { what: 'Bus b', without: [ben] }); await s.idle(); assert.deepEqual(plan(s.restart()), { what: 'Bus b', without: [ben] });
+  const s = await setup({ pays: [15000, 15000] }), [ann, ben] = s.who, plan = (e = s.e) => card(e).plan; assert.deepEqual(plan(), { cents: 6000, what: '', without: [] });
+  await s.e.act(ann, { do: 'load', cents: 9000, what: ' Bus <b> ', without: [ben, 'nobody'] }); assert.deepEqual(plan(), { cents: 9000, what: 'Bus b', without: [ben] }); await s.idle(); assert.deepEqual(plan(s.restart()), { cents: 9000, what: 'Bus b', without: [ben] });
   await s.e.act(ann, { do: 'shop', merchant: 'Bus', cents: 9000 }); await s.idle(); assert.equal(plan(), undefined, 'that bill is paid');
-  await s.e.act(ann, { do: 'load', cents: 2000, what: 7 as unknown as string, without: 'x' as unknown as string[] }); assert.equal(plan(), undefined, 'nothing was said about this one'); await s.idle();
+  await s.e.act(ann, { do: 'load', cents: 2000, what: 7 as unknown as string, without: 'x' as unknown as string[] }); assert.deepEqual(plan(), { cents: 2000, what: '', without: [] }, 'nothing was said about this one but the amount'); await s.idle();
 });
 
 // ---- paying in by bank transfer -------------------------------------------------------
@@ -2190,7 +2190,7 @@ test('what somebody paid by card, by transfer and in test USDC goes back the sam
 });
 
 test('transfers and cards share the payments of the day and of the trip', async () => {
-  let left = 3; const room = async (take: boolean) => (take ? left-- > 0 : left > 0), s = await waiting(3000, { bankRoom: room }); assert.equal(left, 1, 'an account are two questions, and closing it is one more'); await s.arrive(1000); assert.equal(left, 1, 'the first arrival is paid for with it'); await s.arrive(500); assert.equal(left, 0);
+  let left = 3; const room = async (take: boolean, places = 1) => { const free = left >= places; if (take && free) left -= places; return free; }, s = await waiting(3000, { bankRoom: room }); assert.equal(left, 1, 'an account are two questions, and closing it is one more'); await s.arrive(1000); assert.equal(left, 1, 'the first arrival is paid for with it'); await s.arrive(500); assert.equal(left, 0);
   await s.arrive(1500); assert.deepEqual([s.now(), s.receipt().transfer!.trouble, s.e.view().bank], [['waiting', 1500, 5000, 0], 'full', false]); await s.e.act(s.ben, { do: 'withdraw', receipt: s.id }); await s.idle(); await ends(s);
-  left = 1; const t = await setup({ bank: new FakeBank(), bankRoom: room, pays: [0, 0], card: false }); await t.e.act(t.who[1], { do: 'pay', cents: 100, by: 'transfer' }); await t.idle(); assert.deepEqual([mine(t.e, t.who[1]), t.e.view().bank], [[['transfer', 'refused', 100]], false], 'one place is not enough for an account');
+  left = 1; const t = await setup({ bank: new FakeBank(), bankRoom: room, pays: [0, 0], card: false }); await t.e.act(t.who[1], { do: 'pay', cents: 100, by: 'transfer' }); await t.idle(); assert.deepEqual([mine(t.e, t.who[1]), t.e.view().bank, left], [[['transfer', 'refused', 100]], false, 1], 'one place is not enough for an account, and it is not used up');
 });

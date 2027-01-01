@@ -58,9 +58,12 @@ export class Trip extends DurableObject<Env> {
       // A sandbox of the payment service takes 1,000 questions in three days. A payment by card takes one place for its two
       // questions. A transfer takes two for its four: opening the account are two, the first arrival and closing it one each.
       // So that nobody uses up all of them, only some are for the trips somebody starts from one address.
-      bankRoom: async (take: boolean) => {
+      bankRoom: async (take: boolean, places: number) => {
         const from = await ctx.storage.get<string>('from') ?? 'unknown', door = (name: string, limit: number) => (count: boolean) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, 24 * HOUR, count);
-        return await through(take, door(`bank ${from}`, 40), door('bank', 120)) === 'in';
+        const room = async (taking: boolean, kept: number) => await through(taking, door(`bank ${from}`, 40 - kept), door('bank', 120 - kept)) === 'in';
+        if (!take || places > 1) { const free = await room(false, places - 1); if (!take || !free) return free; } // all of them or none
+        for (let i = 0; i < places; i++) if (!await room(true, 0)) return false;
+        return true;
       },
       wake: () => this.work(),
       save: async (s: TripState) => { await ctx.storage.put('trip', s); },

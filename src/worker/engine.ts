@@ -86,7 +86,7 @@ interface Work {
   cardId?: string; // the same card at the card service
   job?: CardJob;
   question?: Question;
-  plan?: { what: string; without: string[]; paid: number }; // `paid`: how many payments the card had made by then
+  plan?: { cents: number; what: string; without: string[]; paid: number }; // `paid`: how many payments the card had made by then
   /** The stand-in for the card service with all it knows. Once there, for as long as the card is. */
   standIn?: FakeState;
   /** Lost, but the card service has not confirmed yet that it is frozen. */
@@ -123,7 +123,7 @@ export interface Deps {
   /** Left out: nobody can pay in by bank card. */
   bank?: Bank | null;
   /** Whether the server may make one more such payment today. `take`: and now it does. */
-  bankRoom?(take: boolean): Promise<boolean>;
+  bankRoom?(take: boolean, places: number): Promise<boolean>;
   /** There is something to do again. With it nobody waits for the payment service: step() goes on without its answer. */
   wake?(): void;
   save(state: TripState): Promise<void> | void;
@@ -204,7 +204,7 @@ export class Engine {
       pot: l.pot, fees: l.fees,
       cards: l.cards.map((c): PublicCard => {
         const { at: _, closedAt: __, ...card } = c, w = this.workOf(c.id);
-        return { ...card, left: L.onCard(l, c.id), owes: now.owes[c.id] ?? 0, checking: !!w.question, notice: w.notice, standIn: !!w.standIn, ...(w.plan && w.plan.paid === this.paidWith(c.id) && (w.plan.what || w.plan.without.length) ? { plan: { what: w.plan.what, without: w.plan.without } } : {}), can: { load: can('load', c), shop: can('shop', c), freeze: can('freeze', c), lose: can('lose', c) } };
+        return { ...card, left: L.onCard(l, c.id), owes: now.owes[c.id] ?? 0, checking: !!w.question, notice: w.notice, standIn: !!w.standIn, ...(w.plan && w.plan.paid === this.paidWith(c.id) ? { plan: { cents: w.plan.cents, what: w.plan.what, without: w.plan.without } } : {}), can: { load: can('load', c), shop: can('shop', c), freeze: can('freeze', c), lose: can('lose', c) } };
       }),
       purchases: l.purchases, entries: L.entries(l), receipts,
       settled: !!l.end, settling: receipts.some((r) => r.kind === 'back' && r.state === 'sending'),
@@ -342,7 +342,7 @@ export class Engine {
         if (l.loads.length >= MAX_PURCHASES) throw this.full();
         const kind = card!.status === 'taken' ? 'issue' : 'load', cents = L.load(l, card!.id, a.cents);
         const { what, without } = a, people = Array.isArray(without) ? l.members.filter((m) => without.includes(m.id)).map((m) => m.id) : [];
-        w!.plan = { what: cleanName(what, 24), without: people, paid: this.paidWith(card!.id) };
+        w!.plan = { cents: a.cents, what: cleanName(what, 24), without: people, paid: this.paidWith(card!.id) };
         // The money has left the pot: from here on step() brings it to the card, or back.
         if (cents) { w!.job = { id: this.id('j'), kind, cents, since: this.d.now(), next: this.d.now() }; w!.notice = null; }
         break;
@@ -800,7 +800,7 @@ export class Engine {
 
   // ---- bank cards and bank transfers --------------------------------------------------
 
-  private async bankRoom(take: boolean) { try { return await this.d.bankRoom?.(take) ?? true; } catch { return true; } }
+  private async bankRoom(take: boolean, places = 1) { try { return await this.d.bankRoom?.(take, places) ?? true; } catch { return true; } }
 
   /** Begins what is due there. Its answers come by themselves: a slow payment service holds up nothing else. */
   private async askBank(): Promise<void> {
@@ -864,7 +864,7 @@ export class Engine {
     try {
       if (!bank) throw new BankError(401, 'NO_KEY');
       if (!t.who) {
-        if (!t.counted && !(await this.bankRoom(true) && await this.bankRoom(true))) { this.s.bankFull = this.d.now(); throw new BankError(400, 'NO_ROOM'); }
+        if (!t.counted && !await this.bankRoom(true, 2)) { this.s.bankFull = this.d.now(); throw new BankError(400, 'NO_ROOM'); }
         t.counted = true; await this.save(); if (this.ended) return;
         const { who, payment, ...to } = await bank.open(name, t.cents, t.turn ?? 0);
         Object.assign(t, { who, payment, next: undefined } satisfies Partial<Wire>);

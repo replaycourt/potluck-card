@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_BILL, MAX_CARDS, MAX_PAY, mayAct, MIN_BILL, MIN_FIRST_LOAD, MIN_LOAD, mostToLoad, ownCard, partSoFar, TAKE_COST, toLoad, whereItWent } from '../../src/core/ledger.ts';
-import { addedForCard, addedForTransfer, EACH, SHOPS } from '../../src/core/example.ts';
+import { addedForCard, addedForTransfer, SHOPS } from '../../src/core/example.ts';
 import { mayUnfreeze, offered, type Action, type PublicCard, type PublicMember, type Receipt, type TripView } from '../../src/core/protocol.ts';
 import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
@@ -57,7 +57,7 @@ const keepBill = (key: string, bill: Typed) => { try { if (bill.what || bill.typ
 /** One field for the bill, and one button: it fetches what is missing on the card, and then it pays. */
 function Bill({ view, me, card, on }: { view: TripView; me: PublicMember; card: PublicCard; on: Run }) {
   const key = `bill:${view.code}:${card.id}`, paid = view.purchases.filter((p) => p.card === card.id && p.approved).length;
-  const [old] = useState(() => billAgain(recallBill(key), paid) ?? (card.plan ? { sum: '', what: said(card.plan.what), typed: true, paid, out: card.plan.without } : null));
+  const [old] = useState(() => billAgain(recallBill(key), paid) ?? (card.plan ? { sum: plain(card.plan.cents), what: said(card.plan.what), typed: true, paid, out: card.plan.without } : null));
   const [sum, setSum] = useState(old?.sum || (card.balance ? plain(card.balance) : '')), [what, setWhat] = useState(old?.what ?? ''), [typed, setTyped] = useState(old?.typed ?? false), [out, setOut] = useState<string[]>(old?.out ?? []);
   useEffect(() => keepBill(key, { sum, what, typed, paid, out }), [sum, what, typed, out]);
   const mine = view.purchases.filter((p) => p.card === card.id), last = mine.at(-1), known = useRef(mine.length), [told, setTold] = useState(false);
@@ -217,7 +217,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
   const payByTransfer = async () => { if (await on.run({ do: 'pay', cents: cents!, by: 'transfer' })) { setOpen(false); setText(''); } };
   return <section class="payin">
     <Stuck view={view} me={me} />
-    {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && !last?.by && <ReceiptLink receipt={last} />}</p>}
+    {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={mine.findLast((r) => !r.by && (r.state === 'confirmed' || r.state === 'offline'))} />}</p>}
     {!sending && last?.by && (last.state === 'confirmed' || last.state === 'offline') && <p class="note">{last.by === 'transfer' ? t('Paid by bank transfer, in test money.') : t('Paid with a test card.')}</p>}
     {from && <p class="note">{from === 'own' ? t('Paid with USDC from the test wallet of this phone. It signed the payment with a key that only this phone has.') : t('Paid with USDC from a test wallet that the demo keeps for you.')}</p>}
     <GoesBack over={over} late={late} />
@@ -234,9 +234,9 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
         {open && <Money id="payin" label={t('How much do you pay in?')} value={text} onInput={setText} />}
         {open && text.trim() !== '' && !ok && <p class="note">{typed === null ? t('Please type an amount, such as 25 or 25.50.') : typed < 100 ? t('Chip in at least $1.') : t('At most $500 per person in this demo.')}</p>}
         {(first || open) && view.bank && <button type="button" class="btn big" disabled={on.busy || !ok} onClick={() => setWay('card')}>{ok ? t('Pay {amount} by bank card', { amount: usd(cents) }) : t('Pay by bank card')}</button>}
-        {(first || open) && view.bank && <p class="way-note">{t('There at once. With real money the fee would be {fee}.', { fee: usd(addedForCard(ok ? cents : EACH)) })}</p>}
+        {(first || open) && view.bank && <p class="way-note">{ok ? t('There at once. With real money the fee would be {fee}.', { fee: usd(addedForCard(cents)) }) : t('There at once.')}</p>}
         {(first || open) && view.bank && <button type="button" class="btn soft" disabled={on.busy || !ok} onClick={payByTransfer}>{t('Pay by bank transfer')}</button>}
-        {(first || open) && view.bank && <p class="way-note">{t('Takes one to three working days. With real money the fee would be {fee}.', { fee: usd(addedForTransfer(ok ? cents : EACH)) })}</p>}
+        {(first || open) && view.bank && <p class="way-note">{ok ? t('Takes one to three working days. With real money the fee would be {fee}.', { fee: usd(addedForTransfer(cents)) }) : t('Takes one to three working days.')}</p>}
         {(first || open) && (usdc
           ? <button type="button" class={`btn ${view.bank ? 'soft' : 'big'}`} disabled={on.busy || !ok} onClick={() => setWay('usdc')}>{t('Pay with USDC (digital dollars)')}</button>
           : <button type="button" class={`btn ${view.bank ? 'soft' : 'big'}`} disabled={on.busy || !ok} onClick={pay}>{view.bank ? t('Try it without a card') : ok ? t('Pay in {amount} of test money', { amount: usd(cents) }) : t('Pay in')}</button>)}

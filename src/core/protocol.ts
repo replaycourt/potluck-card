@@ -29,7 +29,7 @@ export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {
   /** How much of that belongs to the others, if the trip ended now. */
   owes: number;
   /** What the money on it was fetched for, until something was paid. */
-  plan?: { what: string; without: string[] };
+  plan?: { cents: number; what: string; without: string[] };
   /** An answer of the card service is missing. Until it is there, nobody can pay with this card. */
   checking: boolean;
   /** Something everyone should know about this card, such as money that did not get onto it. */

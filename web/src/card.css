@@ -1,15 +1,13 @@
 /* the payment card, see card.tsx: sizes in cqw, so it looks the same at every width */
 .pc { font-family: inherit; color: var(--ink); line-height: 1; width: 100%; max-width: 420px; margin: 0 auto; container-type: inline-size; position: relative; animation: come .5s both; }
 .pc p { position: absolute; white-space: nowrap; line-height: 1; } .pc svg { display: block; overflow: visible; }
-.v-loaded { --sky1: #F9C987; --sky2: #F49A62; --sun: #FFF0C4; --glow: #FFD894; --far: #C8674F; --near: #8E4A4C; --sea1: #3BA7A0; --sea2: #0E5563; --hill: #10302B; --road: #2F544D; --line: #F6DDA6;
-  --s1: #FFFFFF; --s2: #FFD36B; --s3: #F26B4E; --s4: #BFE3D4; --hull: #0C3B45; --bus: #F0B429; --band: #E4573D; --win: #14353A; --roof: #FFF6E0; --edge: transparent; --low: #FFFFFF; --slip: #F0B429;
-}
-.pc-face { position: relative; z-index: 1; aspect-ratio: 1.586; border-radius: 3.7cqw; overflow: hidden; isolation: isolate; background: var(--hill); box-shadow: 0 1px 2px rgba(16,48,43,.4), 0 7px 14px rgba(16,48,43,.22); }
-.pc-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.v-loaded { --low: #FFFFFF; --slip: #F0B429; }
+.pc-face { position: relative; z-index: 1; aspect-ratio: 1.586; border-radius: 3.7cqw; overflow: hidden; isolation: isolate; background: #10302B; box-shadow: 0 1px 2px rgba(16,48,43,.4), 0 7px 14px rgba(16,48,43,.22); }
+.pc-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Below the white number the picture is a little darker. */
+.is-loaded .pc-face::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(14deg, rgba(14,34,27,.82) 8%, rgba(14,34,27,.5) 24%, transparent 42%); }
 /* The empty card lies below, the one in colour above it: only its opacity changes, so nothing is painted anew. */
 .pc-art.v-loaded { opacity: 0; transition: opacity .7s; will-change: opacity; } .is-loaded .pc-art.v-loaded { opacity: 1; } .pc-art.v-frozen { animation: frost .5s both; }
-.pc-art .ed { stroke: var(--edge); stroke-width: 3; }
-.pc-s1 { fill: var(--s1); } .pc-s2 { fill: var(--s2); } .pc-s3 { fill: var(--s3); } .pc-s4 { fill: var(--s4); }
 .pc-frost { position: absolute; inset: 0; width: 100%; height: 100%; animation: frost .7s both; }
 @keyframes frost { from { opacity: 0; } }
 .pc-light { position: absolute; inset: 0 -60%; z-index: 1; pointer-events: none; background: linear-gradient(112deg, transparent 36%, rgba(255,255,255,.26) 45%, rgba(255,255,255,.05) 52%, transparent 53%, transparent 56%, rgba(255,255,255,.13) 58%, transparent 63%); }
@@ -24,8 +22,8 @@
 .pc .pc-slip p { position: static; } .pc-balance { flex: none; font-weight: 700; font-size: clamp(24px, 11.4cqw, 48px); letter-spacing: -.045em; }
 /* What does not fit next to the amount goes on in a second line, and the slip grows when that is not enough. */
 .pc-state { flex: 1 1 0; min-width: min-content; justify-content: flex-end; display: flex; align-items: center; gap: .4em; font-weight: 700; font-size: clamp(14px, 4.4cqw, 18px); } .pc-state svg { flex: none; width: 1.2em; height: 1.2em; } .pc-state span { min-width: min-content; white-space: normal; text-align: right; text-wrap: balance; line-height: 1.1; }
-.v-empty { --sky1: #F7F3E8; --sky2: #F7F3E8; --sun: #FBF9F2; --glow: #F7F3E8; --far: #F1ECDD; --near: #EDE8D9; --sea1: #EEF0E8; --sea2: #E6EAE2; --hill: #E3E7DE; --road: #F7F3E8; --line: #B4BFB8; --s1: #FBF9F2; --s2: #FBF9F2; --s3: #FBF9F2; --s4: #FBF9F2; --hull: #A9B7B0; --bus: #FBF9F2; --band: #EDE8D9; --win: #DDE3DB; --roof: #FBF9F2; --edge: #A9B7B0; --low: #10302B; --slip: #E9EFEB; }
+.v-empty { --low: #10302B; --slip: #E9EFEB; }
 .pc.is-empty .pc-balance { opacity: .6; }
-.v-frozen { --sky1: #D3E7F2; --sky2: #BBDAE9; --sun: #FFFFFF; --glow: #EDF6FA; --far: #A9C6D6; --near: #8FB3C7; --sea1: #BFDDEA; --sea2: #8FC0D8; --hill: #AFD3E5; --road: #E6F2F8; --line: #9CC4D8; --s1: #FFFFFF; --s2: #EAF4F9; --s3: #DCECF4; --s4: #F6FBFD; --hull: #6F9DB4; --bus: #DCEBF2; --band: #A9CADB; --win: #7FA9BE; --roof: #FFFFFF; --low: #10302B; --slip: #AFD3E5; }
+.v-frozen { --low: #10302B; --slip: #AFD3E5; }
 .pc.is-frozen .pc-chip { filter: saturate(.25) brightness(1.12); }
 .pc.is-long .pc-balance { font-size: clamp(19px, 8.4cqw, 35px); }

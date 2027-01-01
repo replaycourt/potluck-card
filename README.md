@@ -82,7 +82,7 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 
 ## Pictures
 
-The scenes in `web/src/pictures/` are painted with [Z-Image-Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), an open image model (Apache 2.0), with small repairs afterwards. The QR code on the letter is a real one and leads to the demo. Nobody in them exists.
+The scenes in `web/src/pictures/` and the picture on the card are painted with [Z-Image-Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), an open image model (Apache 2.0), with small repairs afterwards. The QR code on the letter is a real one and leads to the demo. Nobody in them exists.
 
 ## Known limits
 
@@ -93,7 +93,7 @@ The scenes in `web/src/pictures/` are painted with [Z-Image-Turbo](https://huggi
 - The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, our own stand-in plays the new cards, and the page says so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
 - Six people per trip can pay in with a key of their own. What goes back to such an address stays there, and its token account stays open: only its phone could change that. So once the demo has less than 5 test USDC or 0.1 SOL, everybody pays in without a key of their own until there is more.
-- A bank transfer counts twice here, and each further arrival on its account once more. Ten payments by bank card or bank transfer per trip, 40 a day for the trips started from one address, and 120 a day on the whole server, because a Stripe sandbox takes only so many calls. After that people pay with USDC, or with test money where the network is off. When a trip is deleted that nobody has settled, what was paid by test card stays at Stripe.
+- Ten payments by bank card or bank transfer per trip, 40 a day for the trips started from one address, and 120 a day on the whole server, because a Stripe sandbox takes only so many calls. For the limits of a day a bank transfer counts twice, and every arrival after the first once more. After that people pay with USDC, or with test money where the network is off. When a trip is deleted that nobody has settled, what was paid by test card stays at Stripe.
 - 40 trips per hour can be started from one address, 90 in ten minutes from all together.
 
 ## Run it

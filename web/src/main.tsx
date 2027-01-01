@@ -100,7 +100,7 @@ function TripPage({ code }: { code: string }) {
       {!online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
       {open && <div class="invites"><FamilyInvite url={familyLink(code)} self={mayTry(me.goes, everyone) ? secondSelf(code) : undefined} everyone={everyone} />{!everyone && who.key && <CompanionInvite url={companionLink(code, who.key)} />}</div>}
       <Phone view={view} me={me} send={(a) => act(who, a)} />
-      <footer>{view.engine === 'local' && <p class="note">{t('The cards in this pot are played by our own server right now, because no test card of the card service is free.')}</p>}<Switch /></footer>
+      <footer>{view.engine === 'local' && <p class="note">{t('The cards in this pot are played by our own server right now. The card service has none for it.')}</p>}<Switch /></footer>
     </main>
   </div>;
 }

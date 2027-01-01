@@ -21,9 +21,9 @@
 .opening-card { transform: rotate(4deg); }
 .opening-card .pc, .phone-card .pc { max-width: none; animation: none; }
 .opening-card .pc-face { box-shadow: 0 0 0 1.5px rgba(255,240,196,.42), 0 30px 60px -20px rgba(0,0,0,.7); }
-.opening-class { display: block; width: 100%; height: clamp(300px, 30vw, 560px); object-fit: cover; object-position: 50% 62%; }
+.opening-class { display: block; width: 100%; height: auto; aspect-ratio: 3.2; max-height: 620px; object-fit: cover; object-position: 50% 70%; }
 @media (max-width: 900px) { .opening .wrap { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-bottom: 44px; } .opening-card { justify-self: center; width: min(76%, 380px); transform: rotate(3deg); } }
-@media (max-width: 640px) { .opening-class { height: 300px; object-position: 46% 100%; } }
+@media (max-width: 640px) { .opening-class { aspect-ratio: auto; height: 300px; object-position: 46% 100%; } } /* nine of the children, large enough to see */
 
 /* ---- 2 how it works: three pictures, one for each step. Pictures, headings, words and amounts of all three begin at the same height ---- */
 .how-short { padding-block: var(--gap); }
@@ -74,11 +74,11 @@
 @media (max-width: 700px) { .phones-words, .phones-pair { grid-template-columns: minmax(0, 1fr); } .phone { padding-inline: 14px; } }
 
 /* ---- what it is good for: words, not pictures ---- */
-.uses { padding-block: var(--gap) calc(var(--gap) - 26px); background: #fff; }
+.uses { padding-block: var(--gap); background: #fff; }
 .uses .lead { margin-top: 18px; max-width: 34em; }
-.uses ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(28px, 3.4vw, 48px); margin-top: clamp(32px, 4vw, 52px); padding: 0; list-style: none; }
-.uses li { padding-block: 22px 26px; border-top: 1px solid var(--ink); } .uses h3 { font-size: 21px; line-height: 1.25; font-weight: 600; } .uses li p { margin-top: 7px; color: var(--dim); }
-@media (max-width: 1000px) { .uses ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @media (max-width: 640px) { .uses ul { grid-template-columns: minmax(0, 1fr); } .uses li { padding-block: 16px 20px; } }
+.uses ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(36px, 3.6vw, 52px) clamp(28px, 3.4vw, 48px); margin-top: clamp(32px, 4vw, 52px); padding: 0; list-style: none; }
+.uses li img { display: block; width: 100%; height: auto; aspect-ratio: 672 / 464; object-fit: cover; border-radius: 4px; } .uses h3 { margin-top: 18px; font-size: 21px; line-height: 1.25; font-weight: 600; } .uses li p { margin-top: 7px; color: var(--dim); }
+@media (max-width: 1000px) { .uses ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @media (max-width: 640px) { .uses ul { grid-template-columns: minmax(0, 1fr); gap: 26px; } .uses li { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 16px; align-items: start; } .uses li img { height: 118px; aspect-ratio: auto; } .uses h3 { margin-top: -3px; font-size: 19px; } .uses li p { margin-top: 4px; font-size: 16px; line-height: 1.45; } }
 
 /* ---- 4 costs: the statement of one family ---- */
 .costs-of-one { padding-top: var(--gap); }

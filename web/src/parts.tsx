@@ -138,10 +138,10 @@ export function Who({ view, out, onOut }: { view: TripView; out: string[]; onOut
 
 /** Bank transfers that were announced and are not there yet: everybody sees them, and the pot does not count them. */
 export function Coming({ view, me, closing }: { view: TripView; me?: string; /** Said before the pot is closed. */ closing?: boolean }) {
-  const on = view.receipts.filter((r) => r.kind === 'pay' && r.state === 'waiting'), back = view.receipts.filter((r) => notCounted(r) > 0 && r.members![0] !== me) /* who it is about reads more at their own payments */, who = (r: Receipt, cents: number) => t('{name} ({amount})', { name: r.members![0] === me ? t('you') : nameOf(view, r.members![0]), amount: usd(cents) }), names = list(on.map((r) => who(r, r.cents - r.transfer!.came)));
+  const on = view.receipts.filter((r) => r.kind === 'pay' && r.state === 'waiting'), back = view.receipts.filter((r) => notCounted(r) > 0 && r.members![0] !== me) /* who it is about reads more at their own payments */, who = (r: Receipt, cents: number) => t('{name} ({amount})', { name: r.members![0] === me ? t('you') : nameOf(view, r.members![0]), amount: usd(cents) }), names = list(on.map((r) => (r.transfer!.came ? t('{name} ({amount}, {came} of it has arrived)', { name: r.members![0] === me ? t('you') : nameOf(view, r.members![0]), amount: usd(r.cents), came: usd(r.transfer!.came) }) : who(r, r.cents))));
   return <>
     {on.length > 0 && <p class={closing ? 'news' : 'note coming'}>{closing ? t('Still on its way by bank transfer: {names}. What arrives after this does not count and goes back.', { names }) : t('On its way by bank transfer, not in the pot yet: {names}.', { names })}</p>}
-    {!closing && back.length > 0 && <p class="note coming">{t('Arrived too late or too much, goes back to the bank: {names}.', { names: list(back.map((r) => who(r, notCounted(r)))) })}</p>}
+    {!closing && back.length > 0 && <p class="note coming">{t('Arrived but does not count, goes back to the bank: {names}.', { names: list(back.map((r) => who(r, notCounted(r)))) })}</p>}
   </>;
 }
 
