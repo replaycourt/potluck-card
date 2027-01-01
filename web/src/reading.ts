@@ -1,6 +1,6 @@
 // What the page works out from what the server tells it. Pure functions, no text.
 import { CARD_PRICE, loadFee, MAX_MEMBERS, MAX_PAY, mostToLoad, takes } from '../../src/core/ledger.ts';
-import { mayUnfreeze, type PublicCard, type TripView } from '../../src/core/protocol.ts';
+import { mayUnfreeze, type PublicCard, type TripView, type Receipt } from '../../src/core/protocol.ts';
 
 /**
  * On which amount the fee of each entry was taken, or null when that cannot be told. The fee
@@ -77,6 +77,13 @@ export function ontoCard(v: { receipts: { kind: string; by?: string; state: stri
 export function usdcOf(v: { receipts: { kind: string; by?: string; state: string; cents: number; members?: string[]; own?: boolean; signature?: string }[] }, id: string): { last: 'own' | 'demo' | null; back: number } {
   const mine = v.receipts.filter((r) => r.members?.includes(id)), last = mine.filter((r) => r.kind === 'pay').at(-1), home = mine.find((r) => r.kind === 'back' && !r.by && r.state === 'confirmed');
   return { last: !last || last.by || last.state !== 'confirmed' || !last.signature ? null : last.own ? 'own' : 'demo', back: home?.members?.length === 1 && mine.some((r) => r.kind === 'pay' && r.own) ? home.cents : 0 };
+}
+
+/** The transfer this person still has to make, the last one they gave up or that came too late, what arrived of their transfers and does not count, and what goes back to the bank at the end. In cents. */
+export function transfersOf(v: { receipts: Receipt[] }, id: string): { waiting?: Receipt; missed?: Receipt; over: number; back: number } {
+  const mine = v.receipts.filter((r) => r.by === 'transfer' && r.members?.includes(id)), pays = mine.filter((r) => r.kind === 'pay' && r.transfer);
+  const over = pays.reduce((s, r) => s + (r.state === 'waiting' ? 0 : r.state === 'withdrawn' ? r.transfer!.came : r.transfer!.came - r.cents), 0);
+  return { waiting: pays.find((r) => r.state === 'waiting'), missed: pays.findLast((r) => r.state === 'withdrawn'), over, back: mine.reduce((s, r) => s + (r.kind === 'back' ? r.cents : 0), 0) };
 }
 
 /** How much of what goes back was not really sent, because the test network did not answer. Every packet stands for itself. */

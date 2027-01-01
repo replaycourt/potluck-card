@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
 import { BUS, HOTEL } from '../src/core/example.ts';
-import { ontoCard, areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, realJoined, sharedBy, tripIn, unusedCards, unsentBack, usdcOf } from '../web/src/reading.ts';
+import { ontoCard, areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, realJoined, sharedBy, tripIn, unusedCards, unsentBack, transfersOf, usdcOf } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -234,4 +234,13 @@ test('whose wallet a payment in USDC came from, and what is back in the wallet o
   assert.deepEqual(usdcOf({ receipts: [pay({ signature: undefined, state: 'offline' })] }, 'a'), { last: null, back: 0 }, 'without the network nothing was paid in USDC');
   assert.deepEqual(usdcOf({ receipts: [pay({ own: true }), pay({ by: 'card' }), back(['a'], { by: 'card', cents: 5000 }), back(['a'], { state: 'sending' })] }, 'a'), { last: null, back: 0 }, 'the last one was by card, and nothing has come back into the wallet yet');
   assert.deepEqual(usdcOf({ receipts: [pay({ own: true }), back(['b'])] }, 'b'), { last: null, back: 0 });
+});
+
+test('the bank transfers of a person: what is waited for, what arrived and does not count, and what goes back to the bank', () => {
+  const t = (state: string, cents: number, came: number, more = {}) => ({ id: state + cents, kind: 'pay', by: 'transfer', state, cents, members: ['a'], transfer: { bank: '', routing: '', account: '', reference: '', came }, ...more }), of = (...receipts: object[]) => transfersOf({ receipts: receipts as never }, 'a');
+  const open = t('waiting', 5000, 4000), gone = t('withdrawn', 5000, 0), late = t('withdrawn', 6000, 6000);
+  assert.deepEqual(of(open), { waiting: open, missed: undefined, over: 0, back: 0 }, 'a part that came counts later, so it is not too much');
+  assert.deepEqual(of(t('confirmed', 5000, 7000), gone), { waiting: undefined, missed: gone, over: 2000, back: 0 }); assert.deepEqual(of(gone, late), { waiting: undefined, missed: late, over: 6000, back: 0 });
+  assert.deepEqual(of(t('sending', 5000, 5000), { kind: 'back', by: 'transfer', state: 'played', cents: 3000, members: ['a'] }, { kind: 'back', by: 'card', state: 'confirmed', cents: 900, members: ['a'] }), { waiting: undefined, missed: undefined, over: 0, back: 3000 });
+  assert.deepEqual(of({ id: 'r', kind: 'pay', by: 'transfer', state: 'sending', cents: 5000, members: ['a'] }), { waiting: undefined, missed: undefined, over: 0, back: 0 }, 'the account is not there yet'); assert.deepEqual(transfersOf({ receipts: [open] as never }, 'b'), { waiting: undefined, missed: undefined, over: 0, back: 0 });
 });

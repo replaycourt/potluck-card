@@ -44,5 +44,8 @@ export const WHOLE_COSTS = fees;
 export const CARD_FEE = { percent: 2.9, fixed: 30 };
 /** What who pays in has to add, so that all of `cents` arrives: the percent are taken from everything that is charged, also from the fee. */
 export const addedForCard = (cents: number) => Math.ceil((cents + CARD_FEE.fixed) / (1 - CARD_FEE.percent / 100)) - cents;
+/** The same for a bank transfer, with its cap. */
+export const TRANSFER_FEE = { percent: 0.5, most: 500 };
+export const addedForTransfer = (cents: number) => Math.min(TRANSFER_FEE.most, Math.ceil(cents / (1 - TRANSFER_FEE.percent / 100)) - cents);
 /** What cards and loading would be for each family if only one of the two took a card. */
 export const ONE_CARD_COSTS = Math.round((WHOLE_COSTS - L.CARD_PRICE) / FAMILIES);

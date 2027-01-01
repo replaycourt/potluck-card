@@ -66,12 +66,13 @@ class FakeChain implements Chain {
   async status(id: string) { const w = this.wires[id]; this.calls++; if (w.looks) { w.looks--; return 'waiting' as const; } const s = w.state; return s === 'new' ? 'waiting' as const : s; }
 }
 
+type Asked = 'pay' | 'find' | 'refund' | 'open' | 'arrive' | 'came' | 'close';
 /** The payment service: what is asked under the same name and turn happens once. `goes` says what becomes of each question, `hold` lets it take long. */
 class FakeBank implements Bank {
   paid = new Map<string, { cents: number; back: number }>(); asked: string[] = []; hold: Promise<void> | null = null;
-  goes: (what: 'pay' | 'find' | 'refund', n: number) => 'refused' | 'before' | 'after' | 'fault' | 'faulted' | BankError | undefined = () => undefined;
+  goes: (what: Asked, n: number) => 'refused' | 'before' | 'after' | 'fault' | 'faulted' | BankError | undefined = () => undefined;
   private n: Record<string, number> = {}; private kept = new Map<string, unknown>();
-  private async once<T>(what: 'pay' | 'find' | 'refund', name: string, key: string | null, work: () => T): Promise<T | null> {
+  private async once<T>(what: Asked, name: string, key: string | null, work: () => T): Promise<T | null> {
     this.asked.push(`${what} ${name}`); const how = this.goes(what, this.n[what] = (this.n[what] ?? 0) + 1); await this.hold;
     if (how instanceof BankError) throw how; if (how === 'before') throw new BankError(0, 'NO_ANSWER');
     let answer = key === null ? undefined : this.kept.get(key) as T | Error | undefined; // it says again what it said before, also a fault
@@ -81,6 +82,12 @@ class FakeBank implements Bank {
   pay(name: string, cents: number, turn: number) { return this.once('pay', name, `${name}/${turn}`, () => { assert.ok(!this.paid.has(name), 'paid twice'); this.paid.set(name, { cents, back: 0 }); return name; }); }
   find(name: string) { return this.once('find', name, null, () => (this.paid.has(name) ? name : null)); }
   async refund(name: string, payment: string, cents: number, turn: number) { await this.once('refund', name, `${name}/${turn}`, () => { const p = this.paid.get(payment)!; p.back += cents; assert.ok(p.back <= p.cents, 'more back than was paid'); return true; }); }
+  /** The accounts that were opened for transfers, and what has arrived there. */
+  accounts = new Map<string, { name: string; cents: number; came: number; closed?: boolean }>();
+  async open(name: string, cents: number, turn: number) { return (await this.once('open', name, `${name}/${turn}`, () => { const who = `who${this.accounts.size + 1}`; this.accounts.set(who, { name, cents, came: 0 }); return { who, payment: `for ${who}`, bank: 'Test Bank', routing: '999999999', account: '1234567890', reference: 'REF1' }; }))!; }
+  async arrive(name: string, who: string, cents: number, turn: number) { await this.once('arrive', name, `${name}/${turn}`, () => { this.accounts.get(who)!.came += cents; return true; }); }
+  async came(who: string) { return (await this.once('came', who, null, () => this.accounts.get(who)!.came))!; }
+  async close(payment: string) { await this.once('close', payment, null, () => { this.accounts.get(payment.slice(4))!.closed = true; return true; }); }
   /** What it has of each payment that was not given back. */
   get left() { return [...this.paid.values()].map((p) => p.cents - p.back); }
 }
@@ -753,10 +760,10 @@ test('what the page is told matches what the server accepts, in every state and 
     'the demo, families on their way': [() => start({ do: 'seed', families: 24, cents: 6000 }, { demo: true, card: false }), 'pay take'],
     'settled': [async () => { const s = await start({ do: 'settle' }); await s.idle(); return s; }, ''],
   };
-  const actions = (e: Engine): Record<Exclude<Action['do'], 'sign'>, Action> => ({ pay: { do: 'pay', cents: 1000 }, take: { do: 'take' }, load: { do: 'load', cents: 7000 }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, freeze: freeze(e, true), lose: lose(e), settle: { do: 'settle' }, seed: { do: 'seed', families: 2, cents: 1000 } });
+  const actions = (e: Engine): Record<Exclude<Action['do'], 'sign' | 'arrive' | 'withdraw'>, Action> => ({ pay: { do: 'pay', cents: 1000 }, take: { do: 'take' }, load: { do: 'load', cents: 7000 }, shop: { do: 'shop', merchant: 'Bar', cents: 500 }, freeze: freeze(e, true), lose: lose(e), settle: { do: 'settle' }, seed: { do: 'seed', families: 2, cents: 1000 } });
   for (const [name, [make, can]] of Object.entries(states)) {
     for (const restarted of [false, true]) {
-      for (const what of Object.keys(actions((await setup()).e)) as Exclude<Action['do'], 'sign'>[]) {
+      for (const what of Object.keys(actions((await setup()).e)) as Exclude<Action['do'], 'sign' | 'arrive' | 'withdraw'>[]) {
         const s = await make();
         const e = restarted ? s.restart() : s.e;
         const told = offered(e.view(), s.who[0]);
@@ -2095,4 +2102,86 @@ test('when saving fails just as the payment comes, it is in the pot once all the
 test('when a trip ends while a payment is about to be asked for, it is not asked for any more', async () => {
   const bank = new FakeBank(); let end = () => {}; const { e, who } = await setup({ bank, bankRoom: async () => { end(); return true; }, pays: [0, 0], card: false }); await e.act(who[1], byCard(3000)); end = () => e.end(); await e.step(); assert.deepEqual([bank.asked, bank.left], [[], []]);
   const other = new FakeBank(), s = await setup({ bank: other, pays: [0, 0], card: false }); await s.e.act(s.who[1], byCard(3000)); await s.idle(); await s.e.act(s.who[0], { do: 'settle' }); const save = s.deps.save; s.deps.save = async (x) => { await save(x); if (s.e.s.charges![0].maybe) s.e.end(); }; await s.e.step(); assert.deepEqual([other.asked.length, other.left], [1, [3000]], 'nor is anything given back that nobody would hear of');
+});
+
+// ---- paying in by bank transfer -------------------------------------------------------
+
+/** Somebody has said that they transfer this much, and the account for it is there. */
+async function waiting(cents = 15000, options: Parameters<typeof setup>[0] = {}) {
+  const bank = new FakeBank(), s = await setup({ bank, pays: [0, 0, 5000], card: false, ...options }), ben = s.who[1]; await s.e.act(ben, { do: 'pay', cents, by: 'transfer' }); await s.idle();
+  const receipt = (e = s.e) => e.view().receipts.find((r) => r.by === 'transfer' && r.kind === 'pay')!, id = receipt().id;
+  return { ...s, bank, ben, receipt, id, arrive: async (more: number, e = s.e) => { await e.act(ben, { do: 'arrive', receipt: id, cents: more }); await s.idle(e); }, now: (e = s.e) => [receipt(e).state, receipt(e).transfer!.came, e.view().pot, e.view().members[1].paid] };
+}
+
+test('by bank transfer: an account of its own, nothing in the pot before the money is there, then all of it once, and back to the bank at the end', async () => {
+  const s = await waiting(), { e, ben, bank, chain } = s;
+  assert.deepEqual(s.receipt().transfer, { bank: 'Test Bank', routing: '999999999', account: '1234567890', reference: 'REF1', came: 0 }); assert.deepEqual(s.now(), ['waiting', 0, 5000, 0]);
+  assert.equal(offered(e.view(), ben).pay, false); await assert.rejects(e.act(ben, { do: 'pay', cents: 100 }), /still waiting for your bank transfer/); assert.equal(await e.step(), Infinity, 'nobody asks a bank all the time'); assert.equal(e.view().can.settle, true, 'and nobody has to wait for it');
+  await s.arrive(15000); assert.deepEqual(s.now(), ['confirmed', 15000, 20000, 15000]); assert.equal(offered(e.view(), ben).pay, true); agree(e, s.vibed!, chain);
+  await e.act(s.who[0], { do: 'take' }); await e.act(s.who[0], { do: 'load', cents: 4000 }); await s.idle(); await e.act(s.who[0], { do: 'shop', merchant: 'Bus', cents: 4000 }); await s.idle(); const back = e.view().members[1].back;
+  await ends(s); assert.deepEqual(mine(e, ben, 'back'), [['transfer', 'played', back]]); assert.deepEqual([chain!.balance.pot, chain!.balance[`member:${ben}`] ?? 0], [0, 0]); assert.equal([...bank.accounts.values()][0].came, 15000); assert.equal(await e.step(), Infinity);
+});
+
+test('one rule for too little, too much and twice: exactly what was said counts, once', async () => {
+  for (const [arrivals, ...want] of [
+    [[10000], 'waiting', 10000, 5000, 0], [[10000, 4999], 'waiting', 14999, 5000, 0], [[10000, 5000], 'confirmed', 15000, 20000, 15000], [[20000], 'confirmed', 20000, 20000, 15000], [[15000, 15000], 'confirmed', 30000, 20000, 15000], [[1, 14999, 1], 'confirmed', 15001, 20000, 15000],
+  ] as [number[], string, number, number, number][]) {
+    const s = await waiting(); for (const cents of arrivals) await s.arrive(cents); assert.deepEqual(s.now(), want, arrivals.join(' and ')); assert.equal([...s.bank.accounts.values()][0].came, want[1]);
+    await ends(s); assert.equal(s.chain!.balance.pot, 0);
+  }
+});
+
+test('what comes after the pot was closed, or after the transfer was given up, does not count', async () => {
+  const s = await waiting(); await s.arrive(4000); await ends(s); assert.deepEqual(s.now(), ['withdrawn', 4000, 0, 0]); assert.equal([...s.bank.accounts.values()][0].closed, true); await s.arrive(15000); assert.deepEqual(s.now(), ['withdrawn', 19000, 0, 0]); assert.deepEqual(mine(s.e, s.ben, 'back'), []); assert.equal(await s.e.step(), Infinity);
+  const t = await waiting(); await t.e.act(t.ben, { do: 'withdraw', receipt: t.id }); await t.idle(); assert.deepEqual([t.now(), offered(t.e.view(), t.ben).pay], [['withdrawn', 0, 5000, 0], true]); await t.e.act(t.ben, { do: 'pay', cents: 15000, by: 'card' }); await t.idle(); await t.arrive(15000); assert.deepEqual(t.now(), ['withdrawn', 15000, 20000, 15000], 'only what was paid by card'); await ends(t);
+  await assert.rejects(t.e.act(t.ben, { do: 'withdraw', receipt: t.id }), /settled/);
+  // Given up while the money is on its way: whatever the order of the answers, it counts at most once, and never after that.
+  const u = await waiting(); await u.e.act(u.ben, { do: 'arrive', receipt: u.id, cents: 15000 }); await u.e.act(u.ben, { do: 'withdraw', receipt: u.id }); await u.idle(); assert.deepEqual(u.now(), ['withdrawn', 15000, 5000, 0]); await ends(u);
+  const v = await waiting(); await v.arrive(15000); await assert.rejects(v.e.act(v.ben, { do: 'withdraw', receipt: v.id }), /settled already/); assert.deepEqual(v.now(), ['confirmed', 15000, 20000, 15000]);
+});
+
+test('no answer of the bank is lost: one account, and every arrival once, also after a restart', async () => {
+  for (const lost of ['before', 'after', 'fault', 'faulted'] as const) {
+    const bank = new FakeBank(), s = await setup({ bank, pays: [0, 0], card: false }); bank.goes = (what, n) => (what === 'open' && n === 1 ? lost : undefined);
+    await s.e.act(s.who[1], { do: 'pay', cents: 3000, by: 'transfer' }); await s.e.step(); assert.deepEqual(mine(s.e, s.who[1]), [['transfer', 'sending', 3000]]); const again = s.restart(); await s.idle(again); assert.deepEqual(mine(again, s.who[1]), [['transfer', 'waiting', 3000]], lost);
+    const t = await waiting(); t.bank.goes = (what, n) => (what === 'arrive' && n === 1 ? lost : what === 'came' && n === 1 ? 'before' : undefined); await t.e.act(t.ben, { do: 'arrive', receipt: t.id, cents: 15000 }); await t.e.step(); assert.equal(t.receipt().state, 'waiting');
+    const e = t.restart(); await t.idle(e); assert.deepEqual([t.now(e), [...t.bank.accounts.values()].map((a) => a.came)], [['confirmed', 15000, 20000, 15000], [15000]], lost);
+  }
+});
+
+test('an arrival that may have worked is not played again because the next answer says nothing about it', async () => {
+  const s = await waiting(); s.bank.goes = (what, n) => (what === 'arrive' && n === 1 ? 'faulted' : what === 'came' && n === 1 ? new BankError(429, 'rate_limit') : undefined); await s.e.act(s.ben, { do: 'arrive', receipt: s.id, cents: 15000 }); await s.idle(); while (s.receipt().state === 'waiting') await s.ring(); await s.idle();
+  assert.deepEqual([s.now(), [...s.bank.accounts.values()].map((a) => a.came)], [['confirmed', 15000, 20000, 15000], [15000]]);
+});
+
+test('while what has arrived is on its way into the pot, nobody pays twice and the pot is not closed', async () => {
+  const s = await waiting(); await s.e.act(s.ben, { do: 'arrive', receipt: s.id, cents: 15000 }); while (!s.receipt().transfer!.came) await s.e.step(); if (s.receipt().state === 'confirmed') assert.fail('too late to look');
+  assert.deepEqual([s.receipt().state, s.e.view().can.settle, offered(s.e.view(), s.ben).pay, s.e.view().pot], ['sending', false, false, 5000]); await assert.rejects(s.e.act(s.who[0], { do: 'settle' }), /still on its way into the pot/); await s.idle(); assert.deepEqual(s.now(), ['confirmed', 15000, 20000, 15000]);
+});
+
+test('where no account can be had nothing is paid, and after a while there are other ways', async () => {
+  const shut = async (no: 'before' | BankError) => { const bank = new FakeBank(), s = await setup({ bank, pays: [0, 0], card: false }); bank.goes = () => no; await s.e.act(s.who[1], { do: 'pay', cents: 3000, by: 'transfer' }); await s.idle(); while (mine(s.e, s.who[1])[0][1] === 'sending') await s.ring(); assert.deepEqual([mine(s.e, s.who[1]), await s.e.step()], [[['transfer', 'refused', 3000]], Infinity]); return s; };
+  const s = await shut('before'); assert.ok(s.clock.t >= 30_000 && s.clock.t < 50_000, `after ${s.clock.t} ms`); await s.e.act(s.who[1], { do: 'pay', cents: 1000 }); await ends(s);
+  const t = await shut(new BankError(401, 'HTTP')); assert.ok(t.clock.t < 5000); assert.equal(t.e.view().bank, false); await assert.rejects(t.e.act(t.who[1], { do: 'pay', cents: 1000, by: 'transfer' }), /do not work right now/);
+});
+
+test('an arrival that cannot be played is said, changes nothing, and can be tried again', async () => {
+  const s = await waiting(); s.bank.goes = (what) => (what === 'arrive' ? new BankError(400, 'parameter_invalid') : undefined); await s.arrive(15000); assert.deepEqual([s.now(), s.receipt().transfer!.trouble, await s.e.step()], [['waiting', 0, 5000, 0], true, Infinity]);
+  s.bank.goes = () => undefined; await s.arrive(15000); assert.deepEqual([s.now(), s.receipt().transfer!.trouble], [['confirmed', 15000, 20000, 15000], undefined]);
+});
+
+test('a transfer belongs to who pays it: nobody else can play with it, and not without end', async () => {
+  const s = await waiting(), other = s.who[0]; for (const what of ['arrive', 'withdraw'] as const) await assert.rejects(s.e.act(other, { do: what, receipt: s.id, cents: 100 } as Action), /no such bank transfer/);
+  for (const cents of [0, -5, 1.5, 100_001, NaN, '5' as unknown as number]) await assert.rejects(s.e.act(s.ben, { do: 'arrive', receipt: s.id, cents }), /type an amount/); await assert.rejects(s.e.act(s.ben, { do: 'arrive', receipt: 'r999', cents: 5 }), /no such/);
+  await s.e.act(s.ben, { do: 'arrive', receipt: s.id, cents: 5 }); await assert.rejects(s.e.act(s.ben, { do: 'arrive', receipt: s.id, cents: 5 }), /on its way/); await s.idle(); for (let i = 0; i < 4; i++) await s.arrive(5); await assert.rejects(s.e.act(s.ben, { do: 'arrive', receipt: s.id, cents: 5 }), /enough for one transfer/); assert.deepEqual(s.now(), ['waiting', 25, 5000, 0]);
+  const early = await setup({ bank: new FakeBank(), pays: [0, 0], card: false }); await early.e.act(early.who[1], { do: 'pay', cents: 100, by: 'transfer' }); await assert.rejects(early.e.act(early.who[1], { do: 'withdraw', receipt: early.e.view().receipts[0].id }), /no such/, 'there is no account yet');
+});
+
+test('what somebody paid by card, by transfer and in test USDC goes back the same ways, each at most once', async () => {
+  const s = await waiting(3000); await s.arrive(3000); await s.e.act(s.ben, byCard(2000)); await s.idle(); await s.e.act(s.ben, { do: 'pay', cents: 4000 }); await s.idle(); await ends(s);
+  assert.deepEqual(mine(s.e, s.ben, 'back').map((r) => r.join(' ')).sort(), [' confirmed 9000', 'card confirmed 2000', 'transfer played 3000'], 'the first is a packet for two'); assert.deepEqual([s.chain!.balance.pot, s.chain!.balance[`member:${s.ben}`]], [0, 4000]);
+});
+
+test('transfers and cards share the payments of the day and of the trip', async () => {
+  let left = 2; const s = await waiting(3000, { bankRoom: async (take: boolean) => (take ? left-- > 0 : left > 0) }); assert.equal(left, 1); await s.arrive(1000); assert.equal(left, 0); await s.arrive(2000); assert.deepEqual([s.now(), s.receipt().transfer!.trouble, s.e.view().bank], [['waiting', 1000, 5000, 0], true, false]);
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Ref } from 'preact';
 import qrcode from 'qrcode-generator';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
-import type { Entry, PublicCard, PublicMember, TripView } from '../../src/core/protocol.ts';
+import type { Entry, PublicCard, PublicMember, Receipt, TripView } from '../../src/core/protocol.ts';
 import type { PageView } from './api.ts';
 import { list, of, said, signed, t, to, usd } from './i18n.ts';
 import { Card } from './card.tsx';
@@ -137,6 +137,12 @@ export function Who({ view, out, onOut }: { view: TripView; out: string[]; onOut
 }
 
 /** The list on the phones: every amount in the order in which it happened, each with its fee. */
+/** Bank transfers that were announced and are not there yet: everybody sees them, and the pot does not count them. */
+export function Coming({ view, me }: { view: TripView; me?: string }) {
+  const on = view.receipts.filter((r) => r.kind === 'pay' && r.state === 'waiting'), who = (r: Receipt) => t('{name} ({amount})', { name: r.members![0] === me ? t('you') : nameOf(view, r.members![0]), amount: usd(r.cents) });
+  return on.length ? <p class="note coming">{t('On its way by bank transfer, not in the pot yet: {names}.', { names: list(on.map(who)) })}</p> : null;
+}
+
 export function List({ view, before, total }: { view: PageView; before?: Entry[]; /** Ends with what is in the pot. */ total?: boolean }) {
   const bases = feeBases(view), end = view.entries.findIndex((e) => e.kind === 'back');
   const unused = view.unused?.map((c) => <li key={c.id} class="fresh"><p><span>{t('Card for {name}', { name: to(nameOf(view, c.holder)) })}</span><span>{signed(-CARD_PRICE)}</span></p><p class="fee"><span>{t('never used, back in the pot')}</span><span>{usd(CARD_PRICE)}</span></p></li>);

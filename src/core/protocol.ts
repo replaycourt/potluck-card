@@ -38,15 +38,25 @@ export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {
   can: Record<'load' | 'shop' | 'freeze' | 'lose', boolean>;
 }
 
-/** Only of a payment by bank card: `refused`, nothing was paid. `unclear`: the payment service did not answer in time. Should it have been paid, it goes back onto the card. `stuck`: it had been paid, and giving it back did not work. */
-export type ReceiptState = 'sending' | 'confirmed' | 'offline' | 'refused' | 'unclear' | 'stuck';
+/**
+ * Only of a payment by bank card: `refused`, nothing was paid. `unclear`: the payment service did not answer in time. Should it have been paid, it goes back onto the card. `stuck`: it had been paid, and giving it back did not work.
+ * Only of a bank transfer: `waiting`, the account is there and the money is not. `withdrawn`: given up, by who wanted to pay or because the pot was closed first. `played`: the way back to a bank account is only acted out. And `refused`: there was no account to transfer to.
+ */
+export type ReceiptState = 'sending' | 'confirmed' | 'offline' | 'refused' | 'unclear' | 'stuck' | 'waiting' | 'withdrawn' | 'played';
+/**
+ * Where to transfer the money, and how much of it has come. One rule for too little, too much, twice and too late: exactly
+ * what was said counts, once, and only before the pot is closed. Whatever else comes goes back to the account it came from.
+ */
+export interface Transfer { bank: string; routing: string; account: string; reference: string; came: number; /** Playing the last arrival did not work. */ trouble?: boolean }
 /** One transfer on Solana. `members`: whom it is for: one in a payment, up to ten in a refund, and all example families together in theirs. */
 export interface Receipt {
-  id: string; kind: 'pay' | 'load' | 'back'; /** By bank card, or back onto it. */ by?: 'card'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string;
+  id: string; kind: 'pay' | 'load' | 'back'; /** By bank card or bank transfer, or back there. Nothing: in test USDC, or without the network in test money. */ by?: 'card' | 'transfer'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string;
   /** The phone of who pays has to sign this first: the bytes of the transaction, base64. */
   toSign?: string;
   /** That phone did sign it, with a key that never left it. */
   own?: boolean;
+  /** Of a bank transfer, once there is an account for it. */
+  transfer?: Transfer;
 }
 
 /** The same for every phone. Nothing in it opens more than a payer may do. */
@@ -74,7 +84,7 @@ export interface TripView {
   can: Record<'pay' | 'take' | 'settle' | 'seed', boolean>;
   needed: number; // still missing in the pot before somebody can take a card
   back: number;
-  /** People can pay in by bank card here. */
+  /** People can pay in by bank card and by bank transfer here. */
   bank: boolean;
   potAddress: string | null;
   engine: 'sandbox' | 'local'; // local: the stand-in answers for at least one card
@@ -87,7 +97,9 @@ export const TRIP_CODE = new RegExp(`^[${CODE_LETTERS}]{8}$`);
 
 export type Action =
   | { do: 'sign'; receipt: string; signature: string } // one's own payment, with the key on one's own phone
-  | { do: 'pay'; cents: number; /** With a test bank card instead of test money from the demo. */ by?: 'card' }
+  | { do: 'pay'; cents: number; /** With a test bank card or by bank transfer, instead of test money from the demo. */ by?: 'card' | 'transfer' }
+  | { do: 'arrive'; receipt: string; cents: number } // one's own bank transfer: plays that this much arrives at the bank
+  | { do: 'withdraw'; receipt: string } // one's own bank transfer: it will not come
   // All of these only for companions, or on a trip where everyone pays for whoever has paid in.
   | { do: 'take' } // a card of one's own
   | { do: 'load'; cents: number } // the bill: what is missing for it goes from the pot to one's own card
@@ -104,11 +116,11 @@ export const mayUnfreeze = (c: { holder: string; frozen: boolean; frozenBy?: str
  * What this person can do right now: exactly what the server accepts from them, up to the amount.
  * load, shop, freeze and lose are about their own card; for the card of somebody else see its `can`.
  */
-export function offered(v: TripView, id: string): Record<Exclude<Action['do'], 'sign'>, boolean> {
+export function offered(v: TripView, id: string): Record<Exclude<Action['do'], 'sign' | 'arrive' | 'withdraw'>, boolean> {
   const me = memberOf(v, id), may = mayAct(v, me), own = ownCard(v, id), mine = v.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === id);
   const card = (what: keyof PublicCard['can']) => !!own?.can[what]; // whoever has one may
   return {
-    pay: v.can.pay && mine.length < MAX_PAYMENTS && !mine.some((r) => r.state === 'sending'),
+    pay: v.can.pay && mine.length < MAX_PAYMENTS && !mine.some((r) => r.state === 'sending' || r.state === 'waiting'),
     take: may && v.can.take && !own,
     load: card('load'), shop: card('shop'), freeze: card('freeze') && mayUnfreeze(own!, id), lose: card('lose'),
     settle: may && v.can.settle, seed: may && v.can.seed,

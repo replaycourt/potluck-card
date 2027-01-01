@@ -17,6 +17,7 @@ export const Real = () => <>
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>
+        <li>{t('The way of a bank transfer. The account and the reference come from the test mode of Stripe. But no bank sends anything: you say yourself how much arrives, and what goes back to the bank is only said.')}</li>
         <li>{t('What lies between the bank card and the pot. With real money a payment service has to change it into digital dollars, as shown below. Here the demo puts the same amount of test money into the pot.')}</li>
         <li>{t('The card terminal at the till. Here you only press “Pay now”.')}</li>
         <li>{t('The names of the {n} example families, of Ms Weber and of Mr Klein. Nobody is behind them.', { n: FAMILIES })}</li>
@@ -32,6 +33,7 @@ export const Real = () => <>
       <Ask q={t('Where does a card come from?')}>{t('You tap “I take a card”. It is paid from the pot, {card} once for each card, and the card service Vibed makes it as soon as the first money is fetched onto it.', { card: usd(CARD_PRICE) })}</Ask>
       <Ask q={t('How does money get onto it?')}>{t('You fetch it from the pot, as much as the bill is. The card service takes {percent}% for that, also from the pot. After paying, the card is empty again. Only small bills leave something on it for the next one: the card service puts at least {first} on a new card, and at least {later} at a time after that. From a card there is no way back into the pot.', { percent: LOAD_FEE_PERCENT, first: usd(MIN_FIRST_LOAD), later: usd(MIN_LOAD) })}</Ask>
       <Ask q={t('What if the pot is not enough?')}>{t('The page says how big a bill it is still enough for. Everyone can pay in more at any time, {max} each in all at most.', { max: usd(MAX_PAY) })}</Ask>
+      <Ask q={t('What if a bank transfer is too small, too large or too late?')}>{t('Exactly what was announced counts, once, as soon as all of it is there. Until then everyone sees that it is on its way, and the pot does not count it. Whatever comes beyond that, twice, or after the pot was closed, goes back to the account it came from.')}</Ask>
       <Ask q={t('What if somebody stays behind?')}>{t('Before a bill is paid, whoever pays it taps who is not part of it. On a class trip, say, a child is ill and stays at the hostel while the others go to the museum. Then the others share that bill. Nobody is asked for a reason.')}</Ask>
       <Ask q={t('Where is the money?')}>{t('In a digital account of its own, only for this pot, which the page keeps. From there it only goes onto the cards of those who pay the bills, or back to everyone. Everyone can look up what is in it at any time.')}</Ask>
       <Ask q={t('What would a real card cost on top?')}>{t('With a real card the bank behind it takes small fees from the card: {phone}% when paying with the phone, {small} on payments under {under}, 1 to 2% abroad, {other} in another currency. So a little more than the bill has to be on it then.', { phone: lang === 'de' ? '0,2' : '0.2', small: usd(30), under: usd(5000), other: usd(40) })}</Ask>

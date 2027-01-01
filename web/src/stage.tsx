@@ -5,7 +5,7 @@ import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, ownCard } from '../../src/core/l
 import type { Action, Entry, PublicMember, TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo, type PageView } from './api.ts';
 import { list, of, t, usd } from './i18n.ts';
-import { afterwards, Amount, BackGroups, named, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
+import { afterwards, Amount, BackGroups, named, cardNews, Coming, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
 import { Companion, OtherCard, Problem, Settle, useSend } from './phone.tsx';
 import { backGroups, unsentBack } from './reading.ts';
 import { secondSelf } from './self.ts';
@@ -186,6 +186,7 @@ function Scene({ view, before, glass, end, children }: { view: PageView; before?
       <div class="sum"><Amount cents={view.pot} /></div>
       <Pot view={view} glass={glass} />
       <Tally view={view} before={before} />
+      <Coming view={view} />
       {end}
     </section>
     {children}

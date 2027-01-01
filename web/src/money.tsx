@@ -2,7 +2,7 @@
 // The amounts are worked out with the rules of the app. What is not built yet says so.
 import type { ComponentChildren } from 'preact';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
-import { addedForCard, BACK, CARD_FEE, COMPANIONS, COSTS, EACH, FAMILIES, ONE_CARD_COSTS, SPENT, WHOLE_COSTS } from '../../src/core/example.ts';
+import { addedForCard, addedForTransfer, BACK, CARD_FEE, TRANSFER_FEE, COMPANIONS, COSTS, EACH, FAMILIES, ONE_CARD_COSTS, SPENT, WHOLE_COSTS } from '../../src/core/example.ts';
 import { lang, t, usd } from './i18n.ts';
 
 
@@ -45,6 +45,7 @@ const Fees = () => <article class="sheet">
   <p>{t('For a part of {each}:', { each: usd(EACH) })}</p>
   <dl class="tally fees">
     <div><dt>{t('By bank card')}<small>{t('{percent}% of what is charged and {fixed}, to the payment service. Changing it into digital dollars comes on top.', { percent: number(CARD_FEE.percent), fixed: usd(CARD_FEE.fixed) })}</small></dt><dd>{usd(addedForCard(EACH))}</dd></div>
+    <div><dt>{t('By bank transfer')}<small>{t('{percent}% of what is transferred, at most {most}, to the payment service. Changing it into digital dollars comes on top.', { percent: number(TRANSFER_FEE.percent), most: usd(TRANSFER_FEE.most) })}</small></dt><dd>{usd(addedForTransfer(EACH))}</dd></div>
     <div><dt>{t('With USDC')}<small>{t('to the network that moves the money')}</small></dt><dd>{t('under a cent')}</dd></div>
   </dl>
   <p class="how">{t('Whoever pays in bears that on top of their part, so that the whole part arrives in the pot. The costs of the cards above stay the same. Prices of Stripe for the United States and of the Solana network, in January 2027. In this demo nobody is charged anything.')}</p>

@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { addedForCard, BACK, BUS, CARD_FEE, COSTS, EACH, FAMILIES, HOTEL, ONE_CARD_COSTS, REST, SPENT, WHOLE_COSTS, WORDS } from '../src/core/example.ts';
+import { addedForCard, addedForTransfer, BACK, BUS, CARD_FEE, COSTS, EACH, FAMILIES, HOTEL, ONE_CARD_COSTS, REST, SPENT, WHOLE_COSTS, WORDS } from '../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT, loadCost, loadFee, MAX_CARDS, MAX_MEMBERS, MAX_PAYMENTS, mostToLoad } from '../src/core/ledger.ts';
 import { readAmount } from '../web/src/amount.ts';
 import { de } from '../web/src/de.ts';
 
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-const pages = ['main.tsx', 'stage.tsx', 'phone.tsx', 'parts.tsx', 'card.tsx', 'site.tsx', 'home.tsx', 'uses.tsx', 'why.tsx', 'money.tsx', 'real.tsx', 'api.ts', 'i18n.ts'].map((n) => read(`web/src/${n}`)).join('\n');
+const pages = ['main.tsx', 'stage.tsx', 'phone.tsx', 'parts.tsx', 'card.tsx', 'site.tsx', 'transfer.tsx', 'home.tsx', 'uses.tsx', 'why.tsx', 'money.tsx', 'real.tsx', 'api.ts', 'i18n.ts'].map((n) => read(`web/src/${n}`)).join('\n');
 
 /** Every text in the first argument of a t(...) call, also both sides of a choice. What is only compared with is none. */
 function used(source = pages): Set<string> {
@@ -57,7 +57,7 @@ test('the numbers of the example come from the rules', () => {
   assert.deepEqual([FAMILIES, EACH, HOTEL.cents, BUS.cents], [24, 15000, 228000, 90000]);
   assert.deepEqual([REST, BACK, SPENT, COSTS], [28440, 1185, 13250, 565]);
   assert.equal(BACK + SPENT + COSTS, EACH, 'nothing stays on a card'); assert.equal(WHOLE_COSTS, 2 * CARD_PRICE + loadFee(HOTEL.cents) + loadFee(BUS.cents)); assert.equal(WHOLE_COSTS, FAMILIES * COSTS); assert.equal(ONE_CARD_COSTS, 481);
-  const charged = EACH + addedForCard(EACH), arrives = charged - Math.round((charged * CARD_FEE.percent) / 100) - CARD_FEE.fixed; assert.equal(addedForCard(EACH), 479); assert.equal(arrives, EACH, 'the whole part arrives');
+  const charged = EACH + addedForCard(EACH), arrives = charged - Math.round((charged * CARD_FEE.percent) / 100) - CARD_FEE.fixed; assert.equal(addedForCard(EACH), 479); assert.equal(arrives, EACH, 'the whole part arrives'); assert.deepEqual([addedForTransfer(EACH), addedForTransfer(400_000)], [76, 500]);
   // No amount is written into a text by hand.
   for (const s of Object.keys(de)) assert.ok(!/\$\d/.test(s) || /^(At most \$500|Chip in at least|Pick an amount)/.test(s), s);
 });

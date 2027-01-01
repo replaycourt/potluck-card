@@ -1,4 +1,4 @@
-// Paying in by bank card, through the test mode of Stripe. No card number ever comes near us or the phone: each payment
+// Paying in by bank card and by bank transfer, through the test mode of Stripe. No card number ever comes near us or the phone: each payment
 // uses one of Stripe's own test cards. Only test keys are accepted, and an answer about real money is never believed.
 //
 // Each payment has a name, and `turn` counts how often that name was answered with a fault of the service. Whatever is asked
@@ -13,6 +13,9 @@ export class BankError extends Error {
   get temporary() { return this.maybe || this.status === 409 || this.status === 429; }
 }
 
+/** An account that belongs to one transfer only. `who`: the customer it was made for, `payment`: what it is meant to pay. */
+export interface Account { who: string; payment: string; bank: string; routing: string; account: string; reference: string }
+
 export interface Bank {
   /** The payment that was made, or null: the card was refused, and that is final. Everything else throws. */
   pay(name: string, cents: number, turn: number): Promise<string | null>;
@@ -20,6 +23,14 @@ export interface Bank {
   find(name: string, cents: number, since: number): Promise<string | null>;
   /** Back onto the card, once. Done when it returns. */
   refund(name: string, payment: string, cents: number, turn: number, /** An earlier try may have worked. */ maybe: boolean): Promise<void>;
+  /** An account to transfer this much to. Nothing is paid by that. */
+  open(name: string, cents: number, turn: number): Promise<Account>;
+  /** Test mode only: this much arrives there, once for each name and turn. */
+  arrive(name: string, who: string, cents: number, turn: number): Promise<void>;
+  /** What has arrived there in all. */
+  came(who: string): Promise<number>;
+  /** Nobody waits for that transfer any more. */
+  close(payment: string): Promise<void>;
 }
 const under = (name: string, turn: number) => (turn ? `${name}-${turn}` : name);
 
@@ -32,6 +43,8 @@ const PATIENCE = 6000;
 
 interface Payment { id?: string; status?: string; livemode?: boolean; currency?: string; amount_received?: number; metadata?: { ref?: string } }
 interface Refund { status?: string; amount?: number; currency?: string; metadata?: { ref?: string } }
+interface Opened { id?: string; livemode?: boolean; next_action?: { display_bank_transfer_instructions?: { reference?: string; financial_addresses?: { type?: string; aba?: { bank_name?: string; routing_number?: string; account_number?: string } }[] } } | null }
+interface Cash { type?: string; net_amount?: number; currency?: string; livemode?: boolean }
 interface Listed<T> { data?: T[]; has_more?: boolean }
 
 export class Stripe implements Bank {
@@ -80,4 +93,27 @@ export class Stripe implements Bank {
     if (is.status === 'succeeded' && is.amount === cents && is.currency === 'usd') return;
     throw new BankError(0, is.status === 'failed' || is.status === 'canceled' ? 'FAILED' : `STATUS_${is.status}`);
   }
+
+  async open(name: string, cents: number, turn: number): Promise<Account> {
+    // Nobody is asked who they are, so who sends a test transfer is an example.
+    const who = (await this.call<{ id?: string }>('customers', { name: 'Example person', 'metadata[ref]': name }, `${under(name, turn)}-who`)).id;
+    if (!who) throw new BankError(0, 'NO_CUSTOMER');
+    const way = 'payment_method_options[customer_balance]', p = await this.call<Opened>('payment_intents', { amount: String(cents), currency: 'usd', customer: who, 'payment_method_types[]': 'customer_balance', 'payment_method_data[type]': 'customer_balance', [`${way}[funding_type]`]: 'bank_transfer', [`${way}[bank_transfer][type]`]: 'us_bank_transfer', confirm: 'true', description: 'Potluck Card, test money', 'metadata[ref]': name }, under(name, turn));
+    const to = p.next_action?.display_bank_transfer_instructions, aba = to?.financial_addresses?.find((a) => a.type === 'aba')?.aba;
+    if (!p.id || p.livemode !== false || !to?.reference || !aba?.account_number || !aba.routing_number) throw new BankError(0, 'NO_ACCOUNT');
+    return { who, payment: p.id, bank: aba.bank_name ?? '', routing: aba.routing_number, account: aba.account_number, reference: to.reference };
+  }
+
+  async arrive(name: string, who: string, cents: number, turn: number): Promise<void> {
+    const c = await this.call<Cash>(`test_helpers/customers/${encodeURIComponent(who)}/fund_cash_balance`, { amount: String(cents), currency: 'usd' }, under(name, turn));
+    if (c.type !== 'funded' || c.net_amount !== cents || c.currency !== 'usd' || c.livemode !== false) throw new BankError(0, 'NOT_THAT');
+  }
+
+  async came(who: string): Promise<number> {
+    const { data = [], has_more } = await this.call<Listed<Cash>>(`customers/${encodeURIComponent(who)}/cash_balance_transactions?limit=100`);
+    if (has_more) throw new BankError(0, 'TOO_MANY');
+    return data.reduce((sum, c) => sum + (c.type === 'funded' && c.currency === 'usd' && c.livemode === false ? c.net_amount ?? 0 : 0), 0);
+  }
+
+  async close(payment: string): Promise<void> { await this.call(`payment_intents/${encodeURIComponent(payment)}/cancel`, {}); }
 }

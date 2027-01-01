@@ -66,6 +66,20 @@ interface Charge {
   back?: number;
 }
 
+/** A bank transfer: first an account for it is opened, then the money is waited for. What counts is said at `Transfer` in protocol.ts. */
+interface Wire {
+  id: string; member: string; cents: number; // the id is that of its receipt
+  since: number; next?: number; // as in Timed; without `next` there is nothing to ask
+  counted?: boolean; turn?: number;
+  who?: string; payment?: string; // at the payment service, once there is an account
+  came: number;
+  /** What is played as arriving, one after the other. `maybe`: on record before it is asked, see Charge. */
+  asks: { name: string; cents: number; since: number; counted?: boolean; turn?: number; maybe?: boolean }[];
+  asked: number;
+  over?: 'in' | 'off'; // it counted, or it was given up
+  closed?: boolean; // there too, or that was tried
+}
+
 /** What is going on with one card of the ledger. */
 interface Work {
   id: string; // of the card in the ledger
@@ -93,7 +107,7 @@ export interface TripState {
   key: string;
   ledger: L.Ledger;
   tokens: Record<string, string>; // sha-256 of the token -> member id
-  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; /** Since when the payments by bank card of the day are used up, as far as this trip knows. */ bankFull?: number; /** Since when the payment service does not accept our key. */ bankShut?: number; cards: Work[]; potAddress: string | null;
+  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; wires?: Wire[]; /** Since when the payments by bank card of the day are used up, as far as this trip knows. */ bankFull?: number; /** Since when the payment service does not accept our key. */ bankShut?: number; cards: Work[]; potAddress: string | null;
   chainOff: boolean; // no key, or the test network failed once: the rest of the trip stays off chain
   halted?: boolean; // an answer looked like real money: no more card work on this trip
   notice: string | null;
@@ -130,7 +144,8 @@ const MAX_WALLETS = 6; // per trip: the account of a key we do not have stays op
 const LANDS_WITHIN = 12_000; // what went out late still gets this long to land
 const BANK_PATIENCE = 30_000; // how long a payment by bank card may stay unclear before the trip goes on without it
 const BANK_SURE = 10 * 60_000; // what has not turned up at the payment service by then was never made
-const MAX_CHARGES = 10; // per trip: what a sandbox of the payment service takes is limited
+const MAX_CHARGES = 10; // per trip, cards and transfers together: what a sandbox of the payment service takes is limited
+const MAX_ARRIVALS = 5; // for one transfer
 const CARD_PATIENCE = 90_000; // after that the pot may go home without waiting for the card
 const NOW_AND_THEN = 15_000;
 /** A lost card that the card service does not freeze: asked less and less often, but never less than that. */
@@ -205,7 +220,8 @@ export class Engine {
     return !this.s.chainOff && phone && !phone.silent && (phone.counts || Object.values(all).filter((w) => w.counts).length < MAX_WALLETS) ? phone : undefined;
   }
   private get charges(): Charge[] { return this.s.charges ??= []; }
-  private get hasBank() { const lately = (t?: number) => t !== undefined && this.d.now() - t < HOUR; return !!this.d.bank && !lately(this.s.bankFull) && !lately(this.s.bankShut) && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
+  private get wires(): Wire[] { return this.s.wires ??= []; }
+  private get hasBank() { const lately = (t?: number) => t !== undefined && this.d.now() - t < HOUR; return !!this.d.bank && !lately(this.s.bankFull) && !lately(this.s.bankShut) && (this.s.charges?.length ?? 0) + (this.s.wires?.length ?? 0) < MAX_CHARGES; }
   private workOf(card: string): Work { return this.s.cards.find((w) => w.id === card)!; }
   private cardOf(w: Work): L.Card { return L.cardOf(this.s.ledger, w.id); }
   private id(prefix: string) { return `${prefix}${++this.s.n}`; }
@@ -254,7 +270,7 @@ export class Engine {
     if (recent.length >= MAX_ACTIONS) throw new L.RuleError('BUSY', 'That was a lot at once. Wait a few seconds.');
     this.recent.set(member, [...recent, now]);
     // The one gate: whatever is not paying in is for companions, also what is added later.
-    if (a?.do !== 'pay' && a?.do !== 'sign') L.mustAct(this.s.ledger, member);
+    if (!['pay', 'sign', 'arrive', 'withdraw'].includes(a?.do)) L.mustAct(this.s.ledger, member);
     const card = a?.do === 'freeze' || a?.do === 'lose' ? L.cardOf(this.s.ledger, a.card) : L.ownCard(this.s.ledger, member);
     const no = this.blocked(a?.do, card);
     if (no) throw no; // nothing has changed
@@ -269,18 +285,40 @@ export class Engine {
         L.checkAmount(a.cents, L.memberOf(l, member).paid);
         const own: Party = `member:${member}`, mine = this.s.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === member);
         if (mine.some((r) => r.state === 'sending')) throw new L.RuleError('PAYING', 'Your last payment is still on its way. Try again in a moment.');
+        if (mine.some((r) => r.state === 'waiting')) throw new L.RuleError('WAITING', 'We are still waiting for your bank transfer. If you want to pay another way, give it up first.');
         if (mine.length >= L.MAX_PAYMENTS) throw new L.RuleError('FULL', `At most ${L.MAX_PAYMENTS} payments per person in this demo.`);
         if (a.by === 'card') {
-          if (!this.hasBank) throw new L.RuleError('NO_BANK', 'Paying by bank card does not work right now. Try it without a card.');
+          if (!this.hasBank) throw new L.RuleError('NO_BANK', 'Paying by bank card does not work right now. Try another way.');
           const id = this.id('r'), now = this.d.now();
           this.charges.push({ id, member, cents: a.cents, since: now, next: now });
           this.s.receipts.push({ id, kind: 'pay', by: 'card', state: 'sending', cents: a.cents, members: [member] });
+          break;
+        }
+        if (a.by === 'transfer') {
+          if (!this.hasBank) throw new L.RuleError('NO_BANK', 'Bank transfers do not work right now. Try another way.');
+          const id = this.id('r'), now = this.d.now();
+          this.wires.push({ id, member, cents: a.cents, since: now, next: now, came: 0, asks: [], asked: 0 });
+          this.s.receipts.push({ id, kind: 'pay', by: 'transfer', state: 'sending', cents: a.cents, members: [member] });
           break;
         }
         // The demo hands out the test money and passes it on in the same transaction.
         const phone = this.ownWallet(member);
         if (phone) phone.counts = true;
         this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}`, ...(phone ? { wallet: phone.address } : {}) });
+        break;
+      }
+      case 'arrive': {
+        const t = this.wireOf(member, a.receipt);
+        if (!Number.isInteger(a.cents) || a.cents < 1 || a.cents > 2 * L.MAX_PAY) throw new L.RuleError('BAD_AMOUNT', 'Please type an amount, such as 25 or 25.50.');
+        if (t.asks.length) throw new L.RuleError('PAYING', 'That is still on its way. Try again in a moment.');
+        if (t.asked >= MAX_ARRIVALS) throw new L.RuleError('FULL', 'That is enough for one transfer.');
+        t.asks.push({ name: `in-${++t.asked}`, cents: a.cents, since: this.d.now() }); t.next = this.d.now(); delete this.receipt(t.id).transfer!.trouble;
+        break;
+      }
+      case 'withdraw': {
+        const t = this.wireOf(member, a.receipt);
+        if (t.over || t.came >= t.cents) throw new L.RuleError('ARRIVED', 'This transfer is settled already.');
+        this.giveUp(t);
         break;
       }
       case 'sign': {
@@ -314,6 +352,16 @@ export class Engine {
     }
   }
 
+  private receipt(id: string): Receipt { return this.s.receipts.find((r) => r.id === id)!; }
+  /** One's own bank transfer that has an account. */
+  private wireOf(member: string, receipt: unknown): Wire {
+    const t = this.wires.find((w) => w.id === receipt && w.member === member && w.who);
+    if (!t) throw new L.RuleError('NO_TRANSFER', 'There is no such bank transfer.');
+    return t;
+  }
+  /** Nobody waits for it any more. What comes all the same goes back. */
+  private giveUp(t: Wire) { t.over = 'off'; t.next = this.d.now(); this.receipt(t.id).state = 'withdrawn'; }
+
   private full() { return new L.RuleError('FULL', `This demo stops at ${MAX_PURCHASES} purchases.`); }
   private payments() { return this.s.chain.filter((j) => j.kind === 'pay'); }
 
@@ -329,9 +377,9 @@ export class Engine {
     const no = (code: string, text: string) => new L.RuleError(code, text);
     const loading = () => no('LOADING', 'Money is still on its way to a card. Try again in a moment.');
     const checking = () => no('CHECKING', 'We are still checking the last purchase. Try again in a moment.');
-    if (l.end) return no('SETTLED', 'This pot is settled.');
+    if (l.end && what !== 'arrive') return no('SETTLED', 'This pot is settled.'); // a transfer can come too late
     switch (what) {
-      case 'pay': case 'sign': return null;
+      case 'pay': case 'sign': case 'arrive': case 'withdraw': return null;
       case 'seed': return !this.s.demo ? no('NO_DEMO', 'Only the trip of the demo has example families.') : l.members.some((m) => m.example) ? no('SEEDED', 'The example families are here already.') : null;
       case 'take': return this.s.halted ? no('NO_CARD', 'Cards are switched off for this pot.') : L.noTake(l);
       case 'settle':
@@ -355,6 +403,7 @@ export class Engine {
   private settle() {
     const l = this.s.ledger;
     for (const w of this.s.cards) if (w.job && !w.job.asked) this.undo(w); // that money never left
+    for (const t of this.wires) if (!t.over) this.giveUp(t);
     const { back } = L.settle(l);
     this.s.settledAt = this.d.now();
     for (const w of this.s.cards) { w.job = w.question = undefined; if (!w.locking) w.notice = null; }
@@ -370,6 +419,11 @@ export class Engine {
       const back = Math.min(m.cents, c.cents); m.cents -= back; onCards += back;
       Object.assign(c, { back, since: this.d.now(), next: this.d.now() } satisfies Partial<Charge>);
       this.s.receipts.push({ id: `${c.id}b`, kind: 'back', by: 'card', state: 'sending', cents: back, members: [m.id] });
+    }
+    // Then to the bank account it came from. In test mode a bank sends nothing, so that is only acted out.
+    for (const m of due) for (const t of this.wires) if (t.member === m.id && t.over === 'in' && m.cents) {
+      const back = Math.min(m.cents, t.cents); m.cents -= back; onCards += back;
+      this.s.receipts.push({ id: `${t.id}b`, kind: 'back', by: 'transfer', state: 'played', cents: back, members: [m.id] });
     }
     send([{ id: '', example: false, cents: onCards }], [{ from: 'pot', to: 'bank', cents: onCards }], []);
     const rest = due.filter((m) => m.cents), own = rest.filter((m) => this.s.wallets?.[m.id]?.used), people = rest.filter((m) => !m.example && !own.includes(m)), examples = rest.filter((m) => m.example);
@@ -624,7 +678,7 @@ export class Engine {
   async step(): Promise<number> {
     // All of it comes to its end before anything else happens, also when a part of it fails.
     for (const r of await Promise.allSettled([this.chainStep(), this.askBank(), ...this.s.cards.map((w) => this.cardStep(w))])) if (r.status === 'rejected') throw r.reason;
-    return Math.min(...this.chainBatch().map((j) => j.next), ...this.charges.map((c) => (this.asking.has(c.id) ? this.d.now() + NOW_AND_THEN : c.next ?? Infinity)), ...this.s.cards.flatMap((w) => [w.question, w.job, w.locking]).map((t) => t?.next ?? Infinity), Infinity);
+    return Math.min(...this.chainBatch().map((j) => j.next), ...[...this.charges, ...this.wires].map((c) => (this.asking.has(c.id) ? this.d.now() + NOW_AND_THEN : c.next ?? Infinity)), ...this.s.cards.flatMap((w) => [w.question, w.job, w.locking]).map((t) => t?.next ?? Infinity), Infinity);
   }
 
   /** When to look again: soon at first, now and then once it takes long. Says so to everyone, once. */
@@ -740,15 +794,15 @@ export class Engine {
     if (!known) this.s.receipts.push({ id, kind: job.kind, state: 'sending', cents: job.cents, ...(job.members ? { members: job.members } : {}), ...(job.card ? { card: job.card } : {}) });
   }
 
-  // ---- bank cards ------------------------------------------------------------------
+  // ---- bank cards and bank transfers --------------------------------------------------
 
   private async bankRoom(take: boolean) { try { return await this.d.bankRoom?.(take) ?? true; } catch { return true; } }
 
   /** Begins what is due there. Its answers come by themselves: a slow payment service holds up nothing else. */
   private async askBank(): Promise<void> {
-    for (const c of this.charges) {
+    for (const [c, step] of [...this.charges.map((c) => [c, () => this.chargeStep(c)] as const), ...this.wires.map((t) => [t, () => this.wireStep(t)] as const)]) {
       if (c.next === undefined || c.next > this.d.now() || this.asking.has(c.id)) continue;
-      this.asking.set(c.id, this.chargeStep(c).catch((e) => { if (c.next !== undefined) c.next = this.d.now() + NOW_AND_THEN; this.d.log?.(`bank card ${c.id}: ${e instanceof Error ? e.message : e}`); }).finally(() => { this.asking.delete(c.id); this.d.wake?.(); }));
+      this.asking.set(c.id, step().catch((e) => { if (c.next !== undefined) c.next = this.d.now() + NOW_AND_THEN; this.d.log?.(`bank ${c.id}: ${e instanceof Error ? e.message : e}`); }).finally(() => { this.asking.delete(c.id); this.d.wake?.(); }));
     }
     if (!this.d.wake) await Promise.all(this.asking.values());
   }
@@ -794,6 +848,51 @@ export class Engine {
       else if (!c.payment && !c.late && now - c.since >= BANK_PATIENCE) {
         if (c.maybe) { receipt(c.id).state = 'unclear'; c.late = true; c.next = later(); } else over('refused');
       } else c.next = later();
+    }
+    await this.commit();
+  }
+
+  /** Does one thing for a transfer: opens its account, plays an arrival, or closes the account. */
+  private async wireStep(t: Wire): Promise<void> {
+    const { bank } = this.d, now = this.d.now(), name = (await sha256(`${this.s.code}/${t.id}`)).slice(0, 40), receipt = this.receipt(t.id), ask = t.asks[0];
+    const later = (since: number) => this.d.now() + Math.max(now - since >= BANK_PATIENCE ? NOW_AND_THEN : 2000, (now - since) / 4);
+    const before = !!ask?.maybe;
+    try {
+      if (!bank) throw new BankError(401, 'NO_KEY');
+      if (!t.who) {
+        if (!t.counted && !await this.bankRoom(true)) { this.s.bankFull = this.d.now(); throw new BankError(400, 'NO_ROOM'); }
+        t.counted = true; await this.save(); if (this.ended) return;
+        const { who, payment, ...to } = await bank.open(name, t.cents, t.turn ?? 0);
+        Object.assign(t, { who, payment, next: undefined } satisfies Partial<Wire>);
+        receipt.transfer = { ...to, came: 0 }; receipt.state = 'waiting';
+      } else if (ask) {
+        // What may have come already is looked for, never sent again.
+        const came = before ? await bank.came(t.who) : 0;
+        if (came <= t.came) {
+          if (!ask.counted && !await this.bankRoom(true)) { this.s.bankFull = this.d.now(); throw new BankError(400, 'NO_ROOM'); }
+          ask.counted = ask.maybe = true; await this.save(); if (this.ended) return;
+          await bank.arrive(`${name}-${ask.name}`, t.who, ask.cents, ask.turn ?? 0);
+        }
+        t.asks.shift(); t.came += ask.cents; receipt.transfer!.came = t.came; t.next = t.asks.length || (t.over === 'off' && !t.closed) ? this.d.now() : undefined;
+        if (!t.over && t.came >= t.cents) {
+          t.over = 'in'; receipt.state = 'sending';
+          this.queueChain({ kind: 'pay', cents: t.cents, members: [t.member], moves: [{ from: 'bank', to: 'pot', cents: t.cents }], memo: `${dollars(t.cents)} by bank transfer` }, t.id);
+        }
+      } else {
+        t.next = undefined; if (t.over !== 'off' || t.closed) return;
+        t.closed = true; await bank.close(t.payment!); // once is enough: nothing depends on it
+      }
+    } catch (e) {
+      const no = e instanceof BankError ? e : new BankError(0, 'UNKNOWN');
+      this.d.log?.(`bank transfer ${t.id}: ${no.status} ${no.code}`);
+      if (no.status === 401 || no.status === 403) this.s.bankShut = this.d.now();
+      if (!t.who) {
+        if (no.kept) t.turn = (t.turn ?? 0) + 1;
+        if (t.over || !no.temporary || now - t.since >= BANK_PATIENCE) { t.next = undefined; if (!t.over) { t.over = 'off'; receipt.state = 'refused'; } } else t.next = later(t.since); // nobody can have paid to an account that nobody was told
+      } else if (ask) {
+        ask.maybe = before || no.maybe; if (no.kept) ask.turn = (ask.turn ?? 0) + 1;
+        if (!no.temporary && !ask.maybe) { t.asks.shift(); receipt.transfer!.trouble = true; t.next = t.over === 'off' && !t.closed ? this.d.now() : undefined; } else t.next = later(ask.since);
+      }
     }
     await this.commit();
   }
