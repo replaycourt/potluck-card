@@ -210,7 +210,7 @@ export function Qr({ text, label }: { text: string; label: string }) {
 }
 
 /** One link to pass on: what it is for, a code to scan, and buttons to copy or send it. */
-export function Invite({ title, text, url, hidden }: { title: string; text: string; url: string; /** The link lets people spend money: it is not written out. */ hidden?: boolean }) {
+export function Invite({ title, text, url, hidden, self, selfText }: { title: string; text: string; url: string; /** The link lets people spend money: it is not written out. */ hidden?: boolean; /** Opens it in this browser as somebody else. */ self?: string; selfText?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { prompt(title, url); } };
   return <section class="invite">
@@ -223,11 +223,12 @@ export function Invite({ title, text, url, hidden }: { title: string; text: stri
         <button type="button" class="btn soft" onClick={copy}>{copied ? t('Copied') : t('Copy the link')}</button>
         {'share' in navigator && <button type="button" class="btn soft" onClick={() => navigator.share({ title: 'Potluck Card', url }).catch(() => {})}>{t('Send')}</button>}
       </div>
+      {self && <a class="btn line self" href={self} target="_blank" rel="noopener">{selfText}</a>}
     </div>
   </section>;
 }
-export const FamilyInvite = ({ url, everyone }: { url: string; /** Friends: there is only this one link. */ everyone?: boolean }) => everyone
-  ? <Invite title={t('Link for everyone')} text={t('Whoever has it pays in, sees everything and can then pay from the pot as well.')} url={url} />
-  : <Invite title={t('Link for the families')} text={t('Whoever has it pays in and sees every payment, but cannot spend anything.')} url={url} />;
+export const FamilyInvite = ({ url, self, everyone }: { url: string; self?: string; /** Friends: there is only this one link. */ everyone?: boolean }) => everyone
+  ? <Invite title={t('Link for everyone')} text={t('Whoever has it pays in, sees everything and can then pay from the pot as well.')} url={url} self={self} selfText={t('Try it as somebody else')} />
+  : <Invite title={t('Link for the families')} text={t('Whoever has it pays in and sees every payment, but cannot spend anything.')} url={url} self={self} selfText={t('Try it yourself as a family')} />;
 export const CompanionInvite = ({ url }: { url: string }) => <Invite title={t('Link for those who go along')} text={t('Whoever has it can take a card and spend the money in the pot. Give it only to people who go along.')} url={url} hidden />;
 

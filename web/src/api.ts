@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { link, ours, t } from './i18n.ts';
+import { link, ours, t, page } from './i18n.ts';
 import { unusedCards, type Taken } from './reading.ts';
 import { FAMILIES, EACH, COMPANIONS, TRIP } from '../../src/core/example.ts';
 import type { Action, ApiError, Created, Joined, TripView } from '../../src/core/protocol.ts';
@@ -33,6 +33,9 @@ export async function startDemo(): Promise<Demo> {
 
 /** The two links of a trip. The key stands behind the #: browsers never send that part to a server. */
 export const familyLink = link;
+/** The same trip once more in this browser, as somebody else: for whoever tries it out with only one device. */
+export const secondSelf = (code: string) => `${page(`/t/${code}`)}&family`;
+export const second = new URLSearchParams(location.search).has('family');
 export const companionLink = (code: string, key: string) => `${familyLink(code)}#k=${key}`;
 export const keyInLink = () => location.hash.match(/^#k=([\w-]+)$/)?.[1];
 
@@ -81,6 +84,6 @@ export function useTrip(code: string | null): { view: PageView | null; online: b
   return { view, online, gone };
 }
 
-const KEY = (code: string) => `potluck:${code}`;
+const KEY = (code: string) => `potluck:${code}${second ? ':family' : ''}`;
 export const remember = (j: Joined) => { try { localStorage.setItem(KEY(j.code), JSON.stringify(j)); } catch { /* private mode */ } };
 export const recall = (code: string): Joined | null => { try { return JSON.parse(localStorage.getItem(KEY(code)) ?? 'null'); } catch { return null; } };

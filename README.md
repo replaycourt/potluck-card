@@ -7,7 +7,7 @@ One pot for the class trip, and everybody sees what it is spent on. All families
 ## How a trip works
 
 1. Someone who goes along starts a trip and gets **two links**, each with a QR code: one for the families, one for others who go along.
-2. The families scan or open theirs, pick a nickname and pay in by bank card: a test card that is filled in already, so nobody types in their own by mistake. Or they try it without a card, with one tap. No app, no account.
+2. The families scan or open theirs, pick a nickname and pay in by bank card: a test card that is filled in already, so nobody types in their own by mistake. Or they try it without a card, with one tap. No app, no account. With only one device: "Try it yourself as a family" below the link opens the same trip in a new tab as somebody else.
 3. Whoever goes along and has to pay takes a card of their own. It costs $20.10 once, from the pot.
 4. They type in what the bill is and fetch exactly that from the pot onto their card. The card service takes 3%, also from the pot. They pay, and the card is empty again.
    Before a bill is paid they can tap who is not part of it, say because a child is ill and stays behind. The others then share that bill and its fee. Nobody is asked for a reason, and once it is paid that stays as it is.

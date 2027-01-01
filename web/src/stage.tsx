@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { BACK, BUS, COSTS, EACH, FAMILIES, HOTEL, SPENT, COMPANIONS, TRIP } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, ownCard } from '../../src/core/ledger.ts';
 import type { Action, Entry, PublicMember, TripView } from '../../src/core/protocol.ts';
-import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo, type PageView } from './api.ts';
+import { act, ApiFailure, companionLink, familyLink, secondSelf, startDemo, useTrip, type Demo, type PageView } from './api.ts';
 import { list, of, t, usd } from './i18n.ts';
 import { afterwards, Amount, BackGroups, named, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
 import { Companion, OtherCard, Problem, Settle, useSend } from './phone.tsx';
@@ -232,7 +232,7 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
     {ready && !view.settled && <div class="join">
       <h2>{t('Join with real phones')}</h2>
       <p>{t('Scan a code with the camera of a phone. It then belongs to this trip, and everything you do shows up there and here.')}{others.length > 0 && <b> {t('{names} joined.', { names: list(others) })}</b>}</p>
-      <div class="invites"><FamilyInvite url={familyLink(demo!.code)} /><CompanionInvite url={companionLink(demo!.code, demo!.key)} /></div>
+      <div class="invites"><FamilyInvite url={familyLink(demo!.code)} self={secondSelf(demo!.code)} /><CompanionInvite url={companionLink(demo!.code, demo!.key)} /></div>
     </div>}
   </>;
 }

@@ -10,8 +10,10 @@ const at = location.pathname.replace(/\/$/, '') || '/', here = (path: string) =>
 /** A place on the start page: there it only scrolls. */
 const place = (id: string) => (at === '/' ? `#${id}` : `${page('/')}#${id}`);
 
+/** This address in the other language. What else stands in it stays. */
+const inOther = () => { const q = new URLSearchParams(location.search); q.set('lang', lang === 'de' ? 'en' : 'de'); return `?${q}${location.hash}`; };
 /** Reloads the page in the other language; it stays that way on this device. */
-export const Switch = () => <a class="lang" onClick={() => choose(lang === 'de' ? 'en' : 'de')} href={`?lang=${lang === 'de' ? 'en' : 'de'}${location.hash}`} hreflang={lang === 'de' ? 'en' : 'de'} lang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
+export const Switch = () => <a class="lang" onClick={() => choose(lang === 'de' ? 'en' : 'de')} href={inOther()} hreflang={lang === 'de' ? 'en' : 'de'} lang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
 
 const Brand = () => <a href={page('/')} class="brand"><MarkOnDark />Potluck Card</a>;
 

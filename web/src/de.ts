@@ -307,6 +307,8 @@ export const de: Record<string, string> = {
   'Pay back {amount} now': 'Jetzt {amount} zurückzahlen',
   'End the trip': 'Fahrt beenden',
   'Not yet': 'Noch nicht',
+  'Try it yourself as a family': 'Selbst als Familie ausprobieren',
+  'Try it as somebody else': 'Als jemand anderes ausprobieren',
   // paying in, and what comes back
   'Pay by bank card': 'Mit Bankkarte zahlen',
   'Pay {amount} by bank card': '{amount} mit Bankkarte zahlen',
