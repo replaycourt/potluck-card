@@ -83,8 +83,8 @@ ul { list-style: none; padding: 0; }
 
 /* why somebody would do it this way */
 .why { padding-block: var(--gap); }
-@media (max-width: 1240px) { .reasons { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } } @media (max-width: 640px) { .reasons { grid-template-columns: minmax(0, 1fr) !important; } }
 .reasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
+@media (max-width: 1240px) { .reasons { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @media (max-width: 640px) { .reasons { grid-template-columns: minmax(0, 1fr); } }
 .reason { background: #fff; border-radius: 14px; padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 12px; } .reason h3 { font-size: 24px; line-height: 1.1; letter-spacing: -.025em; }
 .piece { height: 232px; border-radius: 8px; background: var(--ground); padding: 0 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; } .piece .pc { max-width: 258px; animation: none; } .piece .list { width: 100%; } .piece .home { width: 100%; } .piece .tag { margin: 0; }
 .reason p b { display: block; font-size: 15px; } .reason .today, .reason .here-now { line-height: 1.35; } .today { color: var(--dim); } .here-now { background: var(--fresh); border-radius: 8px; padding: 10px 13px; margin-top: auto; }
@@ -113,6 +113,8 @@ ul { list-style: none; padding: 0; }
 .lost { display: grid; gap: 4px; line-height: 1.35; } 
 .lost > .btn.line { width: auto; justify-self: start; justify-content: flex-start; text-align: left; padding: 0; }
 .box > .lost { border-top: 2px solid var(--soft); padding-top: 9px; font-size: 16px; } .box > .lost p { font-weight: 700; }
+
+.bankcard { display: grid; gap: 12px; } .bankcard dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; } .bankcard dl div { background: #fff; padding: 9px 14px 10px; } .bankcard dl div:first-child { grid-column: 1 / -1; } .bankcard dt { font-size: 14px; color: var(--dim); } .bankcard dd { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 
 /* links to pass on */
 .invites { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 14px; }
@@ -163,4 +165,4 @@ ul { list-style: none; padding: 0; }
 @media (max-width: 350px) {
   .screen, .strip { padding-left: 16px; padding-right: 16px; } .invite { padding: 12px; gap: 12px; } .screen .qr, .join .qr { width: 92px; height: 92px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .hint { box-shadow: 0 0 0 5px rgba(240, 180, 41, .45); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .hint { box-shadow: 0 0 0 5px rgba(240, 180, 41, .45); } }

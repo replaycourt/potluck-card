@@ -169,25 +169,43 @@ function ReceiptLink({ receipt }: { receipt?: Receipt }) {
   return <span class="receipt">{receipt.state === 'sending' ? t('On its way') : t('Test money: nothing was really sent.')}</span>;
 }
 
+/** The payment by bank card: what it will be, with the test card that is filled in already. */
+function ByCard({ cents, busy, onPay, onBack }: { cents: number; busy: boolean; onPay(): void; onBack(): void }) {
+  return <div class="bankcard">
+    <h2>{t('Pay by bank card')}</h2>
+    <p class="note">{t('This is a test card, filled in already. Nobody is charged, and you cannot type in a card of your own.')}</p>
+    <dl><div><dt>{t('Card number')}</dt><dd>4242 4242 4242 4242</dd></div><div><dt>{t('Valid until')}</dt><dd>12/34</dd></div><div><dt>{t('Security code')}</dt><dd>123</dd></div></dl>
+    <button type="button" class="btn big" disabled={busy} onClick={onPay}>{t('Pay {amount} now', { amount: usd(cents) })}</button>
+    <button type="button" class="btn line" onClick={onBack}>{t('Back')}</button>
+    <p class="note">{t('For experts: Stripe, in test mode.')}</p>
+  </div>;
+}
+
 function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Send }) {
-  const on = useSend(send), room = MAX_PAY - me.paid, [open, setOpen] = useState(false), [text, setText] = useState('');
+  const on = useSend(send), room = MAX_PAY - me.paid, [open, setOpen] = useState(false), [text, setText] = useState(''), [card, setCard] = useState(false);
   const mine = view.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === me.id), last = mine.at(-1), sending = last?.state === 'sending';
   const first = !me.paid && !me.goes, typed = readAmount(text), cents = open ? typed : Math.min(view.suggested, room), ok = cents !== null && cents >= 100 && cents <= room;
   // Who has nothing left, or never paid in, first shares what was paid before.
   const has = view.members.reduce((s, m) => s + m.left, 0), sofar = (first || open) && ok && !me.left && has < paidIn(view) ? partSoFar(view, has, me.id, cents) : 0;
-  const card = ownCard(view, me.id), kept = card ? onCardAtEnd(view, card).own : 0;
+  const own = ownCard(view, me.id), kept = own ? onCardAtEnd(view, own).own : 0;
   const others = view.cards.reduce((s, c) => s + (c.closed ? 0 : c.owes), 0), holding = view.cards.filter((c) => !c.closed && c.owes > 0).length; // what the others would lose if the trip ended now
   const pay = async () => { tappedPayIn(view.code, cents!); if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } else tookBack(view.code, cents!); };
+  const payByCard = async () => { if (await on.run({ do: 'pay', cents: cents!, by: 'card' })) { setOpen(false); setText(''); } setCard(false); };
   return <section class="payin">
-    {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={last} />}</p>}
+    {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={mine.findLast((r) => r.state === 'confirmed' || r.state === 'offline')} />}</p>}
+    {!sending && last?.by && last.state === 'confirmed' && <p class="note">{t('Paid with a test card.')}</p>}
     {!sending && last?.own && last.state === 'confirmed' && <p class="note">{t('For experts: this phone signed it with a key that only this phone has.')}</p>}
     {sending ? <p class="news fresh" role="status">{t('Your {amount} is on its way into the pot.', { amount: usd(last!.cents) })}</p>
       : !offered(view, me.id).pay || room < 100 ? null
+      : card && ok ? <ByCard cents={cents} busy={on.busy} onPay={payByCard} onBack={() => setCard(false)} />
       : <>
+        {last?.state === 'refused' && <p class="news" role="status">{t('The payment by bank card did not work. Nothing was paid.')}</p>}
+        {last?.state === 'unclear' && <p class="news" role="status">{t('The payment service does not answer, so nothing went into the pot. If it did take {amount} from the card, that goes back onto it by itself.', { amount: usd(last.cents) })}</p>}
         {first && <h2>{t('Pay in your part')}</h2>}
         {open && <Money id="payin" label={t('How much do you pay in?')} value={text} onInput={setText} />}
         {open && text.trim() !== '' && !ok && <p class="note">{typed === null ? t('Please type an amount, such as 25 or 25.50.') : typed < 100 ? t('Chip in at least $1.') : t('At most $500 per person in this demo.')}</p>}
-        {(first || open) && <button type="button" class="btn big" disabled={on.busy || !ok} onClick={pay}>{ok ? t('Pay in {amount} of test money', { amount: usd(cents) }) : t('Pay in')}</button>}
+        {(first || open) && view.bank && <button type="button" class="btn big" disabled={on.busy || !ok} onClick={() => setCard(true)}>{ok ? t('Pay {amount} by bank card', { amount: usd(cents) }) : t('Pay by bank card')}</button>}
+        {(first || open) && <button type="button" class={`btn ${view.bank ? 'soft' : 'big'}`} disabled={on.busy || !ok} onClick={pay}>{view.bank ? t('Try it without a card') : ok ? t('Pay in {amount} of test money', { amount: usd(cents) }) : t('Pay in')}</button>}
         {sofar > 0 && <p class="note">{t('{amount} of that goes to what has been paid so far.', { amount: usd(sofar) })}</p>}
         {first && <p class="note">{t('The pot also pays the costs: {card} for each card, and {percent}% when money is fetched. What is left at the end comes back to you.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>}
         <button type="button" class="btn line" onClick={() => { setOpen(!open); setText(''); }}>{open ? t('Not now') : first ? t('Another amount') : me.paid ? t('Pay in more') : t('Pay something in myself')}</button>
@@ -202,12 +220,14 @@ function Back({ view, me }: { view: TripView; me: PublicMember }) {
   if (!me.paid) return <p class="news">{t('The trip is over, and everything is settled.')}</p>;
   // What the others bear is either money left on somebody's card, or the part of those whose money ran out.
   const owed = view.cards.reduce((s, c) => s + c.owes, 0) / view.members.filter((m) => m.paid).length;
-  const { spent, costs, carried } = whereItWent(view, me.id), onCard = owed > 0 && Math.abs(carried - owed) < 5, receipt = view.receipts.find((r) => r.kind === 'back' && r.members?.includes(me.id));
+  const { spent, costs, carried } = whereItWent(view, me.id), onCard = owed > 0 && Math.abs(carried - owed) < 5, backs = view.receipts.filter((r) => r.kind === 'back' && r.members?.includes(me.id));
+  const onto = backs.filter((r) => r.by), all = onto.reduce((s, r) => s + r.cents, 0), receipt = backs.find((r) => !r.by), sending = backs.some((r) => r.state === 'sending');
   const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid on the trip'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [onCard ? t('Left on somebody’s card') : carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
   return <section class="payin">
-    <p class="home"><span>{receipt?.state === 'sending' ? t('On its way back to you') : t('Back to you')}</span><strong><Amount cents={me.back} /></strong></p>
+    <p class="home"><span>{sending ? t('On its way back to you') : t('Back to you')}</span><strong><Amount cents={me.back} /></strong></p>
     <div class="tally sum-back">{rows.filter(([, c]) => c).map(([text, c]) => <div key={text}><span>{text}</span><span>{signed(c)}</span></div>)}<div class="now"><span>{t('Back to you')}</span><span>{usd(me.back)}</span></div></div>
-    <ReceiptLink receipt={receipt} />
+    {all > 0 && <p class="note">{onto.some((r) => r.state === 'sending') ? t('{amount} of that is on its way back onto the bank card.', { amount: usd(all) }) : onto.some((r) => r.state === 'offline') ? t('The way back onto the bank card did not work. It was test money.') : t('{amount} of that is back on the bank card, a test card.', { amount: usd(all) })}</p>}
+    {(receipt || !all) && <ReceiptLink receipt={receipt} />}
   </section>;
 }
 

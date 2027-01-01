@@ -44,7 +44,7 @@ const until = async (code: string, ok: (v: TripView) => boolean) => { let v: any
 const hook = (event: unknown, secret = SECRET) => { const raw = JSON.stringify(event); return call('POST', '/api/vibed/webhook', raw, { 'x-vibed-signature': createHmac('sha256', secret).update(raw).digest('hex') }); };
 
 test('says what it is connected to', async () => {
-  assert.deepEqual((await call('GET', '/api/status')).json, { engine: 'local', chain: 'off' });
+  assert.deepEqual((await call('GET', '/api/status')).json, { engine: 'local', chain: 'off', bank: 'off' });
 });
 
 test('only people with a token of this trip can act', async () => {

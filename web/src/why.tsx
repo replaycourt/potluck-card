@@ -21,7 +21,7 @@ export const Why = () => <section class="why" aria-labelledby="why">
     <Reason title={t('Everybody sees where the money goes')} today={t('After the trip there is a bag full of receipts, and somebody has to explain them.')} here={t('{amount} for the bus: every family sees it on the phone while Mr Klein is still standing at the bus.', { amount: usd(BUS.cents) })}>
       <ul class="feed list"><li class="fresh"><p><span>{t('Bus')}</span><span>−{usd(BUS.cents)}</span></p><small>{t('paid by {name}', { name: to(t('Mr Klein')) })}</small></li></ul><p class="tag">{t('On all {n} phones at once', { n: FAMILIES })}</p>
     </Reason>
-    <Reason title={t('A lost phone is not a lost class fund')} today={t('The cash for everyone is in one bag. When it is gone, everything is gone.')} here={t('Only the money for the next bill is on the card. Mr Klein freezes it with one tap, and then it takes nothing more from the pot.')}>
+    <Reason title={t('A lost phone is not a lost class fund')} today={t('The cash for everyone is in one bag. When it is gone, everything is gone.')} here={t('Only what was fetched for a bill is on the card. Mr Klein freezes it with one tap, and then it takes nothing more from the pot.')}>
       <Card look="frozen" amount={usd(HOTEL.cents)} holder={t('Ms Weber')} label="">{t('frozen')}</Card>
     </Reason>
     <Reason title={t('What is left goes back to everyone')} today={t('Small change for {n} families, counted by hand. Or it just stays in the class fund.', { n: FAMILIES })} here={t('One tap at the end, and every family has {amount} back.', { amount: usd(BACK) })}>

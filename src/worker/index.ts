@@ -2,6 +2,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RuleError } from '../core/ledger.ts';
 import { CODE_LETTERS, TRIP_CODE, type Action, type Status, type TripView } from '../core/protocol.ts';
+import { Stripe } from './bank.ts';
 import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
 import { Devnet, masked, walletAddress, type Party } from './solana.ts';
@@ -15,6 +16,8 @@ export interface Env {
   VIBED_TEST_KEY?: string;
   VIBED_WEBHOOK_SECRET?: string;
   POTLUCK_DEVNET_KEY?: string;
+  /** A test key of Stripe. Without it nobody can pay in by bank card. */
+  STRIPE_TEST_SECRET_KEY?: string;
   /** An own entry to devnet, with its key in it. Without it the public one is used, which refuses Workers. Any other network gets no transfer. */
   POTLUCK_SOLANA_RPC?: string;
 }
@@ -50,6 +53,7 @@ export class Trip extends DurableObject<Env> {
     return {
       vibed: !env.VIBED_TEST_KEY ? null : new Vibed(env.VIBED_TEST_KEY, undefined, (url, init) => env.QUEUE.get(env.QUEUE.idFromName('vibed')).fetch(new Request(url as string, init))),
       chain: env.POTLUCK_DEVNET_KEY ? new Devnet(env.POTLUCK_DEVNET_KEY, env.POTLUCK_SOLANA_RPC || undefined) : null,
+      bank: env.STRIPE_TEST_SECRET_KEY ? new Stripe(env.STRIPE_TEST_SECRET_KEY) : null,
       save: async (s: TripState) => { await ctx.storage.put('trip', s); },
       changed: (view: TripView) => this.tell(view),
       now: () => Date.now(),
@@ -112,6 +116,8 @@ export class Trip extends DurableObject<Env> {
     return answer(async () => {
       const e = this.need();
       const member = await e.who(token);
+      // A sandbox of the payment service takes 1,000 questions in three days: a payment is one, giving it back another.
+      if (action.do === 'pay' && action.by === 'card' && !await this.env.DOOR.get(this.env.DOOR.idFromName('bank')).pass(120, 24 * HOUR)) throw new RuleError('NO_BANK', 'Paying by bank card does not work right now. Try it without a card.');
       // Whatever comes of it, the background work goes on: a failed action may have left a question.
       try { await e.act(member, action); } finally { this.work(); }
       return { ok: true };
@@ -179,7 +185,7 @@ export default {
       return json({ ok: true });
     }
 
-    if (path[1] === 'status' && request.method === 'GET') return json({ engine: env.VIBED_TEST_KEY ? 'sandbox' : 'local', chain: env.POTLUCK_DEVNET_KEY ? 'devnet' : 'off' } satisfies Status);
+    if (path[1] === 'status' && request.method === 'GET') return json({ engine: env.VIBED_TEST_KEY ? 'sandbox' : 'local', chain: env.POTLUCK_DEVNET_KEY ? 'devnet' : 'off', bank: env.STRIPE_TEST_SECRET_KEY ? 'test' : 'off' } satisfies Status);
 
     if (path[1] !== 'trips') return fail(404, 'NOT_FOUND', 'Not found.');
     if (path.length === 2 && post) {

@@ -2,12 +2,12 @@
 
 One pot for the class trip, and everybody sees what it is spent on. All families pay in before the trip. The teachers pay from it on the way, each with a card on their own phone. What is left goes back to everyone.
 
-**This is a demo with test money.** Cards come from the [Vibed Cards API](https://vibed.cards/developers) sandbox, payments are test USDC on Solana devnet. There is no real card and no real money, and nobody is asked for a real name, phone number or email.
+**This is a demo with test money.** Cards come from the [Vibed Cards API](https://vibed.cards/developers) sandbox, payments by bank card go through [Stripe](https://docs.stripe.com/testing) in test mode, and the pot is test USDC on Solana devnet. There is no real card and no real money, and nobody is asked for a real name, phone number or email.
 
 ## How a trip works
 
 1. Someone who goes along starts a trip and gets **two links**, each with a QR code: one for the families, one for others who go along.
-2. The families scan or open theirs, pick a nickname and pay in. No app, no account.
+2. The families scan or open theirs, pick a nickname and pay in by bank card: a test card that is filled in already, so nobody types in their own by mistake. Or they try it without a card, with one tap. No app, no account.
 3. Whoever goes along and has to pay takes a card of their own. It costs $20.10 once, from the pot.
 4. They type in what the bill is and fetch exactly that from the pot onto their card. The card service takes 3%, also from the pot. They pay, and the card is empty again.
    Before a bill is paid they can tap who is not part of it, say because a child is ill and stays behind. The others then share that bill and its fee. Nobody is asked for a reason, and once it is paid that stays as it is.
@@ -47,6 +47,7 @@ $20.10 for each card and 3% on whatever is fetched. The server fetches only what
 | The only loop, and the only place that ends a trip | `src/worker/driver.ts` |
 | All calls to Vibed, one at a time for the whole server | `src/worker/line.ts` |
 | Vibed Cards API client, refuses live keys and live answers | `src/worker/vibed.ts` |
+| Stripe client: one payment under one name, refuses live keys and live answers | `src/worker/bank.ts` |
 | Solana devnet transfers, refuses any other network | `src/worker/solana.ts` |
 | API, one Durable Object per trip, WebSockets | `src/worker/index.ts` |
 | The start page, all its amounts worked out with the rules | `web/src/home.tsx` |
@@ -65,6 +66,8 @@ The story at `/how` is not a film. Every tap acts on a trip of its own on the se
 
 **One call at a time:** the sandbox keeps the state of a test key in one piece, and two calls at the same moment overwrite each other. With four trips at once, three lost data. So all trips share one queue (`line.ts`). Never call Vibed directly, always go through the queue. With many visitors at once, a step waits for its turn.
 
+**Paying in by bank card:** the server makes the payment at Stripe with one of Stripe's own test cards (`pm_card_visa`), so no card number ever comes near the page or the server. Each payment has a name, sent as its idempotency key: whatever is asked under that name happens once, however often it is asked. An answer that is missing is never taken for a no. The server asks again, and looks for the payment by its name, until there is a clear yes or no. If that takes longer than 30 seconds, the trip goes on without this payment, and should it turn out to be paid after all, all of it goes back onto the card. What is left at the end goes back onto the card first. Between Stripe and the pot nothing is really changed into USDC: the demo puts the same amount of test USDC into the pot, and takes it back from there at the end.
+
 **On Solana devnet:** each trip has its own pot address. Paying in, loading a card and paying back are real devnet transactions in Circle's test USDC, at one ten-thousandth of the amount shown ($1 on the page moves 0.0001 test USDC). Whoever joins on a phone of their own pays in with a key of their own: the browser makes it (Ed25519, not extractable, kept in IndexedDB), the server prepares the transaction and pays the network fee, and the phone signs only when it takes exactly what was tapped there, once, in test USDC, into the pot of that trip (`web/src/signing.ts`). The rest of the pot comes back to that address. A phone that cannot sign, or does not within 15 seconds, or a key with which something is wrong, holds nothing up: then the demo pays from an address it keeps for that person, as it does for the companions in the story. Refunds go out in packets of up to ten people. Each packet stands for itself, with its own receipt, so one that fails does not hold up the others. All example families together are one transfer in and one out. If devnet does not answer, the trip goes on, and the page says that nothing was really sent. Before the first transfer the server asks the network for its genesis hash and stops unless it is devnet.
 
 ## Two languages
@@ -80,6 +83,7 @@ English is written in the code, German comes from `web/src/de.ts` through `t()` 
 - The sandbox holds 50 open cards per key, and the API has no way to close a single one. When it is full, our own stand-in plays the new cards, and the page says so. Room is made by hand (`POST /sandbox/reset`), never by this server, because a reset takes the cards of all trips.
 - A purchase the card service reports only after a trip was settled is not shared out any more.
 - Six people per trip can pay in with a key of their own. What goes back to such an address stays there, and its token account stays open: only its phone could change that. So once the demo has less than 5 test USDC or 0.1 SOL, everybody pays in without a key of their own until there is more.
+- Ten payments by bank card per trip and 120 a day on the whole server, because a Stripe sandbox takes only so many calls. After that people try it without a card. When a trip is deleted that nobody has settled, what was paid by test card stays at Stripe.
 - 40 trips per hour can be started from one address, 90 in ten minutes from all together.
 
 ## Run it
@@ -95,6 +99,7 @@ Without keys a stand-in answers instead of the sandbox, nothing goes on chain, a
 
 ```
 VIBED_TEST_KEY=vbd_test_...
+STRIPE_TEST_SECRET_KEY=sk_test_...   # without it nobody is offered a bank card
 POTLUCK_DEVNET_KEY=[...]   # 64-byte devnet keypair as a JSON array, see scripts/new-wallet.mjs
 POTLUCK_SOLANA_RPC=https://...   # your own devnet entry; needed on Cloudflare, where the public one refuses Workers
 ```

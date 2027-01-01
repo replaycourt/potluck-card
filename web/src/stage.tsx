@@ -15,7 +15,7 @@ const nobody = (name: string, seat: number): PublicMember => ({ id: `g${seat}`, 
 /** What the story shows before anybody has tapped: both companions, nobody has paid in, and nothing was asked of the server. */
 const PICTURE: PageView = {
   code: '', name: t(TRIP), suggested: EACH, everyonePays: false, demo: true, members: NAMES.map(nobody), pot: 0, fees: 0, cards: [], purchases: [], entries: [], receipts: [],
-  settled: false, settling: false, notice: null, can: { pay: false, take: false, settle: false, seed: false }, needed: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
+  settled: false, settling: false, notice: null, can: { pay: false, take: false, settle: false, seed: false }, needed: 0, back: 0, bank: false, potAddress: null, engine: 'sandbox', chain: 'devnet',
 };
 
 // ---- the story ---------------------------------------------------------------------

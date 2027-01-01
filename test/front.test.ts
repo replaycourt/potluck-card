@@ -30,7 +30,7 @@ test('when the program itself is not there yet, the page loads once more, five t
 test('the folder of the files is the same for the build, for how long they are kept, and for the front door', () => {
   const read = (f: string) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
   assert.match(read('vite.config.ts'), /assetsDir: 'files'/); assert.match(read('public/_headers'), /^\/files\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m); assert.match(read('public/_worker.js'), /startsWith\('\/files\/'\) \|\| pathname\.startsWith\('\/fonts\/'\)/);
-  assert.match(read('public/_headers'), /^\/fonts\/\*$/m); for (const [, font] of read('src/site.css').matchAll(/url\((\/fonts\/[^)]+)\)/g)) { assert.ok(existsSync(new URL(`../web/public${font}`, import.meta.url)), font); assert.ok(read('index.html').includes(`href="${font}" as="font"`), `${font} is fetched first`); }
+  assert.match(read('public/_headers'), /^\/fonts\/\*$/m); for (const page of ['src/site.css', 'public/film/index.html']) for (const [, font] of read(page).matchAll(/url\((\/fonts\/[^)]+)\)/g)) { assert.ok(existsSync(new URL(`../web/public${font}`, import.meta.url)), font); assert.ok(read('index.html').includes(`href="${font}" as="font"`), `${font} is fetched first`); }
 });
 
 test('the page itself counts its tries like the front door, and takes the hint away before it draws', () => {

@@ -12,11 +12,12 @@ export const Real = () => <>
       <div><h3>{t('Real')}</h3><ul>
         <li>{t('The trip itself: everything you do happens on our server, and every phone on the trip sees it.')}</li>
         <li>{t('The cards. They are test cards from Vibed, a card service, and are made, loaded, used and frozen with the same commands as cards with real money. If Vibed has given out all its test cards, our own server imitates one, and the page says so. (For experts: Vibed Cards API, sandbox.)')}</li>
+        <li>{t('Paying by bank card, and what goes back onto it. Both go through Stripe, a payment service, in its test mode. The card is one of its test cards and filled in already, so nobody types in their own by mistake.')}</li>
         <li>{t('The way of the money into the pot and back. These are real transfers in a network for digital money, but in its test version, with money that is worth nothing. Anyone who pays in on their own phone signs there, with a key that never leaves it. The example families share one in and one back. If that network is down, the page says so. (For experts: Circle’s test USDC on Solana devnet, one ten-thousandth of the amount shown.)')}</li>
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>
-        <li>{t('Paying in. Here one tap does it. With real money the families are meant to pay by bank card, as shown below. That way in, and the way back to a bank account, are not built yet.')}</li>
+        <li>{t('What lies between the bank card and the pot. With real money a payment service has to change it into digital dollars, as shown below. Here the demo puts the same amount of test money into the pot.')}</li>
         <li>{t('The card terminal at the till. Here you only press “Pay now”.')}</li>
         <li>{t('The names of the {n} example families, of Ms Weber and of Mr Klein. Nobody is behind them.', { n: FAMILIES })}</li>
         <li>{t('The waiting. With a real card fetched money is usually there after about a minute, now and then only after an hour, and from {large} on the card service checks it by hand first. So for a large bill it is best fetched well ahead.', { large: usd(80000) })}</li>

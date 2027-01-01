@@ -36,7 +36,7 @@ export function paysIn(message: Uint8Array, me: string, units: number, pot: stri
 }
 
 /** What this needs of a trip and of its payments. */
-interface Seen { code: string; potAddress: string | null; receipts: { id: string; kind: string; state: string; cents: number; members?: string[]; toSign?: string; own?: boolean }[] }
+interface Seen { code: string; potAddress: string | null; receipts: { id: string; kind: string; state: string; cents: number; by?: string; members?: string[]; toSign?: string; own?: boolean }[] }
 
 /**
  * Knows what was tapped on this phone and signs for that, once. The server does not get to say how much it was.
@@ -60,7 +60,7 @@ export class Signing {
 
   /** Looks at the trip as it is now and signs what is there to sign. */
   async look(v: Seen, member: string, send: (receipt: string, signature: string) => Promise<'done' | 'again'>): Promise<void> {
-    const mine = v.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === member), first = !this.looked.has(v.code), work: Promise<void>[] = []; this.looked.add(v.code);
+    const mine = v.receipts.filter((r) => r.kind === 'pay' && !r.by && r.members?.[0] === member), first = !this.looked.has(v.code), work: Promise<void>[] = []; this.looked.add(v.code);
     for (const r of mine) {
       if (r.state !== 'sending' && !this.over.has(r.id)) { this.over.add(r.id); if (!first && !r.own) this.untap(v.code, r.cents); } // paid without this phone: that tap is used up
       if (r.toSign && !this.asked.has(r.toSign)) { this.asked.add(r.toSign); if (this.untap(v.code, r.cents)) work.push(this.answer(v, r.id, r.toSign, r.cents, send)); } // else nobody has tapped for that here: it stays unsigned

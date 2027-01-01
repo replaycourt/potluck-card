@@ -14,6 +14,7 @@ import * as L from '../core/ledger.ts';
 import { freeName } from '../core/names.ts';
 import { cleanName, mayUnfreeze, NAME_MAX, TRIP_MAX, type Action, type Created, type Joined, type PublicCard, type Receipt, type TripView } from '../core/protocol.ts';
 import { cents as toCents, LiveModeError, VibedError, type Vibed, type VibedCard, type VibedTx, went, type News } from './vibed.ts';
+import { BankError, type Bank } from './bank.ts';
 import { emptyFake, FakeVibed, type FakeState } from './fake-vibed.ts';
 import { MAX_CALL, MAX_WAIT } from './line.ts';
 import type { Move, Party, Prepared, Wallets } from './solana.ts';
@@ -48,6 +49,21 @@ interface Question extends Timed {
   told?: boolean;
 }
 
+/**
+ * A payment by bank card. It is asked for until there is a clear yes or no. Nobody waits for that longer than BANK_PATIENCE: then
+ * the trip goes on without it (`late`), and should it turn out to be paid after all, all of it goes back onto the card.
+ */
+interface Charge {
+  id: string; member: string; cents: number; // the id is that of its receipt
+  since: number; next?: number; // as in Timed; without `next` there is nothing to ask
+  payment?: string; // at the payment service, once it is surely paid
+  late?: boolean;
+  /** An answer is missing: what was asked last may have worked. */
+  maybe?: boolean;
+  /** So much of it goes back onto the card. */
+  back?: number;
+}
+
 /** What is going on with one card of the ledger. */
 interface Work {
   id: string; // of the card in the ledger
@@ -75,7 +91,7 @@ export interface TripState {
   key: string;
   ledger: L.Ledger;
   tokens: Record<string, string>; // sha-256 of the token -> member id
-  receipts: Receipt[]; chain: ChainJob[]; cards: Work[]; potAddress: string | null;
+  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; cards: Work[]; potAddress: string | null;
   chainOff: boolean; // no key, or the test network failed once: the rest of the trip stays off chain
   halted?: boolean; // an answer looked like real money: no more card work on this trip
   notice: string | null;
@@ -87,6 +103,8 @@ export interface TripState {
 export interface Deps {
   /** Null: no key, every card uses the stand-in. */
   vibed: CardApi | null; chain: Chain | null;
+  /** Left out: nobody can pay in by bank card. */
+  bank?: Bank | null;
   save(state: TripState): Promise<void> | void;
   changed(view: TripView): void;
   now(): number;
@@ -104,6 +122,9 @@ const SIGN_PATIENCE = 15_000; // how long a phone has to sign its payment
 const KEY_PATIENCE = 6_000; // how long a payment with such a key may fail before it goes on without
 const MAX_WALLETS = 6; // per trip: the account of a key we do not have stays open, and what it cost does not come back
 const LANDS_WITHIN = 12_000; // what went out late still gets this long to land
+const BANK_PATIENCE = 30_000; // how long a payment by bank card may stay unclear before the trip goes on without it
+const BANK_SURE = 10 * 60_000; // what has not turned up at the payment service by then was never made
+const MAX_CHARGES = 10; // per trip: what a sandbox of the payment service takes is limited
 const CARD_PATIENCE = 90_000; // after that the pot may go home without waiting for the card
 const NOW_AND_THEN = 15_000;
 /** A lost card that the card service does not freeze: asked less and less often, but never less than that. */
@@ -167,10 +188,12 @@ export class Engine {
       notice: this.s.notice, can: { pay: can('pay'), take: can('take'), settle: can('settle'), seed: can('seed') },
       needed: l.end || l.cards.length >= L.MAX_CARDS ? 0 : Math.max(0, L.TAKE_COST - l.pot),
       back: now.back.reduce((a, b) => a + b, 0),
-      potAddress: this.s.potAddress, engine: !this.d.vibed || this.s.cards.some((w) => w.standIn) ? 'local' : 'sandbox', chain: this.s.chainOff ? 'off' : 'devnet',
+      bank: this.hasBank, potAddress: this.s.potAddress, engine: !this.d.vibed || this.s.cards.some((w) => w.standIn) ? 'local' : 'sandbox', chain: this.s.chainOff ? 'off' : 'devnet',
     };
   }
 
+  private get charges(): Charge[] { return this.s.charges ??= []; }
+  private get hasBank() { return !!this.d.bank && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
   private workOf(card: string): Work { return this.s.cards.find((w) => w.id === card)!; }
   private cardOf(w: Work): L.Card { return L.cardOf(this.s.ledger, w.id); }
   private id(prefix: string) { return `${prefix}${++this.s.n}`; }
@@ -233,6 +256,13 @@ export class Engine {
         const own: Party = `member:${member}`, mine = this.s.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === member);
         if (mine.some((r) => r.state === 'sending')) throw new L.RuleError('PAYING', 'Your last payment is still on its way. Try again in a moment.');
         if (mine.length >= L.MAX_PAYMENTS) throw new L.RuleError('FULL', `At most ${L.MAX_PAYMENTS} payments per person in this demo.`);
+        if (a.by === 'card') {
+          if (!this.hasBank) throw new L.RuleError('NO_BANK', 'Paying by bank card does not work right now. Try it without a card.');
+          const id = this.id('r'), now = this.d.now();
+          this.charges.push({ id, member, cents: a.cents, since: now, next: now });
+          this.s.receipts.push({ id, kind: 'pay', by: 'card', state: 'sending', cents: a.cents, members: [member] });
+          break;
+        }
         // The demo hands out the test money and passes it on in the same transaction.
         const all = this.s.wallets ?? {}, phone = all[member], mayUse = phone && !phone.silent && (phone.counts || Object.values(all).filter((w) => w.counts).length < MAX_WALLETS);
         if (mayUse) phone.counts = true;
@@ -291,7 +321,7 @@ export class Engine {
       case 'seed': return !this.s.demo ? no('NO_DEMO', 'Only the trip of the demo has example families.') : l.members.some((m) => m.example) ? no('SEEDED', 'The example families are here already.') : null;
       case 'take': return this.s.halted ? no('NO_CARD', 'Cards are switched off for this trip.') : L.noTake(l);
       case 'settle':
-        if (this.payments().length) return no('PAYING', 'A payment is still on its way into the pot. Try again in a moment.');
+        if (this.payments().length || this.charges.some((c) => !c.payment && !c.late)) return no('PAYING', 'A payment is still on its way into the pot. Try again in a moment.');
         return cards.some((w) => waiting(w.job)) ? loading() : cards.some((w) => waiting(w.question)) ? checking() : L.noSettle(l);
       case 'load': case 'shop': case 'freeze': case 'lose': break;
       default: return no('BAD_ACTION', 'Unknown action.');
@@ -316,11 +346,19 @@ export class Engine {
     for (const w of this.s.cards) { w.job = w.question = undefined; if (!w.locking) w.notice = null; }
     this.s.notice = null;
     const due = l.members.map((m, i) => ({ id: m.id, example: m.example, cents: back[i] })).filter((m) => m.cents > 0);
-    const send = (to: typeof due, moves?: Move[]) => {
+    const send = (to: typeof due, moves?: Move[], members = to.map((m) => m.id)) => {
       const cents = to.reduce((s, m) => s + m.cents, 0);
-      if (cents) this.queueChain({ kind: 'back', cents, members: to.map((m) => m.id), moves: moves ?? to.map((m) => ({ from: 'pot', to: `member:${m.id}`, cents: m.cents })), memo: `${dollars(cents)} back to ${to.length}` });
+      if (cents) this.queueChain({ kind: 'back', cents, members, moves: moves ?? to.map((m) => ({ from: 'pot', to: `member:${m.id}`, cents: m.cents })), memo: `${dollars(cents)} back to ${to.length}` });
     };
-    const own = due.filter((m) => this.s.wallets?.[m.id]?.used), people = due.filter((m) => !m.example && !own.includes(m)), examples = due.filter((m) => m.example);
+    // What was paid by bank card goes back onto that card first. In the pot it is one transfer for all of them, to where the payment service gets its money.
+    let onCards = 0;
+    for (const m of due) for (const c of this.charges) if (c.member === m.id && c.payment && !c.late && m.cents) {
+      const back = Math.min(m.cents, c.cents); m.cents -= back; onCards += back;
+      Object.assign(c, { back, maybe: false, since: this.d.now(), next: this.d.now() } satisfies Partial<Charge>);
+      this.s.receipts.push({ id: `${c.id}b`, kind: 'back', by: 'card', state: 'sending', cents: back, members: [m.id] });
+    }
+    send([{ id: '', example: false, cents: onCards }], [{ from: 'pot', to: 'bank', cents: onCards }], []);
+    const rest = due.filter((m) => m.cents), own = rest.filter((m) => this.s.wallets?.[m.id]?.used), people = rest.filter((m) => !m.example && !own.includes(m)), examples = rest.filter((m) => m.example);
     for (let i = 0; i < people.length; i += PACKET) send(people.slice(i, i + PACKET));
     for (const m of own) send([m]); // what somebody does with an address of their own holds up nobody else
     send(examples, [{ from: 'pot', to: 'bank', cents: examples.reduce((s, m) => s + m.cents, 0) }]);
@@ -571,8 +609,8 @@ export class Engine {
   /** Does once what is due now, and says when the next thing is due. Infinity: nothing is open. */
   async step(): Promise<number> {
     // All of it comes to its end before anything else happens, also when a part of it fails.
-    for (const r of await Promise.allSettled([this.chainStep(), ...this.s.cards.map((w) => this.cardStep(w))])) if (r.status === 'rejected') throw r.reason;
-    return Math.min(...this.chainBatch().map((j) => j.next), ...this.s.cards.flatMap((w) => [w.question, w.job, w.locking]).map((t) => t?.next ?? Infinity), Infinity);
+    for (const r of await Promise.allSettled([this.chainStep(), ...this.charges.map((c) => this.chargeStep(c)), ...this.s.cards.map((w) => this.cardStep(w))])) if (r.status === 'rejected') throw r.reason;
+    return Math.min(...this.chainBatch().map((j) => j.next), ...this.charges.map((c) => c.next ?? Infinity), ...this.s.cards.flatMap((w) => [w.question, w.job, w.locking]).map((t) => t?.next ?? Infinity), Infinity);
   }
 
   /** When to look again: soon at first, now and then once it takes long. Says so to everyone, once. */
@@ -681,11 +719,43 @@ export class Engine {
 
   // ---- Solana ----------------------------------------------------------------------
 
-  private queueChain(job: Omit<ChainJob, 'id' | 'next' | 'since'>) {
-    const id = this.id('r');
+  private queueChain(job: Omit<ChainJob, 'id' | 'next' | 'since'>, /** Of a receipt that is there already. */ known?: string) {
+    const id = known ?? this.id('r');
     // The id keeps two equal payments apart: the same text would be the same transaction.
     this.s.chain.push({ ...job, next: this.d.now(), id, memo: `Potluck Card ${this.s.ref}/${id}: ${job.memo}` });
-    this.s.receipts.push({ id, kind: job.kind, state: 'sending', cents: job.cents, ...(job.members ? { members: job.members } : {}), ...(job.card ? { card: job.card } : {}) });
+    if (!known) this.s.receipts.push({ id, kind: job.kind, state: 'sending', cents: job.cents, ...(job.members ? { members: job.members } : {}), ...(job.card ? { card: job.card } : {}) });
+  }
+
+  // ---- bank cards ------------------------------------------------------------------
+
+  /** Asks the payment service once: for the money, or to give it back. */
+  private async chargeStep(c: Charge): Promise<void> {
+    const now = this.d.now(), { bank } = this.d, name = (await sha256(`${this.s.code}/${c.id}`)).slice(0, 40), receipt = this.s.receipts.find((r) => r.id === c.id)!; // the code opens the trip, so it goes nowhere
+    if (c.next === undefined || c.next > now) return;
+    const later = () => Math.max(now - c.since >= BANK_PATIENCE ? NOW_AND_THEN : 2000, (now - c.since) / 4); // less and less often
+    const over = (state?: Receipt['state']) => { c.next = undefined; if (state) (c.back && !c.late ? this.s.receipts.find((r) => r.id === `${c.id}b`)! : receipt).state = state; };
+    try {
+      if (!bank) throw new BankError(401, 'NO_KEY');
+      if (!c.payment) {
+        const paid = (c.maybe || c.late ? await bank.find(name, c.cents, c.since) : null) ?? (c.late ? null : await bank.pay(name, c.cents));
+        if (paid) {
+          c.payment = paid; c.maybe = false;
+          if (c.late) c.back = c.cents;
+          else { over(); this.queueChain({ kind: 'pay', cents: c.cents, members: [c.member], moves: [{ from: 'bank', to: 'pot', cents: c.cents }], memo: `${dollars(c.cents)} by bank card` }, c.id); }
+        } else if (!c.late) over('refused'); // a clear no
+        else if (now - c.since >= BANK_SURE) over(); // never made
+        else c.next = now + later();
+      } else if (c.back) { await bank.refund(`${name}-back`, c.payment, c.back, !!c.maybe); over(c.late ? undefined : 'confirmed'); }
+    } catch (e) {
+      const no = e instanceof BankError ? e : new BankError(0, 'UNKNOWN');
+      this.d.log?.(`bank card ${c.id}: ${no.status} ${no.code}`);
+      c.maybe ||= no.maybe;
+      if (!no.temporary && !c.maybe) over(c.payment ? c.late ? undefined : 'offline' : c.late ? undefined : 'refused'); // nothing happened, and nothing will
+      else if (!c.payment && !c.late && now - c.since >= BANK_PATIENCE) {
+        if (c.maybe) { c.late = true; receipt.state = 'unclear'; c.next = now + later(); } else over('refused');
+      } else c.next = now + later();
+    }
+    await this.commit();
   }
 
   /**

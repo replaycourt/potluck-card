@@ -47,7 +47,7 @@ try {
   await page.locator('.go1.near').waitFor({ state: 'attached' });
   const place = () => page.locator('.go1 .main').evaluate((b) => { const r = b.getBoundingClientRect(), t = b.closest('.tell').getBoundingClientRect(), low = getComputedStyle(b).position === 'fixed'; return [r.x, low ? innerHeight - r.bottom : r.y - t.y, r.width].map(Math.round).join(' '); });
   for (let n = 1; n <= 11; n++) {
-    await at(n); const stands = await still(); forward.place ??= stands; if (stands !== forward.place) errors.push(`step ${n}: the button stands at ${stands}, not at ${forward.place}`); await shot(`story-${String(n).padStart(2, '0')}`);
+    await at(n); const stands = await still(), hidden = await page.evaluate(() => document.querySelector('.site-header').offsetHeight - document.querySelector('.tell small').getBoundingClientRect().top); if (hidden > 1) errors.push(`step ${n}: ${Math.round(hidden)} px of it are under the head`); forward.place ??= stands; if (stands !== forward.place) errors.push(`step ${n}: the button stands at ${stands}, not at ${forward.place}`); await shot(`story-${String(n).padStart(2, '0')}`);
     if (n < 11) forward[n] = await seen();
     if (n === 1) forward.button = await page.locator('.stage .hint').innerText();
     if (n === 10) { // all the way back and forth again: every step looks as it did

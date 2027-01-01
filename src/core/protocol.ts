@@ -36,10 +36,11 @@ export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {
   can: Record<'load' | 'shop' | 'freeze' | 'lose', boolean>;
 }
 
-export type ReceiptState = 'sending' | 'confirmed' | 'offline';
+/** Only of a payment by bank card: `refused`, nothing was paid. `unclear`: the payment service did not answer in time. Should it have been paid, it goes back onto the card. */
+export type ReceiptState = 'sending' | 'confirmed' | 'offline' | 'refused' | 'unclear';
 /** One transfer on Solana. `members`: whom it is for: one in a payment, up to ten in a refund, and all example families together in theirs. */
 export interface Receipt {
-  id: string; kind: 'pay' | 'load' | 'back'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string;
+  id: string; kind: 'pay' | 'load' | 'back'; /** By bank card, or back onto it. */ by?: 'card'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string;
   /** The phone of who pays has to sign this first: the bytes of the transaction, base64. */
   toSign?: string;
   /** That phone did sign it, with a key that never left it. */
@@ -71,6 +72,8 @@ export interface TripView {
   can: Record<'pay' | 'take' | 'settle' | 'seed', boolean>;
   needed: number; // still missing in the pot before somebody can take a card
   back: number;
+  /** People can pay in by bank card here. */
+  bank: boolean;
   potAddress: string | null;
   engine: 'sandbox' | 'local'; // local: the stand-in answers for at least one card
   chain: 'devnet' | 'off';
@@ -82,7 +85,7 @@ export const TRIP_CODE = new RegExp(`^[${CODE_LETTERS}]{8}$`);
 
 export type Action =
   | { do: 'sign'; receipt: string; signature: string } // one's own payment, with the key on one's own phone
-  | { do: 'pay'; cents: number }
+  | { do: 'pay'; cents: number; /** With a test bank card instead of test money from the demo. */ by?: 'card' }
   // All of these only for companions, or on a trip where everyone pays for whoever has paid in.
   | { do: 'take' } // a card of one's own
   | { do: 'load'; cents: number } // the bill: what is missing for it goes from the pot to one's own card
@@ -111,7 +114,7 @@ export function offered(v: TripView, id: string): Record<Exclude<Action['do'], '
 }
 
 /** What this server is connected to, so the page never claims more than is true. */
-export interface Status { engine: TripView['engine']; chain: TripView['chain'] }
+export interface Status { engine: TripView['engine']; chain: TripView['chain']; bank: 'test' | 'off' }
 /** `key` makes whoever joins with it a companion. Only who starts the trip and the companions get to see it. */
 export interface Created { code: string; key: string }
 export interface Joined { code: string; member: string; token: string; goes: boolean; key?: string }

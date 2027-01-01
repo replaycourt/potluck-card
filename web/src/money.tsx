@@ -28,13 +28,13 @@ const Step = ({ n, built, children }: { n: number; built?: boolean; children: Co
 
 const WayIn = () => <article class="sheet">
   <h3>{t('How would families pay in with real money?')}</h3>
-  <p>{t('In this demo you pay in test money with one tap. With real money it is meant to go like this:')}</p>
+  <p>{t('In this demo you pay with a test card, or with one tap. With real money it is meant to go like this:')}</p>
   <ol class="way">
-    <Step n={1}>{t('The family pays by bank card, Apple Pay or Google Pay.')}</Step>
+    <Step n={1} built>{t('The family pays by bank card.')}</Step>
     <Step n={2}>{t('A payment service changes that into digital dollars, called USDC. It asks the family once for details such as name and address, and its fee comes on top.')}</Step>
     <Step n={3} built>{t('The digital dollars arrive in the pot, and everybody sees it.')}</Step>
   </ol>
-  <p class="how">{t('Steps 1 and 2 are not built yet, and neither is the way back to a bank account. So nobody can use this with real money yet.')}</p>
+  <p class="how">{t('Step 2 is not built yet: here the demo puts the same amount of test money into the pot. What is left goes back onto the card at the end. So nobody can use this with real money yet.')}</p>
 </article>;
 
 export const Money = () => <section class="money-in" aria-labelledby="money-in">
