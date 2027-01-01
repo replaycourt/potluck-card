@@ -40,7 +40,7 @@
 .step-sums { margin-top: 20px; }
 .step-sums .row { padding-block: 9px; border-top: 1px solid var(--line); font-size: 16px; }
 .step-sums b { font-weight: 600; }
-@media (max-width: 900px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 56px; max-width: 560px; } .step { display: block; } }
+@media (max-width: 1060px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 56px; max-width: 560px; } .step { display: block; } } /* side by side only where the amount in the third picture can be read */
 
 /* ---- 3 two phones: one pays, everybody sees it ---- */
 .phones { background: var(--mist); padding-block: var(--gap); }

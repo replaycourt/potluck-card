@@ -39,7 +39,7 @@ export const de: Record<string, string> = {
   'This is how it works.': 'So geht es.',
   'From each family': 'Von jeder Familie',
   'In the morning at the kitchen table: a girl holds up a letter with a QR code, and her mother scans it with her phone. The backpack is packed.': 'Morgens am Küchentisch: Ein Mädchen hält einen Brief mit QR-Code hoch, und ihre Mutter scannt ihn mit dem Handy. Der Rucksack ist gepackt.',
-  'At noon at the reception of the hostel: the teacher holds her phone with the card to the card terminal, and the host waits. Two children point to the sea and the yellow bus.': 'Mittags an der Rezeption der Unterkunft: Die Lehrerin hält ihr Handy mit der Karte an das Kartengerät, der Wirt wartet. Zwei Kinder zeigen aufs Meer und den gelben Bus.',
+  'At noon at the reception of the hostel: the teacher holds her phone with the card to the card terminal, and the host waits. A boy sits there with a football. At the open door two children stand arm in arm, and one of them points to the yellow bus by the sea.': 'Mittags an der Rezeption der Unterkunft: Die Lehrerin hält ihr Handy mit der Karte an das Kartengerät, der Wirt wartet. Ein Junge sitzt mit einem Fußball da. In der offenen Tür stehen zwei Kinder Arm in Arm, eines zeigt auf den gelben Bus am Meer.',
   'In the evening in front of the house: mother and daughter hug, the bus drives off. The mother’s phone shows a green tick.': 'Abends vor dem Haus: Mutter und Tochter umarmen sich, der Bus fährt weg. Auf dem Handy der Mutter ist ein grüner Haken.',
   'Left over': 'Übrig',
   'To each family': 'An jede Familie',
