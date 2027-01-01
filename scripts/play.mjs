@@ -34,7 +34,7 @@ const start = async () => {
   await page.goto(`${base}/?lang=${lang}`); await page.locator('.statement').waitFor(); await page.screenshot({ path: `${out}/${mode}-${lang}-start.png`, fullPage: true });
   const lists = await page.evaluate(() => { const cents = (e) => { const s = e.textContent; return (s.includes('−') ? -1 : 1) * Number(s.replace(/\D/g, '')); }, all = (q) => [...document.querySelectorAll(q)].map(cents), sum = (list) => list.reduce((a, b) => a + b, 0); return [[sum(all('.payments .num')), ...all('.payments-sum .num')], [sum(all('.statement div:not(:last-child) .num')), ...all('.statement div:last-child .num')]]; });
   for (const [sum, total] of lists) if (!total || sum !== total) errors.push(`start page: the lines make ${sum}, below them stands ${total}`);
-  for (const [from, id] of [['', 'costs'], ['real', 'questions']]) {
+  for (const [from, id] of [['', 'uses'], ['', 'costs'], ['real', 'questions']]) {
     await page.goto(`${base}/${from}?lang=${lang}`); await page.locator('.site-footer').waitFor(); if (phone) await page.locator('.menu-button').click(); await page.locator(`.menu a[href$="#${id}"]`).click();
     await page.waitForFunction((id) => { const e = document.getElementById(id), head = document.querySelector('.site-header'); return location.pathname === '/' && e && Math.abs(e.getBoundingClientRect().top - head.offsetHeight) < 12; }, id, { timeout: 8000 }).catch(() => errors.push(`the menu does not lead to #${id}`));
   }

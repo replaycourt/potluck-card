@@ -18,7 +18,7 @@ import { Shell, Start, Switch } from './site.tsx';
 import { Stage } from './stage.tsx';
 import { ownKey, useSigning } from './wallet.ts';
 
-/** One trip step by step, then one's own turn, and the reasons to do it this way. */
+/** One trip step by step, then one's own turn. */
 const How = () => <Shell><h1 class="page-head">{t('One trip, step by step')}</h1><Stage /><Start /></Shell>;
 
 function NewTrip() {

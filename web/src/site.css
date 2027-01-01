@@ -2,7 +2,7 @@
 @font-face { font-family: 'Instrument Sans'; src: url(/fonts/instrument-sans-latin.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
 @font-face { font-family: Besley; src: url(/fonts/besley-latin.woff2) format('woff2'); font-weight: 500 700; font-display: swap; }
 /* --head: how high the head is, which stays at the top of the window */
-:root { --head: 76px; } @media (max-width: 1000px) { :root { --head: 64px; } } @media (max-width: 640px) { :root { --head: 86px; } }
+:root { --head: 76px; } @media (max-width: 1110px) { :root { --head: 64px; } } @media (max-width: 640px) { :root { --head: 86px; } }
 html { scroll-behavior: smooth; scroll-padding-top: var(--head); }
 .wrap { max-width: calc(1240px + 2 * var(--side)); margin-inline: auto; padding-inline: var(--side); }
 .brand, .pc-brand { font-family: Besley, Georgia, serif; word-spacing: 0; }
@@ -29,7 +29,7 @@ html { scroll-behavior: smooth; scroll-padding-top: var(--head); }
 .menu .button { min-height: 46px; padding-inline: 20px; font-size: 16px; }
 .menu-button { display: none; }
 @media (max-width: 1160px) { .menu { gap: 22px; } }
-@media (max-width: 1000px) {
+@media (max-width: 1110px) {
   .site-header .wrap { min-height: 64px; }
   .menu-button { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin: 0 -12px 0 auto; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
   .menu-button svg { width: 24px; height: 24px; }

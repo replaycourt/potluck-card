@@ -1,7 +1,7 @@
-/* The start page. Dark green and white, with one pale green section. Yellow is only for what somebody can do,
+/* The start page. Dark green and white, with two pale green sections: the phones and the reasons. Yellow is only for what somebody can do,
    green only for money that is in the pot or paid from it, and amounts are always in the dark ink. */
 .opening h1, .start h2 { font-family: Besley, Georgia, serif; word-spacing: 0; }
-.how-short h2, .uses h2, .phones h2, .costs-of-one h2, .questions h2, .start h2 { font-size: clamp(34px, 3.9vw, 56px); line-height: 1.06; font-weight: 500; letter-spacing: -.02em; text-wrap: balance; }
+.how-short h2, .uses h2, .why h2, .phones h2, .costs-of-one h2, .questions h2, .start h2 { font-size: clamp(34px, 3.9vw, 56px); line-height: 1.06; font-weight: 500; letter-spacing: -.02em; text-wrap: balance; }
 .how-short h2, .phones h2, .costs-of-one h2, .questions h2 { word-spacing: .05em; }
 .how-short, .costs-of-one, .questions { background: #fff; }
 .step-words h3 { font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -.008em; }
@@ -76,7 +76,7 @@
 @media (max-width: 700px) { .phones-words, .phones-pair { grid-template-columns: minmax(0, 1fr); } .phone { padding-inline: 14px; } }
 
 /* ---- what it is good for: words, not pictures ---- */
-.uses { padding-block: var(--gap) 0; background: #fff; }
+.uses { padding-block: var(--gap) calc(var(--gap) - 26px); background: #fff; }
 .uses .lead { margin-top: 18px; max-width: 34em; }
 .uses ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(28px, 3.4vw, 48px); margin-top: clamp(32px, 4vw, 52px); padding: 0; list-style: none; }
 .uses li { padding-block: 22px 26px; border-top: 1px solid var(--ink); } .uses h3 { font-size: 21px; line-height: 1.25; font-weight: 600; } .uses li p { margin-top: 7px; color: var(--dim); }

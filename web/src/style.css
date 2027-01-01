@@ -54,7 +54,8 @@ ul { list-style: none; padding: 0; }
 
 /* the story */
 .page-head, .stage, .why, .money-in, .facts { max-width: calc(1240px + 2 * var(--side)); margin-inline: auto; padding-inline: var(--side); }
-.page-head, .why h2, .money-in h2, .facts h1 { font-weight: 500; line-height: 1.06; letter-spacing: -.02em; } .page-head { padding-block: 22px 16px; font-size: clamp(26px, 2.8vw, 40px); } .why h2, .money-in h2, .facts h1 { font-size: clamp(32px, 3.6vw, 52px); }
+.stage { padding-bottom: var(--gap); }
+.page-head, .money-in h2, .facts h1 { font-weight: 500; line-height: 1.06; letter-spacing: -.02em; } .page-head { padding-block: 22px 16px; font-size: clamp(26px, 2.8vw, 40px); } .money-in h2, .facts h1 { font-size: clamp(32px, 3.6vw, 52px); }
 .tell { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 40px; align-items: start; min-height: 176px; padding: 14px 0 18px; border-top: 2px solid rgba(16, 48, 43, .18); }
 .tell small { white-space: nowrap; font-size: 16px; font-weight: 700; color: var(--dim); }
 .tell h2 { font-size: clamp(28px, 2.8vw, 40px); line-height: 1.08; letter-spacing: -.03em; margin: 4px 0 8px; }
@@ -82,7 +83,7 @@ ul { list-style: none; padding: 0; }
 .pot1 .settle { margin-top: 6px; }
 
 /* why somebody would do it this way */
-.why { padding-block: var(--gap) 0; }
+.why { padding-block: var(--gap); }
 .reasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: clamp(28px, 3.4vw, 44px); }
 @media (max-width: 1240px) { .reasons { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @media (max-width: 640px) { .reasons { grid-template-columns: minmax(0, 1fr); } }
 .reason { background: #fff; border-radius: 14px; padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 12px; } .reason h3 { font-size: 24px; line-height: 1.1; letter-spacing: -.025em; }

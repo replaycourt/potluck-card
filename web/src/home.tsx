@@ -1,4 +1,4 @@
-// The start page: what this is, how it works in three pictures, two phones, what it costs, questions.
+// The start page: what this is, how it works in three pictures, two phones, what it is good for and why, what it costs, questions.
 // All amounts come from the example (src/core/example.ts), which is worked out with the rules of the app.
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';

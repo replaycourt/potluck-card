@@ -6,7 +6,7 @@ export const Uses = () => <section class="uses" id="uses"><div class="wrap">
   <h2>{t('What it is good for.')}</h2>
   <p class="lead">{t('Whenever many people pay for one thing, and nobody wants to lay out the money for all of them.')}</p>
   <ul>
-    <li><h3>{t('Class trips')}</h3><p>{t('{n} families pay in {amount} each. Two teachers pay for accommodation, bus and museum from it.', { n: FAMILIES, amount: usd(EACH) })}</p></li>
+    <li><h3>{t('Class trips')}</h3><p>{t('{n} families pay in {amount} each. Two teachers pay for the accommodation and the bus from it.', { n: FAMILIES, amount: usd(EACH) })}</p></li>
     <li><h3>{t('Holidays with friends')}</h3><p>{t('Holiday home, shopping, boat trip: everybody pays in once, and nobody keeps a list of who owes whom.')}</p></li>
     <li><h3>{t('Clubs and teams')}</h3><p>{t('Going to an away game: whoever drives pays for petrol and dinner from the team’s pot, and everybody sees it.')}</p></li>
     <li><h3>{t('A present from everybody')}</h3><p>{t('Twelve people give something, one of them buys it, and what is left goes back to everybody.')}</p></li>
