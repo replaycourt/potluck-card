@@ -162,6 +162,7 @@ test('what goes back and was not really sent: all of it, a part, or nothing to s
   assert.deepEqual([v('devnet'), v('devnet', 'confirmed'), v('devnet', 'sending', 'confirmed')], ['none', 'none', 'none']);
   assert.deepEqual([v('devnet', 'offline'), v('devnet', 'offline', 'offline'), v('devnet', 'offline', 'confirmed'), v('devnet', 'offline', 'sending')], ['all', 'all', 'some', 'some']);
   assert.equal(v('off', 'offline'), 'none', 'the whole trip is off the network, and that is said already');
+  const card = { kind: 'back', by: 'card', state: 'offline' }; assert.equal(unsentBack({ chain: 'devnet', receipts: [card, { kind: 'back', state: 'confirmed' }] }), 'none', 'the way back onto a bank card is another matter'); assert.equal(unsentBack({ chain: 'devnet', receipts: [{ ...card, state: 'confirmed' }, { kind: 'back', state: 'offline' }] }), 'all');
 });
 
 test('a bill that was paid meanwhile does not come back when the page is loaded again', () => {

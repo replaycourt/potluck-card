@@ -54,6 +54,9 @@ export class Trip extends DurableObject<Env> {
       vibed: !env.VIBED_TEST_KEY ? null : new Vibed(env.VIBED_TEST_KEY, undefined, (url, init) => env.QUEUE.get(env.QUEUE.idFromName('vibed')).fetch(new Request(url as string, init))),
       chain: env.POTLUCK_DEVNET_KEY ? new Devnet(env.POTLUCK_DEVNET_KEY, env.POTLUCK_SOLANA_RPC || undefined) : null,
       bank: env.STRIPE_TEST_SECRET_KEY ? new Stripe(env.STRIPE_TEST_SECRET_KEY) : null,
+      // A sandbox of the payment service takes 1,000 questions in three days: a payment is one, giving it back another.
+      bankRoom: (take: boolean) => env.DOOR.get(env.DOOR.idFromName('bank')).pass(120, 24 * HOUR, take),
+      wake: () => this.work(),
       save: async (s: TripState) => { await ctx.storage.put('trip', s); },
       changed: (view: TripView) => this.tell(view),
       now: () => Date.now(),
@@ -116,8 +119,6 @@ export class Trip extends DurableObject<Env> {
     return answer(async () => {
       const e = this.need();
       const member = await e.who(token);
-      // A sandbox of the payment service takes 1,000 questions in three days: a payment is one, giving it back another.
-      if (action.do === 'pay' && action.by === 'card' && !await this.env.DOOR.get(this.env.DOOR.idFromName('bank')).pass(120, 24 * HOUR)) throw new RuleError('NO_BANK', 'Paying by bank card does not work right now. Try it without a card.');
       // Whatever comes of it, the background work goes on: a failed action may have left a question.
       try { await e.act(member, action); } finally { this.work(); }
       return { ok: true };
@@ -150,10 +151,12 @@ export class Queue extends DurableObject<Env> {
 
 /** Counts new trips, so nobody uses up the sandbox for everybody else. Keeps counters only. */
 export class Door extends DurableObject<Env> {
-  async pass(limit: number, windowMs: number): Promise<boolean> {
+  /** Without `count` it only says whether there is room. */
+  async pass(limit: number, windowMs: number, count = true): Promise<boolean> {
     const now = Date.now();
     const hits = ((await this.ctx.storage.get<number[]>('hits')) ?? []).filter((t) => t > now - windowMs);
     if (hits.length >= limit) return false;
+    if (!count) return true;
     hits.push(now);
     await this.ctx.storage.put('hits', hits);
     await this.ctx.storage.setAlarm(now + windowMs);

@@ -58,8 +58,10 @@ interface Charge {
   since: number; next?: number; // as in Timed; without `next` there is nothing to ask
   payment?: string; // at the payment service, once it is surely paid
   late?: boolean;
-  /** An answer is missing: what was asked last may have worked. */
+  /** On record before anything is asked: it may have worked, until an answer says something else. */
   maybe?: boolean;
+  turn?: number; // see bank.ts
+  counted?: boolean; // among the payments of today
   /** So much of it goes back onto the card. */
   back?: number;
 }
@@ -91,7 +93,7 @@ export interface TripState {
   key: string;
   ledger: L.Ledger;
   tokens: Record<string, string>; // sha-256 of the token -> member id
-  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; cards: Work[]; potAddress: string | null;
+  receipts: Receipt[]; chain: ChainJob[]; charges?: Charge[]; bankFull?: boolean; cards: Work[]; potAddress: string | null;
   chainOff: boolean; // no key, or the test network failed once: the rest of the trip stays off chain
   halted?: boolean; // an answer looked like real money: no more card work on this trip
   notice: string | null;
@@ -105,6 +107,10 @@ export interface Deps {
   vibed: CardApi | null; chain: Chain | null;
   /** Left out: nobody can pay in by bank card. */
   bank?: Bank | null;
+  /** Whether the server may make one more such payment today. `take`: and now it does. */
+  bankRoom?(take: boolean): Promise<boolean>;
+  /** There is something to do again. With it nobody waits for the payment service: step() goes on without its answer. */
+  wake?(): void;
   save(state: TripState): Promise<void> | void;
   changed(view: TripView): void;
   now(): number;
@@ -154,6 +160,7 @@ export class Engine {
   private d: Deps;
   private tails = new Map<string, Promise<unknown>>(); // by card, while a command runs
   private recent = new Map<string, number[]>();
+  private asking = new Map<string, Promise<void>>(); // by charge, while the payment service is asked
   private ended = false;
 
   constructor(state: TripState, deps: Deps) { this.s = state; this.d = deps; }
@@ -193,7 +200,7 @@ export class Engine {
   }
 
   private get charges(): Charge[] { return this.s.charges ??= []; }
-  private get hasBank() { return !!this.d.bank && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
+  private get hasBank() { return !!this.d.bank && !this.s.bankFull && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
   private workOf(card: string): Work { return this.s.cards.find((w) => w.id === card)!; }
   private cardOf(w: Work): L.Card { return L.cardOf(this.s.ledger, w.id); }
   private id(prefix: string) { return `${prefix}${++this.s.n}`; }
@@ -215,11 +222,13 @@ export class Engine {
     if (!name) throw new L.RuleError('BAD_NAME', 'Pick a nickname first.');
     const token = randomHex(24), hash = await sha256(token), chain = this.d.chain;
     // An address of the demo itself is nobody's phone. Without the network there are no keys at all.
+    const full = !!this.d.bank && !await this.bankRoom(false);
     const ours = chain ? await Promise.all((['bank', 'pot'] as Party[]).map((p) => chain.addressOf(this.s.code, p))) : [wallet];
     // From here to addMember nothing waits, so two people cannot take the same name. An example family is nobody: it takes another one.
     const members = this.s.ledger.members, same = members.find((m) => m.name.toLowerCase() === name.toLowerCase());
     if (same && !same.example) throw new L.RuleError('NAME_TAKEN', 'That nickname is taken on this trip.');
     const member = this.id('m');
+    if (this.d.bank) this.s.bankFull = full;
     L.addMember(this.s.ledger, member, name, { goes });
     if (same) same.name = freeName(members);
     this.s.tokens[hash] = member;
@@ -354,7 +363,7 @@ export class Engine {
     let onCards = 0;
     for (const m of due) for (const c of this.charges) if (c.member === m.id && c.payment && !c.late && m.cents) {
       const back = Math.min(m.cents, c.cents); m.cents -= back; onCards += back;
-      Object.assign(c, { back, maybe: false, since: this.d.now(), next: this.d.now() } satisfies Partial<Charge>);
+      Object.assign(c, { back, since: this.d.now(), next: this.d.now() } satisfies Partial<Charge>);
       this.s.receipts.push({ id: `${c.id}b`, kind: 'back', by: 'card', state: 'sending', cents: back, members: [m.id] });
     }
     send([{ id: '', example: false, cents: onCards }], [{ from: 'pot', to: 'bank', cents: onCards }], []);
@@ -609,8 +618,8 @@ export class Engine {
   /** Does once what is due now, and says when the next thing is due. Infinity: nothing is open. */
   async step(): Promise<number> {
     // All of it comes to its end before anything else happens, also when a part of it fails.
-    for (const r of await Promise.allSettled([this.chainStep(), ...this.charges.map((c) => this.chargeStep(c)), ...this.s.cards.map((w) => this.cardStep(w))])) if (r.status === 'rejected') throw r.reason;
-    return Math.min(...this.chainBatch().map((j) => j.next), ...this.charges.map((c) => c.next ?? Infinity), ...this.s.cards.flatMap((w) => [w.question, w.job, w.locking]).map((t) => t?.next ?? Infinity), Infinity);
+    for (const r of await Promise.allSettled([this.chainStep(), this.askBank(), ...this.s.cards.map((w) => this.cardStep(w))])) if (r.status === 'rejected') throw r.reason;
+    return Math.min(...this.chainBatch().map((j) => j.next), ...this.charges.map((c) => (this.asking.has(c.id) ? this.d.now() + NOW_AND_THEN : c.next ?? Infinity)), ...this.s.cards.flatMap((w) => [w.question, w.job, w.locking]).map((t) => t?.next ?? Infinity), Infinity);
   }
 
   /** When to look again: soon at first, now and then once it takes long. Says so to everyone, once. */
@@ -728,32 +737,56 @@ export class Engine {
 
   // ---- bank cards ------------------------------------------------------------------
 
+  private async bankRoom(take: boolean) { try { return await this.d.bankRoom?.(take) ?? true; } catch { return true; } }
+
+  /** Begins what is due there. Its answers come by themselves: a slow payment service holds up nothing else. */
+  private async askBank(): Promise<void> {
+    for (const c of this.charges) {
+      if (c.next === undefined || c.next > this.d.now() || this.asking.has(c.id)) continue;
+      this.asking.set(c.id, this.chargeStep(c).catch((e) => { if (c.next !== undefined) c.next = this.d.now() + NOW_AND_THEN; this.d.log?.(`bank card ${c.id}: ${e instanceof Error ? e.message : e}`); }).finally(() => { this.asking.delete(c.id); this.d.wake?.(); }));
+    }
+    if (!this.d.wake) await Promise.all(this.asking.values());
+  }
+
   /** Asks the payment service once: for the money, or to give it back. */
   private async chargeStep(c: Charge): Promise<void> {
-    const now = this.d.now(), { bank } = this.d, name = (await sha256(`${this.s.code}/${c.id}`)).slice(0, 40), receipt = this.s.receipts.find((r) => r.id === c.id)!; // the code opens the trip, so it goes nowhere
-    if (c.next === undefined || c.next > now) return;
-    const later = () => Math.max(now - c.since >= BANK_PATIENCE ? NOW_AND_THEN : 2000, (now - c.since) / 4); // less and less often
-    const over = (state?: Receipt['state']) => { c.next = undefined; if (state) (c.back && !c.late ? this.s.receipts.find((r) => r.id === `${c.id}b`)! : receipt).state = state; };
+    const { bank } = this.d, now = this.d.now(), name = (await sha256(`${this.s.code}/${c.id}`)).slice(0, 40); // the code opens the trip, so it goes nowhere
+    const receipt = (id: string) => this.s.receipts.find((r) => r.id === id)!;
+    const later = () => this.d.now() + Math.max(now - c.since >= BANK_PATIENCE ? NOW_AND_THEN : 2000, (now - c.since) / 4); // less and less often
+    /** This is how it ends. A payment that was given up has nobody waiting for how it ends. */
+    const over = (state: Receipt['state']) => { c.next = undefined; if (!c.late) receipt(c.payment ? `${c.id}b` : c.id).state = state; };
+    const before = !!c.maybe;
     try {
       if (!bank) throw new BankError(401, 'NO_KEY');
       if (!c.payment) {
-        const paid = (c.maybe || c.late ? await bank.find(name, c.cents, c.since) : null) ?? (c.late ? null : await bank.pay(name, c.cents));
-        if (paid) {
-          c.payment = paid; c.maybe = false;
-          if (c.late) c.back = c.cents;
-          else { over(); this.queueChain({ kind: 'pay', cents: c.cents, members: [c.member], moves: [{ from: 'bank', to: 'pot', cents: c.cents }], memo: `${dollars(c.cents)} by bank card` }, c.id); }
-        } else if (!c.late) over('refused'); // a clear no
-        else if (now - c.since >= BANK_SURE) over(); // never made
-        else c.next = now + later();
-      } else if (c.back) { await bank.refund(`${name}-back`, c.payment, c.back, !!c.maybe); over(c.late ? undefined : 'confirmed'); }
+        let paid = before ? await bank.find(name, c.cents, c.since) : null;
+        if (!paid && c.late) { if (now - c.since >= BANK_SURE) c.next = undefined; else c.next = later(); return await this.commit(); } // it never was, or not yet
+        if (!paid) {
+          if (!c.counted && !await this.bankRoom(true)) { this.s.bankFull = true; over('refused'); return await this.commit(); }
+          c.counted = true;
+          c.maybe = true; await this.save(); // on record before: an answer can get lost, and so can we
+          paid = await bank.pay(name, c.cents, c.turn ?? 0);
+          if (!paid) { over('refused'); return await this.commit(); }
+        }
+        c.maybe = false; c.turn = 0; c.next = undefined;
+        if (c.late) { c.payment = paid; c.back = c.cents; c.next = this.d.now(); } else {
+          this.queueChain({ kind: 'pay', cents: c.cents, members: [c.member], moves: [{ from: 'bank', to: 'pot', cents: c.cents }], memo: `${dollars(c.cents)} by bank card` }, c.id);
+          c.payment = paid;
+        }
+      } else if (c.back) {
+        c.maybe = true; await this.save();
+        await bank.refund(`${name}-back`, c.payment, c.back, c.turn ?? 0, before);
+        over('confirmed');
+      }
     } catch (e) {
       const no = e instanceof BankError ? e : new BankError(0, 'UNKNOWN');
       this.d.log?.(`bank card ${c.id}: ${no.status} ${no.code}`);
-      c.maybe ||= no.maybe;
-      if (!no.temporary && !c.maybe) over(c.payment ? c.late ? undefined : 'offline' : c.late ? undefined : 'refused'); // nothing happened, and nothing will
+      c.maybe = before || no.maybe; // an answer that says "nothing happened" is about this try, not about the ones before
+      if (no.kept) c.turn = (c.turn ?? 0) + 1;
+      if (no.failed || (!no.temporary && !c.maybe)) over(c.payment ? 'offline' : 'refused'); // it is certain that it did not work
       else if (!c.payment && !c.late && now - c.since >= BANK_PATIENCE) {
-        if (c.maybe) { c.late = true; receipt.state = 'unclear'; c.next = now + later(); } else over('refused');
-      } else c.next = now + later();
+        if (c.maybe) { receipt(c.id).state = 'unclear'; c.late = true; c.next = later(); } else over('refused');
+      } else c.next = later();
     }
     await this.commit();
   }
