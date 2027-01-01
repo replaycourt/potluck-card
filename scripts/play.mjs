@@ -64,7 +64,7 @@ try {
   await page.locator('.join').waitFor(); await shot('free-1-start');
   await tap(weber, 'I take a card', 'Ich nehme eine Karte'); await tap(weber, 'Museum', 'Museum');
   const sum = weber.locator('.money input'), example = await sum.inputValue(); // an example, until somebody types: then what they typed stays
-  await sum.fill('50'); await tap(weber, 'Museum', 'Museum'); if (await sum.inputValue() !== '50') errors.push(`50 became ${await sum.inputValue()}`); await sum.fill('4000'); await weber.getByText(say('somebody can join with the link for the families', 'kann jemand mit dem Link zum Einzahlen dazukommen')).waitFor(); await sum.fill(example);
+  await sum.fill('50'); await tap(weber, 'Museum', 'Museum'); if (await sum.inputValue() !== '50') errors.push(`50 became ${await sum.inputValue()}`); await sum.fill('4000'); await weber.getByText(say('somebody can join with the link for paying in', 'kann jemand mit dem Link zum Einzahlen dazukommen')).waitFor(); await sum.fill(example);
   // One family is not part of it: a tap takes them out, and all the others stay in.
   const without = say('without Emil', 'ohne Emil'), who = weber.locator('.who'), families = page.locator('.phone1').last(), says = async (where, what) => { const text = (await where.innerText()).replace(/\s+/g, ' '); for (const x of what) if (!text.includes(x)) errors.push(`"${x}" is missing in: ${text}`); };
   await who.locator('summary').click(); await who.locator('.names label').nth(1).click(); await who.locator('summary').click(); await says(who.locator('summary'), [without]);
