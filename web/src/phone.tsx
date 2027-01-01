@@ -7,7 +7,7 @@ import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
 import { afterwards, BackGroups, Who, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
-import { areFamilies, billAgain, type Typed, heldUp, rounding, sharedBy, backGroups, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
+import { ontoCard, areFamilies, billAgain, type Typed, heldUp, rounding, sharedBy, backGroups, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
 import { tappedPayIn, tookBack } from './wallet.ts';
 
 type Send = (action: Action) => Promise<unknown>;
@@ -183,7 +183,7 @@ function ByCard({ cents, busy, onPay, onBack }: { cents: number; busy: boolean; 
 
 /** Money that a payment service took after all and could not give back: said until the trip is deleted, whatever was paid since. */
 function Stuck({ view, me }: { view: TripView; me: PublicMember }) {
-  const cents = view.receipts.filter((r) => r.state === 'stuck' && r.members?.includes(me.id)).reduce((s, r) => s + r.cents, 0);
+  const cents = ontoCard(view, me.id).stuck;
   return cents ? <p class="news" role="status">{t('The payment service took {amount} from the card after all, and giving it back did not work. It was test money.', { amount: usd(cents) })}</p> : null;
 }
 
@@ -228,16 +228,16 @@ function Back({ view, me }: { view: TripView; me: PublicMember }) {
   // What the others bear is either money left on somebody's card, or the part of those whose money ran out.
   const owed = view.cards.reduce((s, c) => s + c.owes, 0) / view.members.filter((m) => m.paid).length;
   const { spent, costs, carried } = whereItWent(view, me.id), onCard = owed > 0 && Math.abs(carried - owed) < 5, backs = view.receipts.filter((r) => r.kind === 'back' && r.members?.includes(me.id));
-  const onto = (state: Receipt['state']) => backs.filter((r) => r.by && r.state === state).reduce((s, r) => s + r.cents, 0), all = backs.some((r) => r.by), receipt = backs.find((r) => !r.by), sending = backs.some((r) => r.state === 'sending');
+  const onto = ontoCard(view, me.id), receipt = backs.find((r) => !r.by), sending = backs.some((r) => r.state === 'sending');
   const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid on the trip'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [onCard ? t('Left on somebody’s card') : carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
   return <section class="payin">
     <p class="home"><span>{sending ? t('On its way back to you') : t('Back to you')}</span><strong><Amount cents={me.back} /></strong></p>
     <div class="tally sum-back">{rows.filter(([, c]) => c).map(([text, c]) => <div key={text}><span>{text}</span><span>{signed(c)}</span></div>)}<div class="now"><span>{t('Back to you')}</span><span>{usd(me.back)}</span></div></div>
-    {onto('confirmed') > 0 && <p class="note">{t('{amount} of that is back on the bank card, a test card.', { amount: usd(onto('confirmed')) })}</p>}
-    {onto('sending') > 0 && <p class="note">{t('{amount} of that is on its way back onto the bank card.', { amount: usd(onto('sending')) })}</p>}
-    {onto('offline') > 0 && <p class="note">{t('{amount} of that did not get back onto the bank card. It was test money.', { amount: usd(onto('offline')) })}</p>}
+    {onto.confirmed > 0 && <p class="note">{t('{amount} of that is back on the bank card, a test card.', { amount: usd(onto.confirmed) })}</p>}
+    {onto.sending > 0 && <p class="note">{t('{amount} of that is on its way back onto the bank card.', { amount: usd(onto.sending) })}</p>}
+    {onto.offline > 0 && <p class="note">{t('{amount} of that did not get back onto the bank card. It was test money.', { amount: usd(onto.offline) })}</p>}
     <Stuck view={view} me={me} />
-    {(receipt || !all) && <ReceiptLink receipt={receipt} />}
+    {(receipt || !onto.any) && <ReceiptLink receipt={receipt} />}
   </section>;
 }
 

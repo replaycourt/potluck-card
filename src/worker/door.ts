@@ -3,3 +3,10 @@ export function admit(hits: number[], now: number, limit: number, windowMs: numb
   const recent = hits.filter((t) => t > now - windowMs), ok = recent.length < limit;
   return { ok, hits: ok && take ? [...recent, now] : recent };
 }
+
+/** What counts as one address. With IPv6 a whole network of them (/64) belongs to one connection, so only that part is looked at. */
+export function household(ip: string): string {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::'), a = head ? head.split(':') : [], b = tail ? tail.split(':') : [], all = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
+}

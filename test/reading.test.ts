@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
 import { BUS, HOTEL } from '../src/core/example.ts';
-import { areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, realJoined, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
+import { ontoCard, areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, realJoined, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -218,4 +218,10 @@ test('who gets the same back stands together, a few cents of rounding do not cou
   const { buy, see } = classTrip();
   const told = () => backGroups(see()).map((g) => [g.cents, g.who.length > 3 ? g.who.length : g.who.map((m) => m.id).join()]);
   assert.deepEqual(told(), [[15000, 24]]); buy(14400, ['f0', 'f1']); buy(6240, ['f4', 'f5']); assert.deepEqual(told(), [[13948, 20], [14625, 'f0,f1'], [14243, 'f4,f5']]);
+});
+
+test('what goes back onto a bank card is told by how it went, and only to whom it belongs', () => {
+  const r = (kind: string, state: string, cents: number, who = 'kim', by: 'card' | '' = 'card') => ({ kind, state, cents, by: by || undefined, members: [who] });
+  const view = { receipts: [r('pay', 'confirmed', 9000), r('pay', 'stuck', 1500), r('pay', 'stuck', 500), r('pay', 'unclear', 70), r('back', 'confirmed', 4000), r('back', 'confirmed', 100), r('back', 'offline', 3000), r('back', 'sending', 2000), r('back', 'confirmed', 11, 'kim', ''), r('back', 'confirmed', 7000, 'robin'), { kind: 'back', state: 'sending', cents: 9100, members: [] }] };
+  assert.deepEqual(ontoCard(view, 'kim'), { confirmed: 4100, sending: 2000, offline: 3000, stuck: 2000, any: true }); assert.deepEqual(ontoCard(view, 'robin'), { confirmed: 7000, sending: 0, offline: 0, stuck: 0, any: true }); assert.deepEqual(ontoCard(view, 'mia'), { confirmed: 0, sending: 0, offline: 0, stuck: 0, any: false });
 });

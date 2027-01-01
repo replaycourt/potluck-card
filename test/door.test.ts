@@ -1,9 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { admit } from '../src/worker/door.ts';
+import { admit, household } from '../src/worker/door.ts';
 
 test('the door counts who comes in, and asking alone counts nothing', () => {
   let hits: number[] = []; const come = (now: number, take?: boolean) => { const r = admit(hits, now, 2, 100, take); hits = r.hits; return r.ok; };
   assert.deepEqual([come(0, false), come(0), come(1, false), come(10, true), come(20, false), come(20), hits], [true, true, true, true, false, false, [0, 10]]);
   assert.deepEqual([come(100, false), come(100), come(101), come(111)], [true, true, false, true], 'who came long ago counts no more');
+});
+
+test('one connection is one visitor, also with the many addresses of IPv6', () => {
+  const home = household('2001:0db8:00aa:0001:1:2:3:4'); assert.equal(home, '2001:db8:aa:1'); for (const same of ['2001:db8:aa:1::1', '2001:DB8:AA:1:ffff:ffff:ffff:ffff', '2001:db8:aa:1::']) assert.equal(household(same), home, same);
+  for (const other of ['2001:db8:aa:2::1', '2001:db8::1', '::1', '203.0.113.7', '::ffff:203.0.113.7', 'local']) assert.notEqual(household(other), home, other); assert.equal(household('2001:db8::1'), '2001:db8:0:0'); assert.equal(household('203.0.113.7'), '203.0.113.7'); assert.notEqual(household('::ffff:203.0.113.7'), household('::ffff:203.0.113.8'));
 });

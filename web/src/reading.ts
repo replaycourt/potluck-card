@@ -64,6 +64,12 @@ export function moreFrom(v: { everyonePays: boolean; members: { example?: boolea
   return payers.some((m) => MAX_PAY - m.paid >= 100) ? 'them' : v.members.length < MAX_MEMBERS ? 'somebody new' : 'nobody';
 }
 
+/** What went back onto the bank card of this person, by how it went, and what the payment service took and could not give back. In cents. */
+export function ontoCard(v: { receipts: { kind: string; by?: string; state: string; cents: number; members?: string[] }[] }, id: string): Record<'confirmed' | 'sending' | 'offline' | 'stuck', number> & { any: boolean } {
+  const mine = v.receipts.filter((r) => r.by === 'card' && r.members?.includes(id)), sum = (kind: string, state: string) => mine.filter((r) => r.kind === kind && r.state === state).reduce((s, r) => s + r.cents, 0);
+  return { confirmed: sum('back', 'confirmed'), sending: sum('back', 'sending'), offline: sum('back', 'offline'), stuck: sum('pay', 'stuck'), any: mine.some((r) => r.kind === 'back') };
+}
+
 /** How much of what goes back was not really sent, because the test network did not answer. Every packet stands for itself. */
 export function unsentBack(v: { chain: string; receipts: { kind: string; by?: string; state: string }[] }): 'all' | 'some' | 'none' {
   const back = v.receipts.filter((r) => r.kind === 'back' && !r.by), lost = back.filter((r) => r.state === 'offline').length;
