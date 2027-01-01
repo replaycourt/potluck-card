@@ -78,8 +78,6 @@ export const de: Record<string, string> = {
   'Then the family does not pay for it. The payment says, for example, “without Mark and Emil”, and the others share the bill.': 'Dann zahlt die Familie nicht dafür. Bei der Zahlung steht zum Beispiel „ohne Mark und Emil“, und die anderen teilen sich die Rechnung.',
   'Do the families need an app?': 'Brauchen die Familien eine App?',
   'No. They open a link or scan a QR code, without an app and without an account.': 'Nein. Sie öffnen einen Link oder scannen einen QR-Code, ohne App und ohne Konto.',
-  'Is it only for school classes?': 'Geht das nur für Schulklassen?',
-  'No. It also works for friends on holiday, or for a club on its way to a match.': 'Nein. Es passt auch für Freunde im Urlaub oder für einen Verein auf dem Weg zum Spiel.',
   'Which services does the demo use?': 'Welche Dienste nutzt die Vorführung?',
   'Cards, payments and pots run in the test versions of other services, which are made for trying things out. In technical words: virtual cards from the Vibed Cards API (sandbox), payments by bank card through Stripe (test mode), and every pot is an account with Circle’s test USDC on Solana devnet.': 'Karten, Zahlungen und Töpfe laufen in den Testversionen anderer Dienste, die zum Ausprobieren gemacht sind. In Fachsprache: virtuelle Karten über die Vibed Cards API (Sandbox), Zahlungen mit Bankkarte über Stripe (Testmodus), und jeder Topf ist ein Konto mit Circles Test-USDC auf Solana devnet.',
   'What is real here, and what is acted out?': 'Was ist hier echt, und was ist gespielt?',

@@ -11,7 +11,7 @@ async function part(request, answer) {
   const all = await answer.arrayBuffer(), size = all.byteLength, from = asked[3] ? Math.max(0, size - Number(asked[3])) : Number(asked[1]), to = asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1;
   if (from > to) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
   headers.set('content-range', `bytes ${from}-${to}/${size}`); headers.set('content-length', String(to - from + 1));
-  return new Response(all.slice(from, to + 1), { status: 206, headers });
+  return new Response(new Uint8Array(all, from, to - from + 1), { status: 206, headers }); // a view, not a second copy of the film
 }
 
 export default {
