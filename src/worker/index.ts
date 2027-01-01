@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { RuleError } from '../core/ledger.ts';
 import { CODE_LETTERS, TRIP_CODE, type Action, type Status, type TripView } from '../core/protocol.ts';
 import { Stripe } from './bank.ts';
-import { admit, household } from './door.ts';
+import { admit, household, through } from './door.ts';
 import { Driver } from './driver.ts';
 import { Engine, type TripState } from './engine.ts';
 import { Devnet, masked, walletAddress, type Party } from './solana.ts';
@@ -58,9 +58,8 @@ export class Trip extends DurableObject<Env> {
       // A sandbox of the payment service takes 1,000 questions in three days: a payment is one, giving it back another.
       // So that nobody uses up all of them, only some are for the trips somebody starts from one address.
       bankRoom: async (take: boolean) => {
-        const from = await ctx.storage.get<string>('from') ?? 'unknown', door = (name: string, limit: number, count = take) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, 24 * HOUR, count);
-        // Whoever is refused by the second door must not have used up a place at the first.
-        return await door('bank', 120, false) && await door(`bank ${from}`, 40) && await door('bank', 120);
+        const from = await ctx.storage.get<string>('from') ?? 'unknown', door = (name: string, limit: number) => (count: boolean) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, 24 * HOUR, count);
+        return await through(take, door(`bank ${from}`, 40), door('bank', 120)) === 'in';
       },
       wake: () => this.work(),
       save: async (s: TripState) => { await ctx.storage.put('trip', s); },
@@ -197,8 +196,9 @@ export default {
       const input = await body(request);
       if (!input) return fail(400, 'BAD_JSON', 'Bad body.');
       const ip = await hash(household(request.headers.get('cf-connecting-ip') ?? 'local'));
-      if (!await env.DOOR.get(env.DOOR.idFromName(ip)).pass(40, HOUR)) return fail(429, 'BUSY', 'A lot of trips were started from here in the last hour. Try again a little later.'); // a whole office or a mobile network may stand behind one address
-      if (!await env.DOOR.get(env.DOOR.idFromName('everyone')).pass(90, 10 * 60_000)) return fail(429, 'BUSY', 'A lot of trips are starting right now. Try again in a few minutes.');
+      const door = (name: string, limit: number, windowMs: number) => (count: boolean) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, windowMs, count), came = await through(true, door(ip, 40, HOUR), door('everyone', 90, 10 * 60_000));
+      if (came === 'own') return fail(429, 'BUSY', 'A lot of trips were started from here in the last hour. Try again a little later.'); // a whole office or a mobile network may stand behind one address
+      if (came === 'all') return fail(429, 'BUSY', 'A lot of trips are starting right now. Try again in a few minutes.');
       const code = newCode();
       return env.TRIP.get(env.TRIP.idFromName(code)).create(code, input, ip);
     }

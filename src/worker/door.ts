@@ -10,3 +10,10 @@ export function household(ip: string): string {
   const [head, tail] = ip.toLowerCase().split('::'), a = head ? head.split(':') : [], b = tail ? tail.split(':') : [], all = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
   return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
 }
+
+/** Through two doors, the own one and the one for everybody. Who is refused at the second has used up no place at the first. */
+export async function through(take: boolean, own: (take: boolean) => Promise<boolean>, all: (take: boolean) => Promise<boolean>): Promise<'in' | 'own' | 'all'> {
+  if (!await all(false)) return 'all';
+  if (!await own(take)) return 'own';
+  return !take || await all(true) ? 'in' : 'all';
+}
