@@ -204,7 +204,7 @@ export class Engine {
       pot: l.pot, fees: l.fees,
       cards: l.cards.map((c): PublicCard => {
         const { at: _, closedAt: __, ...card } = c, w = this.workOf(c.id);
-        return { ...card, left: L.onCard(l, c.id), owes: now.owes[c.id] ?? 0, checking: !!w.question, notice: w.notice, standIn: !!w.standIn, ...(w.plan && w.plan.paid === this.paidWith(c.id) ? { plan: { cents: w.plan.cents, what: w.plan.what, without: w.plan.without } } : {}), can: { load: can('load', c), shop: can('shop', c), freeze: can('freeze', c), lose: can('lose', c) } };
+        return { ...card, left: L.onCard(l, c.id), owes: now.owes[c.id] ?? 0, checking: !!w.question, notice: w.notice, standIn: !!w.standIn, ...(w.plan?.cents && w.plan.paid === this.paidWith(c.id) ? { plan: { cents: w.plan.cents, what: w.plan.what, without: w.plan.without } } : {}), can: { load: can('load', c), shop: can('shop', c), freeze: can('freeze', c), lose: can('lose', c) } };
       }),
       purchases: l.purchases, entries: L.entries(l), receipts,
       settled: !!l.end, settling: receipts.some((r) => r.kind === 'back' && r.state === 'sending'),

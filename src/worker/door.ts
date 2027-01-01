@@ -1,7 +1,7 @@
-/** One more within this time, or not: who came when is in `hits`. Without `take` nobody comes, it is only asked whether somebody could. */
-export function admit(hits: number[], now: number, limit: number, windowMs: number, take = true): { ok: boolean; hits: number[] } {
-  const recent = hits.filter((t) => t > now - windowMs), ok = recent.length < limit;
-  return { ok, hits: ok && take ? [...recent, now] : recent };
+/** One more within this time, or several at once, all of them or none: who came when is in `hits`. Without `take` nobody comes, it is only asked whether somebody could. */
+export function admit(hits: number[], now: number, limit: number, windowMs: number, take = true, places = 1): { ok: boolean; hits: number[] } {
+  const recent = hits.filter((t) => t > now - windowMs), ok = recent.length + places <= limit;
+  return { ok, hits: ok && take ? [...recent, ...Array<number>(places).fill(now)] : recent };
 }
 
 /** What counts as one address. With IPv6 a whole network of them (/64) belongs to one connection, so only that part is looked at. */

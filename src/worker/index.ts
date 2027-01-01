@@ -59,11 +59,8 @@ export class Trip extends DurableObject<Env> {
       // questions. A transfer takes two for its four: opening the account are two, the first arrival and closing it one each.
       // So that nobody uses up all of them, only some are for the trips somebody starts from one address.
       bankRoom: async (take: boolean, places: number) => {
-        const from = await ctx.storage.get<string>('from') ?? 'unknown', door = (name: string, limit: number) => (count: boolean) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, 24 * HOUR, count);
-        const room = async (taking: boolean, kept: number) => await through(taking, door(`bank ${from}`, 40 - kept), door('bank', 120 - kept)) === 'in';
-        if (!take || places > 1) { const free = await room(false, places - 1); if (!take || !free) return free; } // all of them or none
-        for (let i = 0; i < places; i++) if (!await room(true, 0)) return false;
-        return true;
+        const from = await ctx.storage.get<string>('from') ?? 'unknown', door = (name: string, limit: number) => (count: boolean) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, 24 * HOUR, count, places);
+        return await through(take, door(`bank ${from}`, 40), door('bank', 120)) === 'in';
       },
       wake: () => this.work(),
       save: async (s: TripState) => { await ctx.storage.put('trip', s); },
@@ -162,8 +159,8 @@ export class Queue extends DurableObject<Env> {
 /** Counts new trips, so nobody uses up the sandbox for everybody else. Keeps counters only. */
 export class Door extends DurableObject<Env> {
   /** Without `count` it only says whether there is room. */
-  async pass(limit: number, windowMs: number, count = true): Promise<boolean> {
-    const now = Date.now(), before = (await this.ctx.storage.get<number[]>('hits')) ?? [], { ok, hits } = admit(before, now, limit, windowMs, count);
+  async pass(limit: number, windowMs: number, count = true, places = 1): Promise<boolean> {
+    const now = Date.now(), before = (await this.ctx.storage.get<number[]>('hits')) ?? [], { ok, hits } = admit(before, now, limit, windowMs, count, places);
     if (ok && count) { await this.ctx.storage.put('hits', hits); await this.ctx.storage.setAlarm(now + windowMs); }
     return ok;
   }

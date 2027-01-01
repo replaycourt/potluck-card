@@ -19,3 +19,8 @@ test('who is refused at the door for everybody has used up no place at the own o
   left.own = 0; left.all = 5; asked.length = 0; assert.deepEqual([await go(true), left, asked], ['own', { own: 0, all: 5 }, ['own false']], 'the door for everybody is left in peace');
   let free = 1; assert.equal(await through(true, async () => true, async (take) => (take ? free-- > 1 : true)), 'all', 'somebody else was quicker');
 });
+
+test('several places are taken all at once, or none of them', () => {
+  assert.deepEqual(admit([1, 2], 10, 4, 100, true, 2), { ok: true, hits: [1, 2, 10, 10] }); assert.deepEqual(admit([1, 2, 3], 10, 4, 100, true, 2), { ok: false, hits: [1, 2, 3] }, 'one is free, and stays free'); assert.equal(admit([1, 2, 3], 10, 4, 100, true).ok, true);
+  assert.deepEqual(admit([1, 2], 10, 4, 100, false, 2), { ok: true, hits: [1, 2] }, 'only asked'); assert.equal(admit([1, 2, 3], 10, 4, 100, false, 2).ok, false);
+});

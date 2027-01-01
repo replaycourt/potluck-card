@@ -2108,7 +2108,7 @@ test('what the money was fetched for is known again when the page is opened anew
   const s = await setup({ pays: [15000, 15000] }), [ann, ben] = s.who, plan = (e = s.e) => card(e).plan; assert.deepEqual(plan(), { cents: 6000, what: '', without: [] });
   await s.e.act(ann, { do: 'load', cents: 9000, what: ' Bus <b> ', without: [ben, 'nobody'] }); assert.deepEqual(plan(), { cents: 9000, what: 'Bus b', without: [ben] }); await s.idle(); assert.deepEqual(plan(s.restart()), { cents: 9000, what: 'Bus b', without: [ben] });
   await s.e.act(ann, { do: 'shop', merchant: 'Bus', cents: 9000 }); await s.idle(); assert.equal(plan(), undefined, 'that bill is paid');
-  await s.e.act(ann, { do: 'load', cents: 2000, what: 7 as unknown as string, without: 'x' as unknown as string[] }); assert.deepEqual(plan(), { cents: 2000, what: '', without: [] }, 'nothing was said about this one but the amount'); await s.idle();
+  await s.e.act(ann, { do: 'load', cents: 2000, what: 7 as unknown as string, without: 'x' as unknown as string[] }); assert.deepEqual(plan(), { cents: 2000, what: '', without: [] }, 'nothing was said about this one but the amount'); delete (s.e.s.cards[0].plan as { cents?: number }).cents; assert.equal(plan(), undefined, 'of a pot from before this was kept'); await s.idle();
 });
 
 // ---- paying in by bank transfer -------------------------------------------------------

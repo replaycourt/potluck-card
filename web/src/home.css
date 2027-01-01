@@ -73,7 +73,7 @@
 @media (max-width: 1180px) { .phones-words, .phones-pair { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .phones-words { gap: 20px var(--between); align-items: end; margin-bottom: 20px; } .phones .lead { margin: 0; } .phone { width: 100%; max-width: 350px; } }
 @media (max-width: 700px) { .phones-words, .phones-pair { grid-template-columns: minmax(0, 1fr); } .phone { padding-inline: 14px; } }
 
-/* ---- what it is good for: words, not pictures ---- */
+/* ---- what it is good for: a picture and an example for each ---- */
 .uses { padding-block: var(--gap); background: #fff; }
 .uses .lead { margin-top: 18px; max-width: 34em; }
 .uses ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(36px, 3.6vw, 52px) clamp(28px, 3.4vw, 48px); margin-top: clamp(32px, 4vw, 52px); padding: 0; list-style: none; }

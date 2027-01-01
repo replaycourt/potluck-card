@@ -468,7 +468,7 @@ export const de: Record<string, string> = {
   'Copy': 'Kopieren',
   '{amount} has arrived that does not count any more. It goes back to the account it came from. In this test that is only acted out.': 'Es sind {amount} angekommen, die nicht mehr zählen. Sie gehen auf das Konto zurück, von dem sie kamen. In diesem Test ist das nur gespielt.',
   'Arrived but does not count, goes back to the bank: {names}.': 'Angekommen, zählt aber nicht und geht an die Bank zurück: {names}.',
-  'Still on its way by bank transfer: {names}. What arrives after this does not count and goes back.': 'Noch per Überweisung unterwegs: {names}. Was erst danach ankommt, zählt nicht mehr und geht zurück.',
+  'Still on its way by bank transfer: {names}. If you close the pot now, none of it counts: what has come and what still comes goes back.': 'Noch per Überweisung unterwegs: {names}. Löst du den Topf jetzt auf, zählt davon nichts: Was schon da ist und was noch kommt, geht zurück.',
   'Here you play the bank': 'Hier spielst du die Bank',
   'With real money the page would notice by itself when it arrives.': 'Mit echtem Geld würde die Seite von selbst merken, wenn es ankommt.',
   'This much arrives': 'So viel kommt an',
