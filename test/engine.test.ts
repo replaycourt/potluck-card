@@ -2166,7 +2166,7 @@ test('where no account can be had nothing is paid, and after a while there are o
 });
 
 test('an arrival that cannot be played is said, changes nothing, and can be tried again', async () => {
-  const s = await waiting(); s.bank.goes = (what) => (what === 'arrive' ? new BankError(400, 'parameter_invalid') : undefined); await s.arrive(15000); assert.deepEqual([s.now(), s.receipt().transfer!.trouble, await s.e.step()], [['waiting', 0, 5000, 0], true, Infinity]);
+  const s = await waiting(); s.bank.goes = (what) => (what === 'arrive' ? new BankError(400, 'parameter_invalid') : undefined); await s.arrive(15000); assert.deepEqual([s.now(), s.receipt().transfer!.trouble, await s.e.step()], [['waiting', 0, 5000, 0], 'again', Infinity]);
   s.bank.goes = () => undefined; await s.arrive(15000); assert.deepEqual([s.now(), s.receipt().transfer!.trouble], [['confirmed', 15000, 20000, 15000], undefined]);
 });
 
@@ -2183,5 +2183,7 @@ test('what somebody paid by card, by transfer and in test USDC goes back the sam
 });
 
 test('transfers and cards share the payments of the day and of the trip', async () => {
-  let left = 2; const s = await waiting(3000, { bankRoom: async (take: boolean) => (take ? left-- > 0 : left > 0) }); assert.equal(left, 1); await s.arrive(1000); assert.equal(left, 0); await s.arrive(2000); assert.deepEqual([s.now(), s.receipt().transfer!.trouble, s.e.view().bank], [['waiting', 1000, 5000, 0], true, false]);
+  let left = 3; const room = async (take: boolean) => (take ? left-- > 0 : left > 0), s = await waiting(3000, { bankRoom: room }); assert.equal(left, 1, 'an account are two questions, and closing it is one more'); await s.arrive(1000); assert.equal(left, 1, 'the first arrival is paid for with it'); await s.arrive(500); assert.equal(left, 0);
+  await s.arrive(1500); assert.deepEqual([s.now(), s.receipt().transfer!.trouble, s.e.view().bank], [['waiting', 1500, 5000, 0], 'full', false]); await s.e.act(s.ben, { do: 'withdraw', receipt: s.id }); await s.idle(); await ends(s);
+  left = 1; const t = await setup({ bank: new FakeBank(), bankRoom: room, pays: [0, 0], card: false }); await t.e.act(t.who[1], { do: 'pay', cents: 100, by: 'transfer' }); await t.idle(); assert.deepEqual([mine(t.e, t.who[1]), t.e.view().bank], [[['transfer', 'refused', 100]], false], 'one place is not enough for an account');
 });

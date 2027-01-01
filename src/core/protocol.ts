@@ -47,7 +47,7 @@ export type ReceiptState = 'sending' | 'confirmed' | 'offline' | 'refused' | 'un
  * Where to transfer the money, and how much of it has come. One rule for too little, too much, twice and too late: exactly
  * what was said counts, once, and only before the pot is closed. Whatever else comes goes back to the account it came from.
  */
-export interface Transfer { bank: string; routing: string; account: string; reference: string; came: number; /** Playing the last arrival did not work. */ trouble?: boolean }
+export interface Transfer { bank: string; routing: string; account: string; reference: string; came: number; /** Playing the last arrival did not work. `full`: and will not today, since the payments of the day are used up. */ trouble?: 'again' | 'full' }
 /** One transfer on Solana. `members`: whom it is for: one in a payment, up to ten in a refund, and all example families together in theirs. */
 export interface Receipt {
   id: string; kind: 'pay' | 'load' | 'back'; /** By bank card or bank transfer, or back there. Nothing: in test USDC, or without the network in test money. */ by?: 'card' | 'transfer'; state: ReceiptState; cents: number; members?: string[]; card?: string; signature?: string;

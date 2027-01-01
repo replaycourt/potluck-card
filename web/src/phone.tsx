@@ -183,7 +183,7 @@ function ByCard({ cents, busy, onPay, onBack }: { cents: number; busy: boolean; 
 }
 
 /** Paying in with digital dollars: from a test wallet that this phone keeps. Only here the page says what USDC is. */
-function ByUsdc({ cents, own, card, busy, onPay, onBack }: { cents: number; /** The key of this phone will be used. */ own: boolean; /** Something was paid by bank card too. */ card: boolean; busy: boolean; onPay(): void; onBack(): void }) {
+function ByUsdc({ cents, own, before, busy, onPay, onBack }: { cents: number; /** The key of this phone will be used. */ own: boolean; /** Something was paid by bank card or bank transfer before. */ before: boolean; busy: boolean; onPay(): void; onBack(): void }) {
   const [address, setAddress] = useState<string | null>(null), amount = plain(cents);
   useEffect(() => { ownAddress().then(setAddress); }, []);
   return <div class="bankcard">
@@ -192,7 +192,7 @@ function ByUsdc({ cents, own, card, busy, onPay, onBack }: { cents: number; /** 
     <dl><div><dt>{own ? t('From the test wallet of this phone') : t('From a test wallet that the demo keeps for you')}</dt><dd>{(own && address) || t('Test wallet')}</dd></div><div><dt>{t('Amount')}</dt><dd>{amount} USDC</dd></div><div><dt>{t('Network')}</dt><dd>{t('Solana, test network')}</dd></div></dl>
     <button type="button" class="btn big" disabled={busy} onClick={onPay}>{t('Pay {amount} USDC now', { amount })}</button>
     <button type="button" class="btn line" onClick={onBack}>{t('Back')}</button>
-    <p class="note">{t('The demo made this wallet for you and fills it with test dollars when you pay. They are worth nothing, and no wallet of your own is touched.')} {card ? t('What is left at the end goes back onto the bank card first, and the rest of it into this wallet.') : own ? t('What is left at the end comes back into it.') : t('What is left at the end comes back in USDC.')}</p>
+    <p class="note">{t('The demo made this wallet for you and fills it with test dollars when you pay. They are worth nothing, and no wallet of your own is touched.')} {before ? t('What is left at the end goes back first the way you paid before, and the rest of it in USDC.') : own ? t('What is left at the end comes back into it.') : t('What is left at the end comes back in USDC.')}</p>
     <p class="note">{t('For experts: Circle’s test USDC on Solana devnet. It is a real transfer there, but only of a ten-thousandth of the amount, because test dollars are scarce.')}</p>
   </div>;
 }
@@ -224,7 +224,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
       : waiting ? <Waiting receipt={waiting} busy={on.busy} onArrive={(cents) => on.run({ do: 'arrive', receipt: waiting.id, cents })} onWithdraw={() => on.run({ do: 'withdraw', receipt: waiting.id })} />
       : !offered(view, me.id).pay || room < 100 ? null
       : way === 'card' && ok ? <ByCard cents={cents} busy={on.busy} onPay={payByCard} onBack={() => setWay(null)} />
-      : way === 'usdc' && usdc && ok ? <ByUsdc cents={cents} own={!!me.wallet} card={mine.some((r) => r.by === 'card' && r.state === 'confirmed')} busy={on.busy} onPay={pay} onBack={() => setWay(null)} />
+      : way === 'usdc' && usdc && ok ? <ByUsdc cents={cents} own={!!me.wallet} before={mine.some((r) => r.by && r.state === 'confirmed')} busy={on.busy} onPay={pay} onBack={() => setWay(null)} />
       : <>
         {last?.state === 'refused' && <p class="news" role="status">{last.by === 'transfer' ? t('No account could be opened for a transfer. Nothing was paid, and there are other ways.') : t('The payment by bank card did not work. Nothing was paid.')}</p>}
         {last?.state === 'withdrawn' && <p class="note" role="status">{t('Your transfer of {amount} does not count any more. Should it still arrive, it goes back to the account it came from.', { amount: usd(last.cents) })}</p>}

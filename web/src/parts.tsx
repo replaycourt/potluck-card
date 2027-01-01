@@ -136,13 +136,13 @@ export function Who({ view, out, onOut }: { view: TripView; out: string[]; onOut
   </details>;
 }
 
-/** The list on the phones: every amount in the order in which it happened, each with its fee. */
 /** Bank transfers that were announced and are not there yet: everybody sees them, and the pot does not count them. */
 export function Coming({ view, me }: { view: TripView; me?: string }) {
   const on = view.receipts.filter((r) => r.kind === 'pay' && r.state === 'waiting'), who = (r: Receipt) => t('{name} ({amount})', { name: r.members![0] === me ? t('you') : nameOf(view, r.members![0]), amount: usd(r.cents) });
   return on.length ? <p class="note coming">{t('On its way by bank transfer, not in the pot yet: {names}.', { names: list(on.map(who)) })}</p> : null;
 }
 
+/** The list on the phones: every amount in the order in which it happened, each with its fee. */
 export function List({ view, before, total }: { view: PageView; before?: Entry[]; /** Ends with what is in the pot. */ total?: boolean }) {
   const bases = feeBases(view), end = view.entries.findIndex((e) => e.kind === 'back');
   const unused = view.unused?.map((c) => <li key={c.id} class="fresh"><p><span>{t('Card for {name}', { name: to(nameOf(view, c.holder)) })}</span><span>{signed(-CARD_PRICE)}</span></p><p class="fee"><span>{t('never used, back in the pot')}</span><span>{usd(CARD_PRICE)}</span></p></li>);

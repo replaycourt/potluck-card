@@ -31,7 +31,7 @@ const Step = ({ n, built, children }: { n: number; built?: boolean; children: Co
 
 const WayIn = () => <article class="sheet">
   <h3>{t('How would families pay in with real money?')}</h3>
-  <p>{t('In this demo you pay with a test card, or with test USDC. With real money and a bank card it is meant to go like this:')}</p>
+  <p>{t('In this demo you pay with a test card, by bank transfer to a test account, or with test USDC. With real money and a bank card it is meant to go like this:')}</p>
   <ol class="way">
     <Step n={1} built>{t('The family pays by bank card.')}</Step>
     <Step n={2}>{t('A payment service changes that into digital dollars, called USDC. It asks the family once for details such as name and address, and its fee comes on top.')}</Step>

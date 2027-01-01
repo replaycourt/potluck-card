@@ -55,7 +55,8 @@ export class Trip extends DurableObject<Env> {
       vibed: !env.VIBED_TEST_KEY ? null : new Vibed(env.VIBED_TEST_KEY, undefined, (url, init) => env.QUEUE.get(env.QUEUE.idFromName('vibed')).fetch(new Request(url as string, init))),
       chain: env.POTLUCK_DEVNET_KEY ? new Devnet(env.POTLUCK_DEVNET_KEY, env.POTLUCK_SOLANA_RPC || undefined) : null,
       bank: env.STRIPE_TEST_SECRET_KEY ? new Stripe(env.STRIPE_TEST_SECRET_KEY) : null,
-      // A sandbox of the payment service takes 1,000 questions in three days: a payment is one, giving it back another.
+      // A sandbox of the payment service takes 1,000 questions in three days. A payment by card takes one place for its two
+      // questions. A transfer takes two for its four: opening the account are two, the first arrival and closing it one each.
       // So that nobody uses up all of them, only some are for the trips somebody starts from one address.
       bankRoom: async (take: boolean) => {
         const from = await ctx.storage.get<string>('from') ?? 'unknown', door = (name: string, limit: number) => (count: boolean) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, 24 * HOUR, count);

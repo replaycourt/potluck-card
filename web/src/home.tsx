@@ -114,12 +114,12 @@ const Costs = () => <section class="costs-of-one" id="costs"><div class="wrap">
 const Questions = () => <section class="questions" id="questions"><div class="wrap">
   <h2>{t('Questions')}</h2>
   <div>
-    <Ask q={t('Is this real money?')}>{t('No, this is a demo with test money. Families pay in with a test card that is filled in already, or with test USDC, digital dollars. The amounts are in dollars because the test cards are.')}</Ask>
+    <Ask q={t('Is this real money?')}>{t('No, this is a demo with test money. Families pay in with a test card that is filled in already, by bank transfer to a test account, or with test USDC, digital dollars. The amounts are in dollars because the test cards are.')}</Ask>
     <Ask q={t('Who is behind this?')}>{t('A project for the Vibed Hackathon by replaycourt, not a company. There is no real money here, so nobody holds any.')}</Ask>
     <Ask q={t('What if a phone gets lost?')}>{t('The other teacher freezes the card with one tap, and then it takes nothing more from the pot. Only what was fetched for a bill is on it.')}</Ask>
     <Ask q={t('What if a child is not part of an outing?')}>{t('Then the family does not pay for it. The payment says, for example, “without Mark and Emil”, and the others share the bill.')}</Ask>
     <Ask q={t('Do the families need an app?')}>{t('No. They open a link or scan a QR code, without an app and without an account.')}</Ask>
-    <Ask q={t('Which services does the demo use?')}>{t('Cards, payments and pots run in the test versions of other services, which are made for trying things out. In technical words: virtual cards from the Vibed Cards API (sandbox), payments by bank card through Stripe (test mode), and every pot is an account with Circle’s test USDC on Solana devnet.')}</Ask>
+    <Ask q={t('Which services does the demo use?')}>{t('Cards, payments and pots run in the test versions of other services, which are made for trying things out. In technical words: virtual cards from the Vibed Cards API (sandbox), payments by bank card and bank transfer through Stripe (test mode), and every pot is an account with Circle’s test USDC on Solana devnet.')}</Ask>
     <Ask q={t('What is real here, and what is acted out?')}>{t('The pot, the cards and the list really work, in test versions; the money, the families and the card terminal at the till are acted out.')} <a href={page('/real')}>{t('See it all in detail')}</a></Ask>
   </div>
 </div></section>;

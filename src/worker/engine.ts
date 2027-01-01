@@ -860,7 +860,7 @@ export class Engine {
     try {
       if (!bank) throw new BankError(401, 'NO_KEY');
       if (!t.who) {
-        if (!t.counted && !await this.bankRoom(true)) { this.s.bankFull = this.d.now(); throw new BankError(400, 'NO_ROOM'); }
+        if (!t.counted && !(await this.bankRoom(true) && await this.bankRoom(true))) { this.s.bankFull = this.d.now(); throw new BankError(400, 'NO_ROOM'); }
         t.counted = true; await this.save(); if (this.ended) return;
         const { who, payment, ...to } = await bank.open(name, t.cents, t.turn ?? 0);
         Object.assign(t, { who, payment, next: undefined } satisfies Partial<Wire>);
@@ -869,7 +869,7 @@ export class Engine {
         // What may have come already is looked for, never sent again.
         const came = before ? await bank.came(t.who) : 0;
         if (came <= t.came) {
-          if (!ask.counted && !await this.bankRoom(true)) { this.s.bankFull = this.d.now(); throw new BankError(400, 'NO_ROOM'); }
+          if (!ask.counted && ask.name !== 'in-1' && !await this.bankRoom(true)) { this.s.bankFull = this.d.now(); throw new BankError(400, 'NO_ROOM'); }
           ask.counted = ask.maybe = true; await this.save(); if (this.ended) return;
           await bank.arrive(`${name}-${ask.name}`, t.who, ask.cents, ask.turn ?? 0);
         }
@@ -891,7 +891,7 @@ export class Engine {
         if (t.over || !no.temporary || now - t.since >= BANK_PATIENCE) { t.next = undefined; if (!t.over) { t.over = 'off'; receipt.state = 'refused'; } } else t.next = later(t.since); // nobody can have paid to an account that nobody was told
       } else if (ask) {
         ask.maybe = before || no.maybe; if (no.kept) ask.turn = (ask.turn ?? 0) + 1;
-        if (!no.temporary && !ask.maybe) { t.asks.shift(); receipt.transfer!.trouble = true; t.next = t.over === 'off' && !t.closed ? this.d.now() : undefined; } else t.next = later(ask.since);
+        if (!no.temporary && !ask.maybe) { t.asks.shift(); receipt.transfer!.trouble = no.code === 'NO_ROOM' ? 'full' : 'again'; t.next = t.over === 'off' && !t.closed ? this.d.now() : undefined; } else t.next = later(ask.since);
       }
     }
     await this.commit();

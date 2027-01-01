@@ -21,7 +21,7 @@ export function PlayBank({ receipt, busy, onArrive }: { receipt: Receipt } & Pla
     <p class="note">{t('With real money the page would notice by itself when it arrives.')}</p>
     <label class="field money" for="arrives"><span>{t('This much arrives')}</span><span class="in"><input id="arrives" value={text} inputMode="decimal" autocomplete="off" maxLength={10} onInput={(e) => setText(e.currentTarget.value)} /><i>$</i></span></label>
     <button type="button" class="btn big" disabled={busy || !ok} onClick={() => onArrive(cents!)}>{ok ? t('Let {amount} arrive', { amount: usd(cents!) }) : t('Let it arrive')}</button>
-    {trouble && <p class="note" role="status">{t('Playing that did not work. Try again in a moment.')}</p>}
+    {trouble && <p class="note" role="status">{trouble === 'full' ? t('The test payments of this day are used up, so nothing more can arrive today. Please pay another way.') : t('Playing that did not work. Try again in a moment.')}</p>}
   </div>;
 }
 
