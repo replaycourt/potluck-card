@@ -47,15 +47,15 @@ function NewTrip() {
     } catch (x) { setError(x instanceof ApiFailure ? x.message : t('Something went wrong. Try again.')); setBusy(false); }
   };
   return <Shell><form class="form" onSubmit={go}>
-    <h1>{t('Start a trip')}</h1>
-    <label class="field"><span>{t('What is the trip called?')}</span><input value={name} maxLength={TRIP_MAX} autocomplete="off" placeholder={t(TRIP)} onInput={(e) => setName(e.currentTarget.value)} /></label>
-    <label class="field"><span>{everyone ? t('How much does each person pay in?') : t('How much does each family pay in?')} <b>{usd(suggested)}</b></span><input type="range" min={1000} max={50000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
-    <label class="check"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.currentTarget.checked)} /><span><b>{t('Everyone who pays in may also pay')}</b>{t('For friends. For a class trip leave this off: then only those who go along can pay.')}</span></label>
+    <h1>{t('Start a pot')}</h1>
+    <label class="field"><span>{t('What is the pot for?')}</span><input value={name} maxLength={TRIP_MAX} autocomplete="off" placeholder={t(TRIP)} onInput={(e) => setName(e.currentTarget.value)} /></label>
+    <label class="field"><span>{everyone ? t('How much does each one pay in?') : t('How much does each one pay in?')} <b>{usd(suggested)}</b></span><input type="range" min={1000} max={50000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
+    <label class="check"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.currentTarget.checked)} /><span><b>{t('Everyone who pays in may also pay')}</b>{t('For friends. Leave this off when only a few are to pay for everyone, as on a class trip.')}</span></label>
     <label class="field"><span>{t('What shall we call you?')}</span><input value={who} maxLength={NAME_MAX} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setWho(e.currentTarget.value)} /></label>
-    <p class="note">{everyone ? t('You are the first one on the trip. On the next page there is a link for the others.') : t('You are going along and can pay. On the next page there are two links: one for the families, one for others who go along.')}</p>
+    <p class="note">{everyone ? t('You are the first one. On the next page there is a link for the others.') : t('You can pay for everyone. On the next page there are two links: one for paying in, one for others who are to pay the bills.')}</p>
     <p class="note">{t('A made-up name is best. We never ask for your real name, phone number or email.')}</p>
     {error && <p class="problem" role="alert">{error}</p>}
-    <button class="btn big" disabled={busy || !name.trim() || !who.trim()}>{busy ? t('One moment') : t('Create the trip')}</button>
+    <button class="btn big" disabled={busy || !name.trim() || !who.trim()}>{busy ? t('One moment') : t('Create the pot')}</button>
   </form></Shell>;
 }
 
@@ -68,13 +68,13 @@ function Join({ view, known, onJoin, onStay }: { view: TripView; /** Who this ph
   };
   return <Shell><form class="form" onSubmit={join}>
     <h1>{view.name}</h1>
-    {view.settled ? <p class="lead">{t('This trip is already settled.')}</p> : <>
-      <p class="lead">{key ? t('This is the link for those who go along: you can take a card and pay from the shared pot.') : view.everyonePays ? t('Everyone pays into one pot, and everyone can pay from it. What is left goes back to everyone.') : going.length ? t('All families pay into one pot and see every payment. Only {names} can pay from it. What is left goes back to everyone.', { names: list(going) }) : t('All families pay into one pot and see every payment. What is left goes back to everyone.')}</p>
-      {known && <p class="news">{t('On this phone you are already on the trip as {name}. Now you join once more, as somebody who goes along.', { name: known })}</p>}
+    {view.settled ? <p class="lead">{t('This pot is already settled.')}</p> : <>
+      <p class="lead">{key ? t('This is the link for those who pay the bills: you can take a card and pay from the shared pot.') : view.everyonePays ? t('Everyone pays into one pot, and everyone can pay from it. What is left goes back to everyone.') : going.length ? t('Everyone pays into one pot and sees every payment. Only {names} can pay from it. What is left goes back to everyone.', { names: list(going) }) : t('Everyone pays into one pot and sees every payment. What is left goes back to everyone.')}</p>
+      {known && <p class="news">{t('On this phone you have already joined as {name}. Now you join once more, as somebody who can pay the bills.', { name: known })}</p>}
       <label class="field"><span>{t('What shall we call you?')}</span><input value={name} maxLength={NAME_MAX} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setName(e.currentTarget.value)} /></label>
       <p class="note">{t('A made-up name is best. We never ask for your real name, phone number or email.')}</p>
       {error && <p class="problem" role="alert">{error}</p>}
-      <button class="btn big" disabled={busy || !name.trim()}>{busy ? t('One moment') : t('Join the trip')}</button>
+      <button class="btn big" disabled={busy || !name.trim()}>{busy ? t('One moment') : t('Join in')}</button>
       {known && <button type="button" class="btn line" onClick={onStay}>{t('Go on as {name}', { name: known })}</button>}
     </>}
   </form></Shell>;
@@ -89,8 +89,8 @@ function TripPage({ code }: { code: string }) {
   useEffect(() => { if (view && me) setInviting((now) => now ?? view.members.length === 1); }, [!!view, !!me]);
   // Once somebody is on the trip the key has done its work: it does not stay in the address.
   useEffect(() => { if (me && !asCompanion && location.hash) history.replaceState(null, '', location.pathname + location.search); }, [me?.id, asCompanion]);
-  if (gone) return <Shell><div class="form"><h1>{t('We cannot find this trip.')}</h1><p class="lead">{t('Maybe the link is not complete. Or the trip has ended: trips in this demo are deleted after a while.')}</p><a class="btn" href={page('/new')}>{t('Start a new trip')}</a></div></Shell>;
-  if (!view) return <Shell><p class="form lead">{online ? t('Opening the trip.') : t('No connection. Trying again.')}</p></Shell>;
+  if (gone) return <Shell><div class="form"><h1>{t('We cannot find this pot.')}</h1><p class="lead">{t('Maybe the link is not complete. Or the pot is gone: pots in this demo are deleted after a while.')}</p><a class="btn" href={page('/new')}>{t('Start a new pot')}</a></div></Shell>;
+  if (!view) return <Shell><p class="form lead">{online ? t('Opening the pot.') : t('No connection. Trying again.')}</p></Shell>;
   if (!me || asCompanion) return <Join view={view} known={me?.name} onStay={() => setStay(true)} onJoin={(j) => { remember(j); setWho(j); }} />;
   const open = !view.settled && !!inviting, everyone = view.everyonePays;
   return <div class="solo">

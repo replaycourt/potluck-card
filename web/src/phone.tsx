@@ -32,7 +32,7 @@ const Money = ({ id, label, value, onInput }: { id: string; label: string; value
 /** The pot is not enough: what can be done about it. */
 const moreNote = (view: TripView): string | null => ({
   them: view.everyonePays ? t('If more is needed, everyone can pay in more.') : t('If more is needed, the families can pay in more.'),
-  'somebody new': view.everyonePays ? t('If more is needed, somebody else can join and pay in.') : t('If more is needed, somebody can join with the link for the families and pay in.'), nobody: null,
+  'somebody new': view.everyonePays ? t('If more is needed, somebody else can join and pay in.') : t('If more is needed, somebody can join with the link for paying in.'), nobody: null,
 })[moreFrom(view)];
 
 /** Their own card: take one, fetch the money for a bill, pay it. `label`: what stands on the card. */
@@ -116,10 +116,10 @@ const whyNotOver = (view: TripView, me: PublicMember): string => [
   // Said in any case: when the card service is slow, waiting alone does not help.
   ...heldUp(view, me.id).map(({ card: c, way }) => {
     const mine = c.holder === me.id, whose = { of: of(holderOf(view, c).name) };
-    return way === 'ask the others' ? t('{by} froze your card. The trip can end once the others have unfrozen it, or reported it as lost.', { by: nameOf(view, c.frozenBy) })
-      : mine ? t('Your card is frozen. The trip can end once you have unfrozen it.')
-      : way === 'unfreeze' ? t('{of} card is frozen. The trip can end once you have unfrozen it.', whose)
-      : t('{of} card is frozen. The trip can end once you have unfrozen it, or reported it as lost.', whose);
+    return way === 'ask the others' ? t('{by} froze your card. The pot can be closed once the others have unfrozen it, or reported it as lost.', { by: nameOf(view, c.frozenBy) })
+      : mine ? t('Your card is frozen. The pot can be closed once you have unfrozen it.')
+      : way === 'unfreeze' ? t('{of} card is frozen. The pot can be closed once you have unfrozen it.', whose)
+      : t('{of} card is frozen. The pot can be closed once you have unfrozen it, or reported it as lost.', whose);
   }),
 ].filter(Boolean).join(' ');
 
@@ -140,12 +140,12 @@ export function Settle({ view, me, on }: { view: TripView; me: PublicMember; on:
   if (!mayAct(view, me) || !view.members.some((m) => m.paid)) return null;
   const paid = view.members.filter((m) => m.paid), parts = paid.map((m) => m.back).sort((a, b) => a - b), least = usd(parts[0]), most = usd(parts.at(-1)!), alike = backGroups(view).length === 1;
   const extra = unusedNote(view, me);
-  return !open ? <div class="settle"><h3>{t('Is the trip over?')}</h3><button type="button" class="btn" onClick={() => setOpen(true)}>{t('End the trip and pay back the rest')}</button></div> : <div class="settle">
+  return !open ? <div class="settle"><h3>{t('Is everything paid?')}</h3><button type="button" class="btn" onClick={() => setOpen(true)}>{t('Close the pot and pay back the rest')}</button></div> : <div class="settle">
     <h3>{t('Pay back the rest?')}</h3>
     <p>{!view.back ? t('Nothing is left in the pot.') : paid.length === 1 ? (paid[0].id === me.id ? t('{amount} is paid back to you.', { amount: usd(view.back) }) : t('{amount} is paid back to {name}.', { amount: usd(view.back), name: paid[0].name })) : least === most ? (!areFamilies(view) ? t('{amount} is paid back, {each} to each person.', { amount: usd(view.back), each: most }) : t('{amount} is paid back, {each} to each family.', { amount: usd(view.back), each: most })) : alike ? t('{amount} is paid back, about {each} each.', { amount: usd(view.back), each: least }) : t('{amount} is paid back, between {least} and {most} each.', { amount: usd(view.back), least, most })} {extra && `${extra} `}{t('After that nobody can pay from the pot any more.')}</p>
     {!alike && view.back > 0 && <BackGroups view={view} />}
     {view.cards.map((c) => { const text = leftover(view, c, me.id); return text && <p key={c.id} class="news">{text}</p>; })}
-    {view.can.settle ? <button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'settle' })}>{view.back ? t('Pay back {amount} now', { amount: usd(view.back) }) : t('End the trip')}</button> : <p class="note" role="status">{whyNotOver(view, me)}</p>}
+    {view.can.settle ? <button type="button" class="btn big" disabled={on.busy} onClick={() => on.run({ do: 'settle' })}>{view.back ? t('Pay back {amount} now', { amount: usd(view.back) }) : t('Close the pot')}</button> : <p class="note" role="status">{whyNotOver(view, me)}</p>}
     <button type="button" class="btn line" onClick={() => setOpen(false)}>{t('Not yet')}</button>
   </div>;
 }
@@ -218,18 +218,18 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
         <button type="button" class="btn line" onClick={() => { setOpen(!open); setText(''); }}>{open ? t('Not now') : first ? t('Another amount') : me.paid ? t('Pay in more') : t('Pay something in myself')}</button>
       </>}
     <Problem text={on.error} />
-    {me.paid > 0 && !sending && <p class="note">{kept > 0 ? t('If the trip were over now, you would get {amount} from the pot and keep {kept} on your card.', { amount: usd(me.back), kept: usd(kept) }) : t('If the trip were over now, you would get {amount} back.', { amount: usd(me.back) })} {unusedNote(view, me, me.id)}{others > 0 && ` ${holding > 1 ? t('{amount} that belongs to everyone is on cards right now. What is not spent of it does not come back.', { amount: usd(others) }) : t('{amount} that belongs to everyone is on a card right now. What is not spent of it does not come back.', { amount: usd(others) })}`}</p>}
+    {me.paid > 0 && !sending && <p class="note">{kept > 0 ? t('If the pot were closed now, you would get {amount} from it and keep {kept} on your card.', { amount: usd(me.back), kept: usd(kept) }) : t('If the pot were closed now, you would get {amount} back.', { amount: usd(me.back) })} {unusedNote(view, me, me.id)}{others > 0 && ` ${holding > 1 ? t('{amount} that belongs to everyone is on cards right now. What is not spent of it does not come back.', { amount: usd(others) }) : t('{amount} that belongs to everyone is on a card right now. What is not spent of it does not come back.', { amount: usd(others) })}`}</p>}
   </section>;
 }
 
 /** What became of what somebody paid in. The lines add up to what comes back. */
 function Back({ view, me }: { view: TripView; me: PublicMember }) {
-  if (!me.paid) return <><p class="news">{t('The trip is over, and everything is settled.')}</p><Stuck view={view} me={me} /></>;
+  if (!me.paid) return <><p class="news">{t('The pot is closed, and everything is settled.')}</p><Stuck view={view} me={me} /></>;
   // What the others bear is either money left on somebody's card, or the part of those whose money ran out.
   const owed = view.cards.reduce((s, c) => s + c.owes, 0) / view.members.filter((m) => m.paid).length;
   const { spent, costs, carried } = whereItWent(view, me.id), onCard = owed > 0 && Math.abs(carried - owed) < 5, backs = view.receipts.filter((r) => r.kind === 'back' && r.members?.includes(me.id));
   const onto = ontoCard(view, me.id), receipt = backs.find((r) => !r.by), sending = backs.some((r) => r.state === 'sending');
-  const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid on the trip'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [onCard ? t('Left on somebody’s card') : carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
+  const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [onCard ? t('Left on somebody’s card') : carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
   return <section class="payin">
     <p class="home"><span>{sending ? t('On its way back to you') : t('Back to you')}</span><strong><Amount cents={me.back} /></strong></p>
     <div class="tally sum-back">{rows.filter(([, c]) => c).map(([text, c]) => <div key={text}><span>{text}</span><span>{signed(c)}</span></div>)}<div class="now"><span>{t('Back to you')}</span><span>{usd(me.back)}</span></div></div>
@@ -263,7 +263,7 @@ export function Phone({ view, me, send }: { view: TripView; me: PublicMember; se
       : me.paid ? <>{pot}<PayIn view={view} me={me} send={send} /></> : <><PayIn view={view} me={me} send={send} />{pot}</>}
     {!acts && !view.settled && view.cards.map((c) => { const text = cardNews(view, c, me.id); return text && <p key={c.id} class={`news ${c.frozen ? 'cold' : ''}`}>{text}</p>; })}
     {view.entries.length > 0 && <section class="all"><h2>{t('All payments')}</h2><List view={view} before={before} total /></section>}
-    {!may && !view.settled && <p class="quiet">{view.everyonePays ? t('Pay in first, then you can take a card.') : going.length ? t(going.length === 1 ? 'You see every payment. Only {name} can pay from the pot.' : 'You see every payment. Only {names} can pay from the pot.', { name: going[0], names: list(going) }) : t('You see every payment. Only the people who go along can pay from the pot.')}</p>}
+    {!may && !view.settled && <p class="quiet">{view.everyonePays ? t('Pay in first, then you can take a card.') : going.length ? t(going.length === 1 ? 'You see every payment. Only {name} can pay from the pot.' : 'You see every payment. Only {names} can pay from the pot.', { name: going[0], names: list(going) }) : t('You see every payment. Only the people chosen for it can pay from the pot.')}</p>}
     {may && <People view={view} me={me} />}
   </>;
 }

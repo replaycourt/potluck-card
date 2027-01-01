@@ -54,4 +54,4 @@ export const signed = (cents: number) => (cents < 0 ? `−${usd(-cents)}` : usd(
 /** As somebody would type it. */
 export const plain = (cents: number) => (cents / 100).toFixed(cents % 100 ? 2 : 0).replace('.', lang === 'de' ? ',' : '.');
 
-document.title = `Potluck Card: ${t('One pot for the class trip')}`;
+document.title = `Potluck Card: ${t('One pot for every group')}`;

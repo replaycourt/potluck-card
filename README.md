@@ -1,6 +1,6 @@
 # Potluck Card
 
-One pot for the class trip, and everybody sees what it is spent on. All families pay in before the trip. The teachers pay from it on the way, each with a card on their own phone. What is left goes back to everyone.
+One pot for every group whose expenses are handled centrally: a class trip, a club, a holiday with friends, a wedding. Everyone pays in first. A few pay from the pot for all of them, each with a card on their own phone, and everybody sees every payment. What is left goes back to everyone. The example in the demo is a class trip.
 
 **This is a demo with test money.** Cards come from the [Vibed Cards API](https://vibed.cards/developers) sandbox, payments by bank card go through [Stripe](https://docs.stripe.com/testing) in test mode, and the pot is test USDC on Solana devnet. There is no real card and no real money, and nobody is asked for a real name, phone number or email.
 

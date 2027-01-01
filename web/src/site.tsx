@@ -33,7 +33,7 @@ function Head() {
       <a href={place('costs')}>{t('Costs')}</a>
       <a href={place('questions')}>{t('Questions')}</a>
       <Switch />
-      <a class="button" href={page('/new')} aria-current={here('/new')}>{t('Start a trip')}</a>
+      <a class="button" href={page('/new')} aria-current={here('/new')}>{t('Start a pot')}</a>
     </nav>
   </div></header>;
 }
@@ -56,7 +56,7 @@ export const Ask = ({ q, children }: { q: string; children: ComponentChildren })
 /** The last thing on a page: one's own trip. One sail for each of the 24 families of the example. */
 export const Start = () => <section class="start"><div class="wrap">
   <picture><source media="(max-width: 640px)" srcset={sailsBlock} /><img class="start-sails" src={sailsRow} alt="" /></picture>
-  <h2>{t('And where are you going?')}</h2>
-  <p class="lead">{t('Start a trip and try it out with test money.')}</p>
-  <div class="buttons"><a class="button" href={page('/new')}>{t('Start a trip')}</a></div>
+  <h2>{t('And what is your pot for?')}</h2>
+  <p class="lead">{t('Start one and try it out with test money.')}</p>
+  <div class="buttons"><a class="button" href={page('/new')}>{t('Start a pot')}</a></div>
 </div></section>;

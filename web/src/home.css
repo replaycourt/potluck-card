@@ -27,7 +27,7 @@
 
 /* ---- 2 how it works: three pictures, one for each step. Pictures, headings, words and amounts of all three begin at the same height ---- */
 .how-short { padding-block: var(--gap); }
-.how-short h2 { margin-bottom: clamp(36px, 4vw, 56px); }
+.how-short .lead { margin: 18px 0 clamp(32px, 3.6vw, 52px); }
 .steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(28px, 3.4vw, 48px); }
 .step { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; }
 .step-picture { position: relative; container-type: inline-size; margin-bottom: 24px; }

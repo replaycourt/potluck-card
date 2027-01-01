@@ -92,10 +92,10 @@ export const TAKE_COST = CARD_PRICE + loadCost(MIN_FIRST_LOAD);
 export const totalPaid = (l: { members: { paid: number }[] }) => l.members.reduce((s, m) => s + m.paid, 0);
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
-const open = (l: Ledger) => { if (l.end) throw new RuleError('SETTLED', 'This trip is settled.'); };
+const open = (l: Ledger) => { if (l.end) throw new RuleError('SETTLED', 'This pot is settled.'); };
 export const memberOf = <M extends { id: string }>(l: { members: M[] }, id: string): M => {
   const m = l.members.find((x) => x.id === id);
-  if (!m) throw new RuleError('NO_MEMBER', 'You are not part of this trip.');
+  if (!m) throw new RuleError('NO_MEMBER', 'You are not part of this pot.');
   return m;
 };
 export const cardOf = (l: Ledger, id: unknown): Card => {
@@ -108,13 +108,13 @@ export const cardOf = (l: Ledger, id: unknown): Card => {
 export const mayAct = (l: Pick<Ledger, 'everyonePays'>, m: Pick<Member, 'goes' | 'paid'>) => m.goes || (l.everyonePays && m.paid > 0);
 export function mustAct(l: Ledger, id: string): void {
   if (mayAct(l, memberOf(l, id))) return;
-  throw l.everyonePays ? new RuleError('NOT_PAID', 'Pay in first, then you can do that.') : new RuleError('NOT_COMPANION', 'Only the people who go along can do that.');
+  throw l.everyonePays ? new RuleError('NOT_PAID', 'Pay in first, then you can do that.') : new RuleError('NOT_COMPANION', 'Only the people who pay the bills can do that.');
 }
 
 // ---- paying in ---------------------------------------------------------------------
 
 export function checkRoom(l: Ledger, people: number): void {
-  if (!Number.isInteger(people) || people < 1 || l.members.length + people > MAX_MEMBERS) throw new RuleError('FULL', `A trip has at most ${MAX_MEMBERS} people.`);
+  if (!Number.isInteger(people) || people < 1 || l.members.length + people > MAX_MEMBERS) throw new RuleError('FULL', `A pot can be shared by at most ${MAX_MEMBERS} people.`);
 }
 
 export function addMember(l: Ledger, id: string, name: string, how: { goes?: boolean; example?: boolean } = {}): void {
@@ -144,7 +144,7 @@ export const ownCard = <C extends Pick<Card, 'holder' | 'closed'>>(l: { cards: C
 
 /** Why nobody can take a card right now, or null. */
 export const noTake = (l: { pot: number; cards: unknown[] }): RuleError | null =>
-  l.cards.length >= MAX_CARDS ? new RuleError('CARDS', `A trip has at most ${MAX_CARDS} cards.`)
+  l.cards.length >= MAX_CARDS ? new RuleError('CARDS', `A pot has at most ${MAX_CARDS} cards.`)
     : l.pot < TAKE_COST ? new RuleError('POOR', 'There is not enough in the pot for a card yet.') : null;
 
 /** Somebody takes a card. Its price leaves the pot at once, so nobody spends it on something else. */

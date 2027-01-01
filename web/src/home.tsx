@@ -23,9 +23,9 @@ const Opening = () => <section class="opening">
   <div class="wrap">
     <div class="opening-words">
       <h1><span>{t('Everyone pays in.')}</span> <span>{t('Everyone sees where it goes.')}</span></h1>
-      <p class="lead">{t('One pot for the class trip. The teachers pay from it by card, and what is left goes back.')}</p>
-      <div class="buttons"><a class="button" href={page('/new')}>{t('Start a trip')}</a><a class="button button-line" href={page('/how')}>{t('See how it works')}</a></div>
-      <p class="opening-who">{t('Teachers start the trip. Families get a link from them.')}</p>
+      <p class="lead">{t('One pot for every group whose expenses are handled centrally. Whoever pays has a card, and what is left goes back.')}</p>
+      <div class="buttons"><a class="button" href={page('/new')}>{t('Start a pot')}</a><a class="button button-line" href={page('/how')}>{t('See how it works')}</a></div>
+      <p class="opening-who">{t('One person starts the pot, all others get a link. Our example: class 7b goes to the sea.')}</p>
     </div>
     <div class="opening-card"><CardFace look="loaded" holder={t(WEBER)} last4="4242" label={t('The payment card of Ms Weber, a test card. Its picture shows 24 sails on the sea and a yellow bus.')} /></div>
   </div>
@@ -45,6 +45,7 @@ const Step = ({ n, title, words, picture, alt, on, children }: { n: number; titl
 
 const Steps = () => <section class="how-short"><div class="wrap">
   <h2>{t('This is how it works.')}</h2>
+  <p class="lead">{t('Class 7b and its trip to the sea as an example.')}</p>
   <ol class="steps">
     <Step n={1} title={t('Families pay in')} words={t('They open a link or scan a QR code and pay by bank card on their phone. No app, no account.')} picture={stepOne} alt={t('A hand holds a phone in front of a letter on the fridge. The phone scans the QR code on it.')}>
       <Sum what={t('From each family')} cents={EACH} /><Sum what={t('In the pot')} cents={ALL} />

@@ -170,7 +170,7 @@ export class Engine {
     const suggested = Number.isInteger(input.suggested) && (input.suggested as number) >= 100 && (input.suggested as number) <= L.MAX_PAY ? (input.suggested as number) : 10_000;
     const key = randomHex(24);
     const engine = new Engine({
-      code, name: cleanName(input.name, TRIP_MAX) || 'Our trip', suggested, demo: input.demo === true, createdAt: deps.now(), ref: randomHex(4), key: await sha256(key),
+      code, name: cleanName(input.name, TRIP_MAX) || 'Our pot', suggested, demo: input.demo === true, createdAt: deps.now(), ref: randomHex(4), key: await sha256(key),
       ledger: L.newLedger(input.everyonePays === true), tokens: {}, receipts: [], chain: [], cards: [],
       potAddress: deps.chain ? await deps.chain.addressOf(code, 'pot') : null, chainOff: !deps.chain, notice: null, names: {}, n: 0,
     }, deps);
@@ -217,7 +217,7 @@ export class Engine {
   /** With the key of the companions somebody joins as one of them. A wrong key is said to be wrong, and lets nobody in. */
   async join(raw: unknown, key?: unknown, wallet?: string | null): Promise<Joined> {
     const goes = key !== undefined && key !== null;
-    if (goes && (typeof key !== 'string' || await sha256(key) !== this.s.key)) throw new L.RuleError('BAD_KEY', 'This link for the people who go along is not right. Ask for it again.');
+    if (goes && (typeof key !== 'string' || await sha256(key) !== this.s.key)) throw new L.RuleError('BAD_KEY', 'This link for the people who pay the bills is not right. Ask for it again.');
     const name = cleanName(raw, NAME_MAX);
     if (!name) throw new L.RuleError('BAD_NAME', 'Pick a nickname first.');
     const token = randomHex(24), hash = await sha256(token), chain = this.d.chain;
@@ -226,7 +226,7 @@ export class Engine {
     const ours = chain ? await Promise.all((['bank', 'pot'] as Party[]).map((p) => chain.addressOf(this.s.code, p))) : [wallet];
     // From here to addMember nothing waits, so two people cannot take the same name. An example family is nobody: it takes another one.
     const members = this.s.ledger.members, same = members.find((m) => m.name.toLowerCase() === name.toLowerCase());
-    if (same && !same.example) throw new L.RuleError('NAME_TAKEN', 'That nickname is taken on this trip.');
+    if (same && !same.example) throw new L.RuleError('NAME_TAKEN', 'That nickname is taken here.');
     const member = this.id('m');
     this.s.bankFull = full ? this.d.now() : undefined;
     L.addMember(this.s.ledger, member, name, { goes });
@@ -240,7 +240,7 @@ export class Engine {
 
   async who(token: string | null): Promise<string> {
     const id = token ? this.s.tokens[await sha256(token)] : undefined;
-    if (!id) throw new L.RuleError('NO_MEMBER', 'You are not part of this trip.');
+    if (!id) throw new L.RuleError('NO_MEMBER', 'You are not part of this pot.');
     return id;
   }
 
@@ -324,11 +324,11 @@ export class Engine {
     const no = (code: string, text: string) => new L.RuleError(code, text);
     const loading = () => no('LOADING', 'Money is still on its way to a card. Try again in a moment.');
     const checking = () => no('CHECKING', 'We are still checking the last purchase. Try again in a moment.');
-    if (l.end) return no('SETTLED', 'This trip is settled.');
+    if (l.end) return no('SETTLED', 'This pot is settled.');
     switch (what) {
       case 'pay': case 'sign': return null;
       case 'seed': return !this.s.demo ? no('NO_DEMO', 'Only the trip of the demo has example families.') : l.members.some((m) => m.example) ? no('SEEDED', 'The example families are here already.') : null;
-      case 'take': return this.s.halted ? no('NO_CARD', 'Cards are switched off for this trip.') : L.noTake(l);
+      case 'take': return this.s.halted ? no('NO_CARD', 'Cards are switched off for this pot.') : L.noTake(l);
       case 'settle':
         if (this.s.receipts.some((r) => r.kind === 'pay' && r.state === 'sending')) return no('PAYING', 'A payment is still on its way into the pot. Try again in a moment.');
         return cards.some((w) => waiting(w.job)) ? loading() : cards.some((w) => waiting(w.question)) ? checking() : L.noSettle(l);
@@ -400,7 +400,7 @@ export class Engine {
     try { return await call(api); } catch (e) {
       if (e instanceof LiveModeError) {
         this.s.halted = true;
-        this.s.notice = 'The card service gave an answer we do not accept. The cards of this trip are off.';
+        this.s.notice = 'The card service gave an answer we do not accept. The cards of this pot are off.';
         for (const x of this.s.cards) { this.shut(x, 'gone'); if (x.locking) this.locked(x); }
       } else if (!(e instanceof VibedError)) this.shut(w, 'gone', 'The card service gave an answer we do not accept. This card is off.');
       else if (e.code === 'CARD_NOT_FOUND' && w.cardId) {

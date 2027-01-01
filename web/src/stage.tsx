@@ -45,7 +45,7 @@ const STEPS: Step[] = [
   { h: t('Mr Klein is still outside at the bus.'), p: t('He wants to pay for the bus without waiting for Ms Weber. So he takes a card too, another {card} from the pot.', { card: usd(CARD_PRICE) }), go: TAKE, on: 1, do: { do: 'take' }, done: hasCard(1) },
   { h: t('The bus costs {amount}.', { amount: usd(BUS.cents) }), p: t('Mr Klein does the same as Ms Weber: he fetches {amount} from the pot onto his card. The fee is {fee} here.', { amount: usd(BUS.cents), fee: fee(BUS) }), go: t('Fetch {amount} onto the card', { amount: usd(BUS.cents) }), on: 1, do: { do: 'load', cents: BUS.cents }, done: loaded(1, BUS) },
   { h: t('There is {amount} on Mr Klein’s card now.', { amount: usd(BUS.cents) }), p: t('He holds his phone to the card terminal in the bus.'), go: PAY, on: 1, do: { do: 'shop', ...BUS }, done: paid(1) },
-  { h: t('The bus is paid.'), p: t('Both have paid from the same pot. An outing or ice cream for everyone works just the same. The families see every payment.'), go: t('End the trip and pay back the rest'), do: { do: 'settle' }, done: (v) => v.settled },
+  { h: t('The bus is paid.'), p: t('Both have paid from the same pot. An outing or ice cream for everyone works just the same. The families see every payment.'), go: t('Close the pot and pay back the rest'), do: { do: 'settle' }, done: (v) => v.settled },
   { h: t('Every family gets {amount} back.', { amount: usd(BACK) }), p: t('Of their {each}, every family has spent {trip} on accommodation and bus, and {costs} on the two cards and the fees.', { each: usd(EACH), trip: usd(SPENT), costs: usd(COSTS) }), go: '' },
 ];
 const LAST = STEPS.length - 1;
@@ -103,7 +103,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   useEffect(() => { if (there) { setAsked(false); setSlow(false); setNote(null); sends.forEach((s) => s.clear()); setN(n + 1); setFurthest(n + 1); } }, [there]);
   const waiting = live && asked && !there;
   useEffect(() => { setSlow(false); if (!waiting) return; const id = setTimeout(() => setSlow(true), 12_000); return () => clearTimeout(id); }, [waiting, n]);
-  useEffect(() => { if (gone) { setAsked(false); setNote(t('This trip does not exist or has ended.')); } }, [gone]);
+  useEffect(() => { if (gone) { setAsked(false); setNote(t('This pot does not exist any more.')); } }, [gone]);
 
   const fly = (who: 0 | 1, cents: number) => {
     if (!pot.current || !cards[who].current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -197,7 +197,7 @@ function Scene({ view, before, glass, end, children }: { view: PageView; before?
       {view.settled && groups.map((g) => <p key={g.who[0].id} class="home"><span>{groups.length > 1 ? t('Back: {who}', { who: named(view, g.who) }) : t('Back')}</span><strong>{usd(g.cents)}</strong></p>)}
       <List view={view} before={before} />
       {view.cards.map((c) => { const text = view.settled ? afterwards(view, c) : cardNews(view, c); return text && <p key={c.id} class={`news ${c.frozen ? 'cold' : ''}`}>{text}</p>; })}
-      {has && !view.settled && apart && <div class="nowback"><b>{t('If the trip were over now, this would come back:')}</b><BackGroups view={view} /></div>}
+      {has && !view.settled && apart && <div class="nowback"><b>{t('If the pot were closed now, this would come back:')}</b><BackGroups view={view} /></div>}
       {has && !view.settled && <p class="quiet">{t('You see every payment. Only {names} can pay from the pot.', { names: list(going) })}</p>}
     </section>
   </div>;
@@ -212,8 +212,8 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
   const others = view.members.filter((m) => !m.example && !NAMES.includes(m.name)).map((m) => m.name), ending = useSend((a) => act(demo!.who[0], a));
   return <>
     <div class="tell">
-      <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This trip has ended.') : view.settled ? t('The trip is over.') : error && !ready ? t('It has not started yet.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
-        <p>{error ?? (view.settled ? (view.settling ? t('What was left is on its way back to the families. Do you want to try something else?') : t('What was left is back with the families. Do you want to try something else?')) : ready ? t('Take a card, fetch the money for a bill and pay it. Somebody is not part of it? Leave them out. When the trip is over, pay back the rest below the pot.') : t('One moment, then it is your turn.'))}</p></div>
+      <div aria-live="polite"><small>{t('Try it yourself')}</small><h2>{gone ? t('This pot is gone.') : view.settled ? t('The trip is over.') : error && !ready ? t('It has not started yet.') : ready ? t('Now you are Ms Weber and Mr Klein.') : t('The families are paying in.')}</h2>
+        <p>{error ?? (view.settled ? (view.settling ? t('What was left is on its way back to the families. Do you want to try something else?') : t('What was left is back with the families. Do you want to try something else?')) : ready ? t('Take a card, fetch the money for a bill and pay it. Somebody is not part of it? Leave them out. When everything is paid, pay back the rest below the pot.') : t('One moment, then it is your turn.'))}</p></div>
       <div class="go1">
         {error || gone || view.settled ? <button type="button" class="btn big hint" onClick={error && !demo ? start : onAgain}>{error && !demo ? t('Try again') : t('Start over')}</button> : null}
         <button type="button" class={`btn line ${error || gone || view.settled ? 'below' : ''}`} onClick={onStory}>{t('Show me again how it works')}</button>
@@ -232,7 +232,7 @@ function Free({ demo, setDemo, view, gone, onAgain, onStory }: Part & { onStory(
     </Scene>
     {ready && !view.settled && <div class="join">
       <h2>{t('Join with real phones')}</h2>
-      <p>{t('Scan a code with the camera of a phone. It then belongs to this trip, and everything you do shows up there and here.')}{others.length > 0 && <b> {t('{names} joined.', { names: list(others) })}</b>}</p>
+      <p>{t('Scan a code with the camera of a phone. It then shares this pot, and everything you do shows up there and here.')}{others.length > 0 && <b> {t('{names} joined.', { names: list(others) })}</b>}</p>
       <div class="invites"><FamilyInvite url={familyLink(demo!.code)} self={secondSelf(demo!.code)} /><CompanionInvite url={companionLink(demo!.code, demo!.key)} /></div>
     </div>}
   </>;

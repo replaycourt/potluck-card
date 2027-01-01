@@ -57,8 +57,8 @@ function ended(l: L.Ledger) {
 
 test('only companions may act; with everyonePays whoever has paid in may', () => {
   const l = trip([10000]);
-  assert.throws(() => L.take(l, 'm0', 'c0'), /Only the people who go along/);
-  assert.throws(() => L.mustAct(l, 'm0'), /Only the people who go along/);
+  assert.throws(() => L.take(l, 'm0', 'c0'), /Only the people who pay the bills/);
+  assert.throws(() => L.mustAct(l, 'm0'), /Only the people who pay the bills/);
   assert.throws(() => L.take(l, 'nobody', 'c0'), /not part/);
   L.take(l, 'g0', 'c0');
   assert.deepEqual([card(l).holder, card(l).status, l.pot, l.fees], ['g0', 'taken', 7990, 2010]);

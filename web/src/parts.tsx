@@ -186,7 +186,7 @@ export function leftover(view: TripView, card: PublicCard, me?: string): string 
   if (card.closed || !card.left) return null;
   const mine = card.holder === me, { name } = holderOf(view, card), { coming, held, own, others, back } = onCardAtEnd(view, card);
   return [
-    coming > 0 && (view.settled ? t('{amount} had not arrived on {of} card when the trip ended. It is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) }) : t('{amount} is still on its way to {of} card. If the trip ends before it arrives, it is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) })),
+    coming > 0 && (view.settled ? t('{amount} had not arrived on {of} card when the pot was closed. It is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) }) : t('{amount} is still on its way to {of} card. If the pot is closed before it arrives, it is lost for everyone.', { amount: usd(coming), of: mine ? t('your') : of(name) })),
     ...(!held ? [] : [ // what is the others' leaves nothing for the holder in the pot, so then there is no sum to tell
       mine ? t('{amount} is still on your card.', { amount: usd(held) }) : t('{amount} is still on {of} card.', { amount: usd(held), of: of(name) }),
       t('Money does not go back from a card into the pot.'),
@@ -229,6 +229,6 @@ export function Invite({ title, text, url, hidden, self, selfText }: { title: st
 }
 export const FamilyInvite = ({ url, self, everyone }: { url: string; self?: string; /** Friends: there is only this one link. */ everyone?: boolean }) => everyone
   ? <Invite title={t('Link for everyone')} text={t('Whoever has it pays in, sees everything and can then pay from the pot as well.')} url={url} self={self} selfText={t('Try it as somebody else')} />
-  : <Invite title={t('Link for the families')} text={t('Whoever has it pays in and sees every payment, but cannot spend anything.')} url={url} self={self} selfText={t('Try it yourself as a family')} />;
-export const CompanionInvite = ({ url }: { url: string }) => <Invite title={t('Link for those who go along')} text={t('Whoever has it can take a card and spend the money in the pot. Give it only to people who go along.')} url={url} hidden />;
+  : <Invite title={t('Link for paying in')} text={t('Whoever has it pays in and sees every payment, but cannot spend anything.')} url={url} self={self} selfText={t('Try paying in yourself')} />;
+export const CompanionInvite = ({ url }: { url: string }) => <Invite title={t('Link for those who pay the bills')} text={t('Whoever has it can take a card and spend the money in the pot. Give it only to people who are to pay for everyone.')} url={url} hidden />;
 

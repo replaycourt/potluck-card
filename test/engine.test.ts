@@ -247,7 +247,7 @@ test('somebody who only pays in cannot do anything a companion does, and it chan
   const all: Action[] = [{ do: 'take' }, { do: 'load', cents: 900 }, { do: 'shop', merchant: 'Bar', cents: 900 }, { do: 'freeze', card: id, on: true }, { do: 'freeze', card: id, on: false }, { do: 'lose', card: id }, { do: 'settle' }, { do: 'seed', families: 2, cents: 1000 }];
   for (const parent of [who[2], who[3]]) {
     assert.deepEqual(Object.entries(offered(e.view(), parent)).filter(([, yes]) => yes), [['pay', true]], 'the page offers nothing else');
-    for (const a of [...all, { do: 'nonsense' } as any, null as any]) await assert.rejects(e.act(parent, a), /Only the people who go along/, JSON.stringify(a));
+    for (const a of [...all, { do: 'nonsense' } as any, null as any]) await assert.rejects(e.act(parent, a), /Only the people who pay the bills/, JSON.stringify(a));
   }
   assert.equal(JSON.stringify(e.s), before);
   assert.equal(JSON.stringify(vibed.state), calls, 'and the card service was not asked');
@@ -566,7 +566,7 @@ test('a live answer ends the work with every card of the trip, wherever it comes
   const a = await setup({ vibed: made });
   assert.equal(made.calls.payForCard, 1);
   assert.equal(a.e.view().pot, 37990);
-  assert.match(a.e.view().notice!, /cards of this trip are off/);
+  assert.match(a.e.view().notice!, /cards of this pot are off/);
   assert.deepEqual([a.e.view().can.take, card(a.e).closed, card(a.e).can.load, a.e.view().back], [false, 'gone', false, 40000]);
   await assert.rejects(a.e.act(a.who[0], { do: 'load', cents: 1000 }), /do not have a card/);
   await assert.rejects(a.e.act(a.who[0], { do: 'take' }), /switched off/);
@@ -1948,7 +1948,7 @@ test('a phone that stayed silent once is not waited for again', async () => {
 test('the family of an ill child is left out of the museum, before it is paid', async () => {
   const { e, who, vibed, chain, idle, restart } = await setup({ pays: [0, 15000, 15000, 15000], parents: 3 }), [adler, kim, rivera, robin] = who;
   assert.equal(e.view().cards.length, 1); await e.act(adler, { do: 'load', cents: 6000 }); await idle(); const before = e.view().members.map((m) => m.left);
-  await assert.rejects(e.act(adler, { do: 'shop', merchant: 'Museum', cents: 6000, without: [kim, rivera, robin] }), /has to be part of it/); await assert.rejects(e.act(kim, { do: 'shop', merchant: 'Museum', cents: 6000, without: [rivera] }), /go along/);
+  await assert.rejects(e.act(adler, { do: 'shop', merchant: 'Museum', cents: 6000, without: [kim, rivera, robin] }), /has to be part of it/); await assert.rejects(e.act(kim, { do: 'shop', merchant: 'Museum', cents: 6000, without: [rivera] }), /pay the bills/);
   await e.act(adler, { do: 'shop', merchant: 'Museum', cents: 6000, without: [rivera, rivera, 'nobody', 7 as unknown as string] }); await idle();
   for (const x of [e, restart()]) {
     const v = x.view(), at = (id: string) => v.members.findIndex((m) => m.id === id); assert.deepEqual(v.entries.filter((b) => b.without).map((b) => [b.merchant, b.cents, b.fee, b.without]), [['Museum', -6000, -180, [rivera]]]);

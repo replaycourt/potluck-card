@@ -89,7 +89,7 @@ export class Trip extends DurableObject<Env> {
 
   private async remove(e: Engine) {
     await this.sweep(e);
-    for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'This trip has ended.');
+    for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'This pot is gone.');
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.deleteAlarm();
     // Only now: had deleting failed, the next alarm would still find the trip and try again.
@@ -118,7 +118,7 @@ export class Trip extends DurableObject<Env> {
       return created; // the only time that the server names the key by itself
     });
   }
-  private need(): Engine { if (!this.engine) throw new RuleError('NO_TRIP', 'This trip does not exist or has ended.'); return this.engine; }
+  private need(): Engine { if (!this.engine) throw new RuleError('NO_TRIP', 'This pot does not exist any more.'); return this.engine; }
   async view() { return answer(async () => this.need().view()); }
   async join(name: unknown, key: unknown, wallet: unknown) { return answer(() => this.need().join(name, key, walletAddress(wallet))); }
   async act(token: string | null, action: Action) {
@@ -138,8 +138,8 @@ export class Trip extends DurableObject<Env> {
   }
 
   override async fetch(_request: Request): Promise<Response> {
-    if (!this.engine) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');
-    if (this.ctx.getWebSockets().length >= 100) return fail(429, 'FULL', 'Too many open screens on this trip.');
+    if (!this.engine) return fail(404, 'NO_TRIP', 'This pot does not exist any more.');
+    if (this.ctx.getWebSockets().length >= 100) return fail(429, 'FULL', 'Too many open screens on this pot.');
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     server.send(JSON.stringify(this.engine.view()));
@@ -197,14 +197,14 @@ export default {
       if (!input) return fail(400, 'BAD_JSON', 'Bad body.');
       const ip = await hash(household(request.headers.get('cf-connecting-ip') ?? 'local'));
       const door = (name: string, limit: number, windowMs: number) => (count: boolean) => env.DOOR.get(env.DOOR.idFromName(name)).pass(limit, windowMs, count), came = await through(true, door(ip, 40, HOUR), door('everyone', 90, 10 * 60_000));
-      if (came === 'own') return fail(429, 'BUSY', 'A lot of trips were started from here in the last hour. Try again a little later.'); // a whole office or a mobile network may stand behind one address
-      if (came === 'all') return fail(429, 'BUSY', 'A lot of trips are starting right now. Try again in a few minutes.');
+      if (came === 'own') return fail(429, 'BUSY', 'A lot of pots were started from here in the last hour. Try again a little later.'); // a whole office or a mobile network may stand behind one address
+      if (came === 'all') return fail(429, 'BUSY', 'A lot of pots are starting right now. Try again in a few minutes.');
       const code = newCode();
       return env.TRIP.get(env.TRIP.idFromName(code)).create(code, input, ip);
     }
 
     const code = (path[2] ?? '').toUpperCase();
-    if (!TRIP_CODE.test(code)) return fail(404, 'NO_TRIP', 'This trip does not exist or has ended.');
+    if (!TRIP_CODE.test(code)) return fail(404, 'NO_TRIP', 'This pot does not exist any more.');
     const trip = env.TRIP.get(env.TRIP.idFromName(code));
     const verb = path[3];
     if (!verb && request.method === 'GET') return trip.view();

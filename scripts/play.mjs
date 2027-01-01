@@ -64,7 +64,7 @@ try {
   await page.locator('.join').waitFor(); await shot('free-1-start');
   await tap(weber, 'I take a card', 'Ich nehme eine Karte'); await tap(weber, 'Museum', 'Museum');
   const sum = weber.locator('.money input'), example = await sum.inputValue(); // an example, until somebody types: then what they typed stays
-  await sum.fill('50'); await tap(weber, 'Museum', 'Museum'); if (await sum.inputValue() !== '50') errors.push(`50 became ${await sum.inputValue()}`); await sum.fill('4000'); await weber.getByText(say('somebody can join with the link for the families', 'kann jemand mit dem Link für die Familien dazukommen')).waitFor(); await sum.fill(example);
+  await sum.fill('50'); await tap(weber, 'Museum', 'Museum'); if (await sum.inputValue() !== '50') errors.push(`50 became ${await sum.inputValue()}`); await sum.fill('4000'); await weber.getByText(say('somebody can join with the link for the families', 'kann jemand mit dem Link zum Einzahlen dazukommen')).waitFor(); await sum.fill(example);
   // One family is not part of it: a tap takes them out, and all the others stay in.
   const without = say('without Emil', 'ohne Emil'), who = weber.locator('.who'), families = page.locator('.phone1').last(), says = async (where, what) => { const text = (await where.innerText()).replace(/\s+/g, ' '); for (const x of what) if (!text.includes(x)) errors.push(`"${x}" is missing in: ${text}`); };
   await who.locator('summary').click(); await who.locator('.names label').nth(1).click(); await who.locator('summary').click(); await says(who.locator('summary'), [without]);
@@ -75,7 +75,7 @@ try {
   await tap(klein, 'Unfreeze the card', 'Karte entsperren'); await tap(weber, /^Pay \$144 now/, /^Jetzt 144\s\$ bezahlen/); await weber.getByText(say('Paid: $144', /Bezahlt: 144/)).waitFor(); await shot('free-4-paid');
   await says(families.locator('.list'), [without]); await says(families.locator('.nowback'), [say('23 families', '23 Familien'), 'Emil']);
   await tap(klein, 'I take a card', 'Ich nehme eine Karte'); // and never uses it: its price comes back, and the page says why it is more than there is in the pot
-  const pot = page.locator('.pot1'); await tap(pot, 'End the trip', 'Fahrt beenden'); await pot.locator('.settle').getByText(say(/Klein’s card was never used/, /Kleins Karte wurde nie benutzt/)).waitFor();
+  const pot = page.locator('.pot1'); await tap(pot, 'Close the pot', 'Topf auflösen'); await pot.locator('.settle').getByText(say(/Klein’s card was never used/, /Kleins Karte wurde nie benutzt/)).waitFor();
   await pot.locator('.settle .btn.big').click(); await families.locator('.home').first().waitFor(); await shot('free-5-over');
   const back = (await families.locator('.home').allInnerTexts()).map((x) => [x.replace(/\s+/g, ' '), Number(x.match(/(\d+)[.,](\d\d)/)?.slice(1).join(''))]); // who was not part of it gets their part of the bill more: $144 and its fee, by 23
   if (back.length !== 2 || !back[0][0].includes('23 ') || !back[1][0].includes('Emil') || Math.abs(back[1][1] - back[0][1] - 14832 / 23) > 5) errors.push(`back: ${JSON.stringify(back)}`);
