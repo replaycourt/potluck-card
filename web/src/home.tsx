@@ -106,21 +106,19 @@ const Phones = () => <section class="phones"><div class="wrap">
   </div>
 </div></section>;
 
-const Line = ({ cents, what, small }: { cents: number; what: string; small?: string }) => <tr><td class="num">{exact(cents)}</td><th scope="row">{what}{small && <small>{small}</small>}</th></tr>;
+const Line = ({ cents, what, small }: { cents: number; what: string; small?: string }) => <div><dt>{what}{small && <small>{small}</small>}</dt><dd class="num">{exact(cents)}</dd></div>;
 
 const Costs = () => <section class="costs-of-one" id="costs"><div class="wrap">
   <div>
     <h2>{t('Where {amount} goes.', { amount: usd(EACH) })}</h2>
     <p class="lead">{t('The statement for one family, when the trip is over.')}</p>
   </div>
-  <table class="statement">
-    <tbody>
-      <Line cents={SPENT} what={t('Accommodation and bus')} />
-      <Line cents={COSTS} what={t('Cards and fees')} small={t('A card costs {card} once. Moving the amount of a bill onto the card costs {percent}%.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT })} />
-      <Line cents={BACK} what={t('Back to the family')} />
-    </tbody>
-    <tfoot><Line cents={EACH} what={t('Paid in')} /></tfoot>
-  </table>
+  <dl class="statement">
+    <Line cents={SPENT} what={t('Accommodation and bus')} />
+    <Line cents={COSTS} what={t('Cards and fees')} small={t('A card costs {card} once. Moving the amount of a bill onto the card costs {percent}%.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT })} />
+    <Line cents={BACK} what={t('Back to the family')} />
+    <Line cents={EACH} what={t('Paid in')} />
+  </dl>
 </div></section>;
 
 const Questions = () => <section class="questions" id="questions"><div class="wrap">
