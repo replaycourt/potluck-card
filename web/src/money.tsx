@@ -3,7 +3,10 @@
 import type { ComponentChildren } from 'preact';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { BACK, COMPANIONS, COSTS, EACH, FAMILIES, ONE_CARD_COSTS, SPENT, WHOLE_COSTS } from '../../src/core/example.ts';
-import { t, usd } from './i18n.ts';
+import { lang, t, usd } from './i18n.ts';
+
+/** What Stripe takes for a card in the United States, in percent and cents. Looked up in January 2027. */
+const BY_CARD = { percent: 2.9, fixed: 30 }, number = (n: number) => String(n).replace('.', lang === 'de' ? ',' : '.');
 
 const Part = ({ kind, text, cents }: { kind: 'trip' | 'costs' | 'back'; text: string; cents: number }) => <div><span><i class={`dot ${kind}`} />{text}</span><span>{usd(cents)}</span></div>;
 
@@ -28,16 +31,26 @@ const Step = ({ n, built, children }: { n: number; built?: boolean; children: Co
 
 const WayIn = () => <article class="sheet">
   <h3>{t('How would families pay in with real money?')}</h3>
-  <p>{t('In this demo you pay with a test card, or with one tap. With real money it is meant to go like this:')}</p>
+  <p>{t('In this demo you pay with a test card, or with test USDC. With real money and a bank card it is meant to go like this:')}</p>
   <ol class="way">
     <Step n={1} built>{t('The family pays by bank card.')}</Step>
     <Step n={2}>{t('A payment service changes that into digital dollars, called USDC. It asks the family once for details such as name and address, and its fee comes on top.')}</Step>
     <Step n={3} built>{t('The digital dollars arrive in the pot, and everybody sees it.')}</Step>
   </ol>
-  <p class="how">{t('Step 2 is not built yet: here the demo puts the same amount of test money into the pot. What is left goes back onto the card at the end. So nobody can use this with real money yet.')}</p>
+  <p class="how">{t('Step 2 is not built yet: here the demo puts the same amount of test money into the pot. What is left goes back onto the card at the end. Who pays with USDC does not need step 2: theirs are digital dollars already. Nobody can use this with real money yet.')}</p>
+</article>;
+
+const Fees = () => <article class="sheet">
+  <h3>{t('What would paying in cost with real money?')}</h3>
+  <p>{t('For a part of {each}:', { each: usd(EACH) })}</p>
+  <dl class="tally fees">
+    <div><dt>{t('By bank card')}<small>{t('{percent}% and {fixed} each time, to the payment service', { percent: number(BY_CARD.percent), fixed: usd(BY_CARD.fixed) })}</small></dt><dd>{usd(Math.round((EACH * BY_CARD.percent) / 100) + BY_CARD.fixed)}</dd></div>
+    <div><dt>{t('With USDC')}<small>{t('to the network that moves the money')}</small></dt><dd>{t('under a cent')}</dd></div>
+  </dl>
+  <p class="how">{t('Whoever pays in bears that on top of their part, so that the whole part arrives in the pot. The costs of the cards above stay the same. Prices of Stripe for the United States and of the Solana network, in January 2027. In this demo nobody is charged anything.')}</p>
 </article>;
 
 export const Money = () => <section class="money-in" aria-labelledby="money-in">
   <h2 id="money-in">{t('What it costs, and how the money gets in')}</h2>
-  <div class="sheets"><Costs /><WayIn /></div>
+  <div class="sheets"><Costs /><WayIn /><Fees /></div>
 </section>;

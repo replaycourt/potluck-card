@@ -8,7 +8,7 @@ import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
 import { afterwards, BackGroups, Who, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
 import { ontoCard, areFamilies, billAgain, type Typed, heldUp, rounding, sharedBy, backGroups, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
-import { tappedPayIn, tookBack } from './wallet.ts';
+import { ownAddress, tappedPayIn, tookBack } from './wallet.ts';
 
 type Send = (action: Action) => Promise<unknown>;
 
@@ -181,6 +181,21 @@ function ByCard({ cents, busy, onPay, onBack }: { cents: number; busy: boolean; 
   </div>;
 }
 
+/** Paying in with digital dollars: from a test wallet that this phone keeps. Only here the page says what USDC is. */
+function ByUsdc({ cents, busy, onPay, onBack }: { cents: number; busy: boolean; onPay(): void; onBack(): void }) {
+  const [address, setAddress] = useState<string | null>(null), amount = plain(cents);
+  useEffect(() => { ownAddress().then(setAddress); }, []);
+  return <div class="bankcard">
+    <h2>{t('Pay with USDC')}</h2>
+    <p class="note">{t('USDC are digital dollars: one USDC is meant to be worth one dollar at any time. People keep them in a wallet on their phone.')}</p>
+    <dl><div><dt>{t('From the test wallet')}</dt><dd>{address ?? t('of this phone')}</dd></div><div><dt>{t('Amount')}</dt><dd>{amount} USDC</dd></div><div><dt>{t('Network')}</dt><dd>{t('Solana, test network')}</dd></div></dl>
+    <button type="button" class="btn big" disabled={busy} onClick={onPay}>{t('Pay {amount} USDC now', { amount })}</button>
+    <button type="button" class="btn line" onClick={onBack}>{t('Back')}</button>
+    <p class="note">{t('The demo made this wallet for you and fills it with test dollars when you pay. They are worth nothing, and no wallet of your own is touched. What is left at the end comes back into it.')}</p>
+    <p class="note">{t('For experts: Circle’s test USDC on Solana devnet. It is a real transfer there, but only of a ten-thousandth of the amount, because test dollars are scarce.')}</p>
+  </div>;
+}
+
 /** Money that a payment service took after all and could not give back: said until the trip is deleted, whatever was paid since. */
 function Stuck({ view, me }: { view: TripView; me: PublicMember }) {
   const cents = ontoCard(view, me.id).stuck;
@@ -188,31 +203,34 @@ function Stuck({ view, me }: { view: TripView; me: PublicMember }) {
 }
 
 function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Send }) {
-  const on = useSend(send), room = MAX_PAY - me.paid, [open, setOpen] = useState(false), [text, setText] = useState(''), [card, setCard] = useState(false);
+  const on = useSend(send), room = MAX_PAY - me.paid, [open, setOpen] = useState(false), [text, setText] = useState(''), [way, setWay] = useState<'card' | 'usdc' | null>(null), usdc = view.chain === 'devnet';
   const mine = view.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === me.id), last = mine.at(-1), sending = last?.state === 'sending';
   const first = !me.paid && !me.goes, typed = readAmount(text), cents = open ? typed : Math.min(view.suggested, room), ok = cents !== null && cents >= 100 && cents <= room;
   // Who has nothing left, or never paid in, first shares what was paid before.
   const has = view.members.reduce((s, m) => s + m.left, 0), sofar = (first || open) && ok && !me.left && has < paidIn(view) ? partSoFar(view, has, me.id, cents) : 0;
   const own = ownCard(view, me.id), kept = own ? onCardAtEnd(view, own).own : 0;
   const others = view.cards.reduce((s, c) => s + (c.closed ? 0 : c.owes), 0), holding = view.cards.filter((c) => !c.closed && c.owes > 0).length; // what the others would lose if the trip ended now
-  const pay = async () => { tappedPayIn(view.code, cents!); if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } else tookBack(view.code, cents!); };
-  const payByCard = async () => { if (await on.run({ do: 'pay', cents: cents!, by: 'card' })) { setOpen(false); setText(''); } setCard(false); };
+  const pay = async () => { tappedPayIn(view.code, cents!); if (await on.run({ do: 'pay', cents: cents! })) { setOpen(false); setText(''); } else tookBack(view.code, cents!); setWay(null); };
+  const payByCard = async () => { if (await on.run({ do: 'pay', cents: cents!, by: 'card' })) { setOpen(false); setText(''); } setWay(null); };
   return <section class="payin">
     <Stuck view={view} me={me} />
     {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={mine.findLast((r) => r.state === 'confirmed' || r.state === 'offline')} />}</p>}
     {!sending && last?.by && (last.state === 'confirmed' || last.state === 'offline') && <p class="note">{t('Paid with a test card.')}</p>}
-    {!sending && last?.own && last.state === 'confirmed' && <p class="note">{t('For experts: this phone signed it with a key that only this phone has.')}</p>}
+    {!sending && last?.signature && !last.by && <p class="note">{last.own ? t('Paid with USDC from the test wallet of this phone. It signed the payment with a key that only this phone has.') : t('Paid with USDC from a test wallet that the demo keeps for you.')}</p>}
     {sending ? <p class="news fresh" role="status">{t('Your {amount} is on its way into the pot.', { amount: usd(last!.cents) })}</p>
       : !offered(view, me.id).pay || room < 100 ? null
-      : card && ok ? <ByCard cents={cents} busy={on.busy} onPay={payByCard} onBack={() => setCard(false)} />
+      : way === 'card' && ok ? <ByCard cents={cents} busy={on.busy} onPay={payByCard} onBack={() => setWay(null)} />
+      : way === 'usdc' && ok ? <ByUsdc cents={cents} busy={on.busy} onPay={pay} onBack={() => setWay(null)} />
       : <>
         {last?.state === 'refused' && <p class="news" role="status">{t('The payment by bank card did not work. Nothing was paid.')}</p>}
         {last?.state === 'unclear' && <p class="news" role="status">{t('The payment service does not answer, so nothing went into the pot. If it did take {amount} from the card, that goes back onto it by itself.', { amount: usd(last.cents) })}</p>}
         {first && <h2>{t('Pay in your part')}</h2>}
         {open && <Money id="payin" label={t('How much do you pay in?')} value={text} onInput={setText} />}
         {open && text.trim() !== '' && !ok && <p class="note">{typed === null ? t('Please type an amount, such as 25 or 25.50.') : typed < 100 ? t('Chip in at least $1.') : t('At most $500 per person in this demo.')}</p>}
-        {(first || open) && view.bank && <button type="button" class="btn big" disabled={on.busy || !ok} onClick={() => setCard(true)}>{ok ? t('Pay {amount} by bank card', { amount: usd(cents) }) : t('Pay by bank card')}</button>}
-        {(first || open) && <button type="button" class={`btn ${view.bank ? 'soft' : 'big'}`} disabled={on.busy || !ok} onClick={pay}>{view.bank ? t('Try it without a card') : ok ? t('Pay in {amount} of test money', { amount: usd(cents) }) : t('Pay in')}</button>}
+        {(first || open) && view.bank && <button type="button" class="btn big" disabled={on.busy || !ok} onClick={() => setWay('card')}>{ok ? t('Pay {amount} by bank card', { amount: usd(cents) }) : t('Pay by bank card')}</button>}
+        {(first || open) && (usdc
+          ? <button type="button" class={`btn ${view.bank ? 'soft' : 'big'}`} disabled={on.busy || !ok} onClick={() => setWay('usdc')}>{t('Pay with USDC (digital dollars)')}</button>
+          : <button type="button" class={`btn ${view.bank ? 'soft' : 'big'}`} disabled={on.busy || !ok} onClick={pay}>{view.bank ? t('Try it without a card') : ok ? t('Pay in {amount} of test money', { amount: usd(cents) }) : t('Pay in')}</button>)}
         {sofar > 0 && <p class="note">{t('{amount} of that goes to what has been paid so far.', { amount: usd(sofar) })}</p>}
         {first && <p class="note">{t('The pot also pays the costs: {card} for each card, and {percent}% when money is fetched. What is left at the end comes back to you.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT })}</p>}
         <button type="button" class="btn line" onClick={() => { setOpen(!open); setText(''); }}>{open ? t('Not now') : first ? t('Another amount') : me.paid ? t('Pay in more') : t('Pay something in myself')}</button>
@@ -237,6 +255,7 @@ function Back({ view, me }: { view: TripView; me: PublicMember }) {
     {onto.sending > 0 && <p class="note">{t('{amount} of that is on its way back onto the bank card.', { amount: usd(onto.sending) })}</p>}
     {onto.offline > 0 && <p class="note">{t('{amount} of that did not get back onto the bank card. It was test money.', { amount: usd(onto.offline) })}</p>}
     <Stuck view={view} me={me} />
+    {receipt?.state === 'confirmed' && view.receipts.some((r) => r.kind === 'pay' && r.own && r.members?.[0] === me.id) && <p class="note">{t('{amount} of that is back in the test wallet of this phone, in USDC.', { amount: usd(receipt.cents) })}</p>}
     {(receipt || !onto.any) && <ReceiptLink receipt={receipt} />}
   </section>;
 }

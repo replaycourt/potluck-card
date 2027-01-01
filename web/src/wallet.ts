@@ -26,6 +26,9 @@ const own = () => kept ??= (async () => {
 /** The public half, for joining a trip. Nobody waits long for it. */
 export const ownKey = async (): Promise<string | undefined> => { const k = await Promise.race([own(), new Promise<null>((r) => setTimeout(() => r(null), 1500))]); return k ? toBase64(k.raw.buffer) : undefined; };
 
+/** What this browser shows of its address: enough to know it again, too little to send anything there. In the real network the same address would lead to money that nobody can move. */
+export const ownAddress = async (): Promise<string | null> => { const k = await own(), a = k && base58(k.raw); return a && `${a.slice(0, 4)} … ${a.slice(-4)}`; };
+
 const signing = new Signing(async () => { const k = await own(); return k && base58(k.raw); }, async (message) => toBase64(await crypto.subtle.sign({ name: 'Ed25519' }, (await own())!.pair.privateKey, message)));
 export const tappedPayIn = (trip: string, cents: number) => signing.tap(trip, cents);
 export const tookBack = (trip: string, cents: number) => { signing.untap(trip, cents); };
