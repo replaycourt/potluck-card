@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { choose, lang, page, t } from './i18n.ts';
 import { MarkOnDark } from './card.tsx';
+import { inOther } from './self.ts';
 import sailsBlock from './pictures/sails-block.svg';
 import sailsRow from './pictures/sails-row.svg';
 
@@ -10,8 +11,6 @@ const at = location.pathname.replace(/\/$/, '') || '/', here = (path: string) =>
 /** A place on the start page: there it only scrolls. */
 const place = (id: string) => (at === '/' ? `#${id}` : `${page('/')}#${id}`);
 
-/** This address in the other language. What else stands in it stays. */
-const inOther = () => { const q = new URLSearchParams(location.search); q.set('lang', lang === 'de' ? 'en' : 'de'); return `?${q}${location.hash}`; };
 /** Reloads the page in the other language; it stays that way on this device. */
 export const Switch = () => <a class="lang" onClick={() => choose(lang === 'de' ? 'en' : 'de')} href={inOther()} hreflang={lang === 'de' ? 'en' : 'de'} lang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
 

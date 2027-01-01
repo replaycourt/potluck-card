@@ -3,11 +3,12 @@ import type { ComponentChildren } from 'preact';
 import { BACK, BUS, COSTS, EACH, FAMILIES, HOTEL, SPENT, COMPANIONS, TRIP } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT, loadFee, ownCard } from '../../src/core/ledger.ts';
 import type { Action, Entry, PublicMember, TripView } from '../../src/core/protocol.ts';
-import { act, ApiFailure, companionLink, familyLink, secondSelf, startDemo, useTrip, type Demo, type PageView } from './api.ts';
+import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo, type PageView } from './api.ts';
 import { list, of, t, usd } from './i18n.ts';
 import { afterwards, Amount, BackGroups, named, cardNews, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
 import { Companion, OtherCard, Problem, Settle, useSend } from './phone.tsx';
 import { backGroups, unsentBack } from './reading.ts';
+import { secondSelf } from './self.ts';
 
 /** Ms Weber and Mr Klein, in the language of the page. */
 const NAMES = COMPANIONS.map((name) => t(name));

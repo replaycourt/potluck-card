@@ -5,7 +5,7 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { EACH, TRIP } from '../../src/core/example.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
-import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, second, secondSelf, useTrip } from './api.ts';
+import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
 import { list, page, t, usd } from './i18n.ts';
 import { CardParts } from './card.tsx';
 import { Home } from './home.tsx';
@@ -13,6 +13,7 @@ import { CompanionInvite, FamilyInvite } from './parts.tsx';
 import { Phone } from './phone.tsx';
 import { Real } from './real.tsx';
 import { tripIn } from './reading.ts';
+import { second, secondSelf } from './self.ts';
 import { Shell, Start, Switch } from './site.tsx';
 import { Stage } from './stage.tsx';
 import { Why } from './why.tsx';
@@ -98,7 +99,7 @@ function TripPage({ code }: { code: string }) {
     <header class="strip"><div><h1>{view.name}</h1><p>{me.name}</p></div>{!view.settled && <button type="button" aria-expanded={open} onClick={() => setInviting(!open)}>{open ? t('Done') : t('Invite')}</button>}</header>
     <main class="screen">
       {!online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
-      {open && <div class="invites"><FamilyInvite url={familyLink(code)} self={second ? undefined : secondSelf(code)} everyone={everyone} />{!everyone && who.key && <CompanionInvite url={companionLink(code, who.key)} />}</div>}
+      {open && <div class="invites"><FamilyInvite url={familyLink(code)} self={!second && (me.goes || everyone) ? secondSelf(code) : undefined} everyone={everyone} />{!everyone && who.key && <CompanionInvite url={companionLink(code, who.key)} />}</div>}
       <Phone view={view} me={me} send={(a) => act(who, a)} />
       <footer>{view.engine === 'local' && <p class="note">{t('The cards here are imitations. The card service is not part of it right now.')}</p>}<Switch /></footer>
     </main>

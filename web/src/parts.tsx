@@ -223,7 +223,7 @@ export function Invite({ title, text, url, hidden, self, selfText }: { title: st
         <button type="button" class="btn soft" onClick={copy}>{copied ? t('Copied') : t('Copy the link')}</button>
         {'share' in navigator && <button type="button" class="btn soft" onClick={() => navigator.share({ title: 'Potluck Card', url }).catch(() => {})}>{t('Send')}</button>}
       </div>
-      {self && <a class="btn line self" href={self} target="_blank" rel="noopener">{selfText}</a>}
+      {self && <a class="btn line" href={self} target="_blank" rel="noopener">{selfText}</a>}
     </div>
   </section>;
 }
