@@ -7,6 +7,9 @@ import frost from './frost.svg';
 /** The sign of the page, in its head and on the card. */
 export const Mark = () => <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="#fff" /><path d="M5 14h22v9a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z" fill="#86B86B" /><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="none" stroke="#10302B" stroke-width="3" stroke-linecap="round" /></svg>;
 
+/** The same on the dark green of the head and the foot. */
+export const MarkOnDark = () => <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 14h22v9a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z" fill="#86B86B" /><path d="M5 4v19a5 5 0 0 0 5 5h12a5 5 0 0 0 5-5V4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" /></svg>;
+
 /** Drawings that all cards share. Stands once on every page. */
 export const CardParts = () => <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs><linearGradient id="pc-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F8E8B6"/><stop offset=".32" stop-color="#DDBB62"/><stop offset=".55" stop-color="#F3DD9C"/><stop offset=".8" stop-color="#C49A3C"/><stop offset="1" stop-color="#E7C878"/></linearGradient><linearGradient id="pc-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="pc-down" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#pc-fade)"/></mask></defs>
@@ -22,17 +25,22 @@ export type CardLook = 'empty' | 'loaded' | 'frozen';
 const Art = ({ look }: { look: CardLook }) => <svg class={`pc-art v-${look}`} viewBox="0 0 856 540" preserveAspectRatio="none" aria-hidden="true"><rect width="856" height="250" style="fill:var(--sky2)"/><rect width="856" height="250" style="fill:var(--sky1)" mask="url(#pc-down)"/><circle cx="560" cy="238" r="172" style="fill:var(--glow)" opacity=".55"/><circle class="ed" cx="560" cy="238" r="122" style="fill:var(--sun)"/><path class="ed" d="M650 244C690 196 716 190 742 158C770 128 800 138 822 116C838 104 856 104 870 98V244Z" style="fill:var(--far)"/><path class="ed" d="M744 246C770 214 800 212 822 186C838 172 856 170 870 166V246Z" style="fill:var(--near)"/><path class="ed" d="M-10 244V206C40 196 70 214 120 216C170 220 200 236 250 244Z" style="fill:var(--far)"/><rect y="240" width="856" height="220" style="fill:var(--sea2)"/><rect y="240" width="856" height="200" style="fill:var(--sea1)" mask="url(#pc-down)"/><g style="fill:var(--sun)" opacity=".8"><rect x="470" y="250" width="180" height="5" rx="2.500"/><rect x="500" y="264" width="132" height="5" rx="2.500"/><rect x="484" y="280" width="104" height="5" rx="2.500"/><rect x="540" y="296" width="74" height="5" rx="2.500"/><rect x="516" y="313" width="52" height="5" rx="2.500"/></g><g class="pc-sails ed"><use href="#pc-sail" class="pc-s1" transform="translate(238 248) scale(0.6)"/><use href="#pc-sail" class="pc-s2" transform="translate(288 253) scale(0.6)"/><use href="#pc-sail" class="pc-s1" transform="translate(344 249) scale(0.6)"/><use href="#pc-sail" class="pc-s3" transform="translate(384 252) scale(0.6)"/><use href="#pc-sail" class="pc-s4" transform="translate(435 247) scale(0.6)"/><use href="#pc-sail" class="pc-s1" transform="translate(493 251) scale(0.6)"/><use href="#pc-sail" class="pc-s2" transform="translate(541 247) scale(0.6)"/><use href="#pc-sail" class="pc-s3" transform="translate(221 272) scale(0.82)"/><use href="#pc-sail" class="pc-s1" transform="translate(285 277) scale(0.82)"/><use href="#pc-sail" class="pc-s2" transform="translate(336 273) scale(0.82)"/><use href="#pc-sail" class="pc-s4" transform="translate(399 273) scale(0.82)"/><use href="#pc-sail" class="pc-s1" transform="translate(456 274) scale(0.82)"/><use href="#pc-sail" class="pc-s2" transform="translate(506 274) scale(0.82)"/><use href="#pc-sail" class="pc-s1" transform="translate(241 302) scale(1.02)"/><use href="#pc-sail" class="pc-s3" transform="translate(296 303) scale(1.02)"/><use href="#pc-sail" class="pc-s4" transform="translate(360 305) scale(1.02)"/><use href="#pc-sail" class="pc-s1" transform="translate(417 302) scale(1.02)"/><use href="#pc-sail" class="pc-s2" transform="translate(477 298) scale(1.02)"/><use href="#pc-sail" class="pc-s3" transform="translate(527 302) scale(1.02)"/><use href="#pc-sail" class="pc-s1" transform="translate(227 332) scale(1.26)"/><use href="#pc-sail" class="pc-s2" transform="translate(286 332) scale(1.26)"/><use href="#pc-sail" class="pc-s4" transform="translate(364 334) scale(1.26)"/><use href="#pc-sail" class="pc-s1" transform="translate(428 329) scale(1.26)"/><use href="#pc-sail" class="pc-s2" transform="translate(494 329) scale(1.26)"/></g><path class="ed" d="M-10 340C120 342 250 384 430 382S720 356 870 346V560H-10Z" style="fill:var(--road)"/><path d="M-10 357C120 359 250 401 430 399S720 373 870 363" fill="none" style="stroke:var(--line)" stroke-width="5" stroke-dasharray="26 20"/><path class="ed" d="M-10 373C120 375 250 417 430 415S720 390 870 380V560H-10Z" style="fill:var(--hill)"/><g transform="translate(574 266) rotate(-4) scale(1.180)"><path d="M6 90H214" stroke="#000" stroke-opacity=".28" stroke-width="7" stroke-linecap="round"/><path class="ed" d="M10 14Q12 4 24 4H180Q194 4 199 16L209 52Q211 58 211 64V74Q211 82 203 82H10Q2 82 2 74V24Q2 18 10 14Z" style="fill:var(--bus)"/><path d="M9 14Q12 4 24 4H180Q192 4 197 12Z" style="fill:var(--roof)"/><path d="M2 60H210.500Q211 62 211 66H2Z" style="fill:var(--band)"/><path class="ed" d="M16 20H166V48H16Q11 48 11 43V25Q11 20 16 20ZM174 20H189Q193 20 195 25L202 48H174Z" style="fill:var(--win)"/><path d="M49 20V48M88 20V48M127 20V48" style="stroke:var(--bus)" stroke-width="4"/><path d="M22 48L36 20H43L29 48ZM98 48L112 20H122L108 48Z" fill="#fff" opacity=".2"/><g style="fill:var(--hill)"><circle cx="46" cy="82" r="14"/><circle cx="162" cy="82" r="14"/></g><g style="fill:var(--roof)"><circle cx="46" cy="82" r="5.500"/><circle cx="162" cy="82" r="5.500"/><rect x="202" y="69" width="9" height="6" rx="3"/></g></g></svg>;
 const Sign = ({ of }: { of: string }) => <svg aria-hidden="true"><use href={`#pc-${of}`} /></svg>;
 
+const Face = ({ look, holder, last4 }: { look: CardLook; holder: string; last4?: string }) => <div class="pc-face">
+    <Art look="empty" /><Art look="loaded" />{look === 'frozen' && <><Art look={look} /><img class="pc-frost" src={frost} alt="" /></>}
+    <p class="pc-brand"><Mark />Potluck Card</p>
+    <p class="pc-test">{t('TEST CARD')} <Sign of="waves" /></p>
+    <svg class="pc-chip" aria-hidden="true"><use href="#pc-chip" /></svg>
+    <p class="pc-number" aria-hidden="true">•••• •••• •••• {last4 ?? '••••'}</p>
+    <p class="pc-holder">{holder.toUpperCase()}</p>
+    <i class="pc-light" />
+  </div>;
+
+/** The card without the slip that says what is on it: a picture on the start page. */
+export const CardFace = ({ label, ...face }: { look: CardLook; holder: string; last4: string; /** Read out instead of the drawing. */ label: string }) => <div class={`pc is-${face.look} v-${face.look}`} role="img" aria-label={label}><Face {...face} /></div>;
+
 export function Card({ look, amount, holder, last4, label, children, box }: { look: CardLook; amount: string; holder: string; last4?: string; /** Read out instead of the drawing. */ label: string; /** The word on the slip. */ children: ComponentChildren; box?: Ref<HTMLDivElement> }) {
   return <div ref={box} class={`pc is-${look} v-${look} ${amount.length > 7 ? 'is-long' : ''}`} role="img" aria-label={label}>
-    <div class="pc-face">
-      <Art look="empty" /><Art look="loaded" />{look === 'frozen' && <><Art look={look} /><img class="pc-frost" src={frost} alt="" /></>}
-      <p class="pc-brand"><Mark />Potluck Card</p>
-      <p class="pc-test">{t('TEST CARD')} <Sign of="waves" /></p>
-      <svg class="pc-chip" aria-hidden="true"><use href="#pc-chip" /></svg>
-      <p class="pc-number" aria-hidden="true">•••• •••• •••• {last4 ?? '••••'}</p>
-      <p class="pc-holder">{holder.toUpperCase()}</p>
-      <i class="pc-light" />
-    </div>
+    <Face look={look} holder={holder} last4={last4} />
     <div class="pc-slip"><p class="pc-balance">{amount}</p><p class="pc-state"><Sign of={look} /><span>{children}</span></p></div>
   </div>;
 }

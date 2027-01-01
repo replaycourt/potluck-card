@@ -1,67 +1,25 @@
-import '@fontsource-variable/parkinsans/index.css';
 import './style.css';
+import './site.css';
 import './card.css';
-import { render, type ComponentChildren } from 'preact';
+import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { EACH, FAMILIES, TRIP } from '../../src/core/example.ts';
-import { Money } from './money.tsx';
-import { CARD_PRICE, LOAD_FEE_PERCENT, MAX_PAY, MIN_FIRST_LOAD, MIN_LOAD } from '../../src/core/ledger.ts';
+import { EACH, TRIP } from '../../src/core/example.ts';
 import { NAME_MAX, TRIP_MAX, type Joined, type TripView } from '../../src/core/protocol.ts';
 import { act, ApiFailure, companionLink, createTrip, familyLink, joinTrip, keyInLink, recall, remember, useTrip } from './api.ts';
-import { choose, lang, list, page, t, usd } from './i18n.ts';
-import { CardParts, Mark } from './card.tsx';
-import { Opening } from './opening.tsx';
+import { list, page, t, usd } from './i18n.ts';
+import { CardParts } from './card.tsx';
+import { Home } from './home.tsx';
 import { CompanionInvite, FamilyInvite } from './parts.tsx';
 import { Phone } from './phone.tsx';
+import { Real } from './real.tsx';
 import { tripIn } from './reading.ts';
+import { Shell, Start, Switch } from './site.tsx';
 import { Stage } from './stage.tsx';
 import { Why } from './why.tsx';
 import { ownKey, useSigning } from './wallet.ts';
 
-/** Reloads the page in the other language; it stays that way on this device. */
-const Switch = () => <a class="lang" onClick={() => choose(lang === 'de' ? 'en' : 'de')} href={`?lang=${lang === 'de' ? 'en' : 'de'}${location.hash}`} hreflang={lang === 'de' ? 'en' : 'de'}>{lang === 'de' ? 'English' : 'Deutsch'}</a>;
-
-const Head = () => <header class="top"><a href={page('/')} class="brand"><Mark />Potluck Card</a><span class="right"><Switch /><span class="test">{t('Demo with test money')}</span></span></header>;
-
-const Shell = ({ children }: { children: ComponentChildren }) => <><Head /><main>{children}</main></>;
-
-/** The start page: the photo, then the story, then the questions. */
-const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}><Head /></Opening><main>
-  <Stage />
-  <Why />
-  <Money />
-  <section class="facts" aria-label={t('Good questions')}>
-    <div class="qa">
-      <article><h3>{t('Who can pay?')}</h3><p>{t('Only who goes along and takes a card. The families pay in and see every payment.')}</p></article>
-      <article><h3>{t('Where does a card come from?')}</h3><p>{t('You tap “I take a card”. It is paid from the pot, {card} once for each card, and the card service Vibed makes it as soon as the first money is fetched onto it.', { card: usd(CARD_PRICE) })}</p></article>
-      <article><h3>{t('How does money get onto it?')}</h3><p>{t('You fetch it from the pot, as much as the bill is. The card service takes {percent}% for that, also from the pot. After paying, the card is empty again. Only small bills leave something on it for the next one: the card service puts at least {first} on a new card, and at least {later} at a time after that. From a card there is no way back into the pot.', { percent: LOAD_FEE_PERCENT, first: usd(MIN_FIRST_LOAD), later: usd(MIN_LOAD) })}</p></article>
-      <article><h3>{t('What if the pot is not enough?')}</h3><p>{t('The page says how big a bill it is still enough for. The families can pay in more at any time, {max} each in all at most.', { max: usd(MAX_PAY) })}</p></article>
-      <article><h3>{t('What if somebody stays behind?')}</h3><p>{t('Before a bill is paid, the teacher taps who is not part of it: say a child is ill and stays at the hostel while the class goes to the museum. Then the other families share that bill. Nobody is asked for a reason.')}</p></article>
-      <article><h3>{t('Where is the money?')}</h3><p>{t('In a digital account of its own, only for this trip, which the page keeps. From there it only goes onto the cards of the companions or back to the families. Everyone can look up what is in it at any time.')}</p></article>
-      <article><h3>{t('What would a real card cost on top?')}</h3><p>{t('With a real card the bank behind it takes small fees from the card: {phone}% when paying with the phone, {small} on payments under {under}, 1 to 2% abroad, {other} in another currency. So a little more than the bill has to be on it then.', { phone: lang === 'de' ? '0,2' : '0.2', small: usd(30), under: usd(5000), other: usd(40) })}</p></article>
-    </div>
-    <div class="own-trip"><div><h2>{t('Start a trip of your own')}</h2><p>{t('You get two links, each with a QR code to scan: one for the families, one for those who go along. Nobody needs an app or an account.')}</p></div><a class="btn" href={page('/new')}>{t('Start a trip')}</a></div>
-    <h2>{t('What is real here, and what is acted out')}</h2>
-    <div class="real">
-      <div><h3>{t('Real')}</h3><ul>
-        <li>{t('The trip itself: everything you do happens on our server, and every phone on the trip sees it.')}</li>
-        <li>{t('The cards. They are test cards from Vibed, a card service, and are made, loaded, used and frozen with the same commands as cards with real money. If Vibed has given out all its test cards, our own server imitates one, and the page says so. (For experts: Vibed Cards API, sandbox.)')}</li>
-        <li>{t('The way of the money into the pot and back. These are real transfers in a network for digital money, but in its test version, with money that is worth nothing. Who pays in on a phone of their own signs there, with a key that never leaves it. The example families share one in and one back. If that network is down, the page says so. (For experts: Circle’s test USDC on Solana devnet, one ten-thousandth of the amount shown.)')}</li>
-      </ul></div>
-      <div><h3>{t('Acted out')}</h3><ul>
-        <li>{t('The money. It is test money and worth nothing.')}</li>
-        <li>{t('Paying in. Here one tap does it. With real money the families are meant to pay by bank card, as shown above. That way in, and the way back to a bank account, are not built yet.')}</li>
-        <li>{t('The card terminal at the till. Here you only press “Pay now”.')}</li>
-        <li>{t('The names of the {n} example families, of Ms Weber and of Mr Klein. Nobody is behind them.', { n: FAMILIES })}</li>
-        <li>{t('The waiting. With a real card fetched money is usually there after about a minute, now and then only after an hour, and from {large} on the card service checks it by hand first. So for a large bill it is best fetched well ahead.', { large: usd(80000) })}</li>
-      </ul></div>
-    </div>
-    <p class="also"><a href="/film/">{t('The film, 94 seconds, in English')}</a></p>
-  </section>
-</main></>;
-
-/** The story by itself, on a page of its own: one trip step by step, and then one's own turn. */
-const How = () => <Shell><div class="how"><h1>{t('One trip, step by step')}</h1><a href={page('/new')}>{t('Start a trip of your own')}</a></div><Stage /></Shell>;
+/** One trip step by step, then one's own turn, and the reasons to do it this way. */
+const How = () => <Shell><h1 class="page-head">{t('One trip, step by step')}</h1><Stage /><Why /><Start /></Shell>;
 
 function NewTrip() {
   const [name, setName] = useState(''), [who, setWho] = useState(''), [suggested, setSuggested] = useState(EACH), [everyone, setEveryone] = useState(false);
@@ -149,7 +107,7 @@ function TripPage({ code }: { code: string }) {
 
 const trip = tripIn(location.pathname);
 const app = document.getElementById('app')!; app.replaceChildren(); // the hint for a page that stays empty goes
-render(<><CardParts />{trip ? <TripPage code={trip} /> : location.pathname.startsWith('/new') ? <NewTrip /> : /^\/how\/?$/.test(location.pathname) ? <How /> : <Home />}</>, app);
+render(<><CardParts />{trip ? <TripPage code={trip} /> : location.pathname.startsWith('/new') ? <NewTrip /> : /^\/how\/?$/.test(location.pathname) ? <How /> : /^\/real\/?$/.test(location.pathname) ? <Shell><Real /></Shell> : <Home />}</>, app);
 // The program is there: the tries of the front door (web/public/_worker.js) to load it begin at zero again. Only the
 // style sheet can still be missing while a new version is on its way: then the page loads once more, as it does there, unless somebody has begun to use it.
 try {

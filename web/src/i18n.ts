@@ -47,6 +47,8 @@ const format = (dollars: number, digits: number) => {
 };
 /** Exact, whole dollars without cents. */
 export const usd = (cents: number) => format(cents / 100, cents % 100 ? 2 : 0);
+/** Always with cents, and with a minus when it went out of the pot: where amounts stand below each other on the start page. */
+export const exact = (cents: number) => `${cents < 0 ? '−' : ''}${format(Math.abs(cents) / 100, 2)}`;
 /** As it stands in a list: with a minus when it went out of the pot. */
 export const signed = (cents: number) => (cents < 0 ? `−${usd(-cents)}` : usd(cents));
 /** As somebody would type it. */

@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { BACK, BUS, FAMILIES, HOTEL } from '../../src/core/example.ts';
 import { Card } from './card.tsx';
-import { t, usd } from './i18n.ts';
+import { t, to, usd } from './i18n.ts';
 
 const Reason = ({ title, today, here, children }: { title: string; today: string; here: string; /** The piece of the app. */ children: ComponentChildren }) => <article class="reason">
   <div class="piece" aria-hidden="true">{children}</div>
@@ -19,7 +19,7 @@ export const Why = () => <section class="why" aria-labelledby="why">
       <Card look="loaded" amount={usd(HOTEL.cents)} holder={t('Ms Weber')} label="">{t('ready to pay')}</Card>
     </Reason>
     <Reason title={t('Everybody sees where the money goes')} today={t('After the trip there is a bag full of receipts, and somebody has to explain them.')} here={t('{amount} for the bus: every family sees it on the phone while Mr Klein is still standing at the bus.', { amount: usd(BUS.cents) })}>
-      <ul class="feed list"><li class="fresh"><p><span>{t('Bus')}</span><span>−{usd(BUS.cents)}</span></p><small>{t('paid by {name}', { name: t('Mr Klein') })}</small></li></ul><p class="tag">{t('On all {n} phones at once', { n: FAMILIES })}</p>
+      <ul class="feed list"><li class="fresh"><p><span>{t('Bus')}</span><span>−{usd(BUS.cents)}</span></p><small>{t('paid by {name}', { name: to(t('Mr Klein')) })}</small></li></ul><p class="tag">{t('On all {n} phones at once', { n: FAMILIES })}</p>
     </Reason>
     <Reason title={t('A lost phone is not a lost class fund')} today={t('The cash for everyone is in one bag. When it is gone, everything is gone.')} here={t('Only the money for the next bill is on the card. Mr Klein freezes it with one tap, and then it takes nothing more from the pot.')}>
       <Card look="frozen" amount={usd(HOTEL.cents)} holder={t('Ms Weber')} label="">{t('frozen')}</Card>
