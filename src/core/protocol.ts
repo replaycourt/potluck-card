@@ -19,6 +19,8 @@ export interface PublicMember {
   keeps: number;
   /** Their part of what is lost with cards. */
   lost: number;
+  /** What they pay in with USDC comes from a key of their own phone. Otherwise the demo keeps an address for them. */
+  wallet?: boolean;
 }
 
 export interface PublicCard extends Omit<Card, 'at' | 'closedAt'> {

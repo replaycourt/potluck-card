@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
 import { BUS, HOTEL } from '../src/core/example.ts';
-import { ontoCard, areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, realJoined, sharedBy, tripIn, unusedCards, unsentBack } from '../web/src/reading.ts';
+import { ontoCard, areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, realJoined, sharedBy, tripIn, unusedCards, unsentBack, usdcOf } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -225,4 +225,13 @@ test('what goes back onto a bank card is told by how it went, and only to whom i
   const r = (kind: string, state: string, cents: number, who = 'kim', by: 'card' | '' = 'card') => ({ kind, state, cents, by: by || undefined, members: [who] });
   const view = { receipts: [r('pay', 'confirmed', 9000), r('pay', 'stuck', 1500), r('pay', 'stuck', 500), r('pay', 'unclear', 70), r('back', 'confirmed', 4000), r('back', 'confirmed', 100), r('back', 'offline', 3000), r('back', 'sending', 2000), r('back', 'confirmed', 11, 'kim', ''), r('back', 'confirmed', 7000, 'robin'), { kind: 'back', state: 'sending', cents: 9100, members: [] }] };
   assert.deepEqual(ontoCard(view, 'kim'), { confirmed: 4100, sending: 2000, offline: 3000, stuck: 2000, any: true }); assert.deepEqual(ontoCard(view, 'robin'), { confirmed: 7000, sending: 0, offline: 0, stuck: 0, any: true }); assert.deepEqual(ontoCard(view, 'mia'), { confirmed: 0, sending: 0, offline: 0, stuck: 0, any: false });
+});
+
+test('whose wallet a payment in USDC came from, and what is back in the wallet of the phone', () => {
+  const pay = (more: object) => ({ kind: 'pay', state: 'confirmed', cents: 5000, members: ['a'], signature: 's', ...more }), back = (members: string[], more = {}) => ({ kind: 'back', state: 'confirmed', cents: 4000, members, ...more });
+  assert.deepEqual(usdcOf({ receipts: [pay({ own: true }), back(['a'])] }, 'a'), { last: 'own', back: 4000 });
+  assert.deepEqual(usdcOf({ receipts: [pay({}), back(['a', 'b'])] }, 'a'), { last: 'demo', back: 0 }, 'the demo paid for them, and they are one of many in that packet');
+  assert.deepEqual(usdcOf({ receipts: [pay({ signature: undefined, state: 'offline' })] }, 'a'), { last: null, back: 0 }, 'without the network nothing was paid in USDC');
+  assert.deepEqual(usdcOf({ receipts: [pay({ own: true }), pay({ by: 'card' }), back(['a'], { by: 'card', cents: 5000 }), back(['a'], { state: 'sending' })] }, 'a'), { last: null, back: 0 }, 'the last one was by card, and nothing has come back into the wallet yet');
+  assert.deepEqual(usdcOf({ receipts: [pay({ own: true }), back(['b'])] }, 'b'), { last: null, back: 0 });
 });

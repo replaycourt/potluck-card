@@ -2,11 +2,11 @@
 // The amounts are worked out with the rules of the app. What is not built yet says so.
 import type { ComponentChildren } from 'preact';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
-import { BACK, COMPANIONS, COSTS, EACH, FAMILIES, ONE_CARD_COSTS, SPENT, WHOLE_COSTS } from '../../src/core/example.ts';
+import { addedForCard, BACK, CARD_FEE, COMPANIONS, COSTS, EACH, FAMILIES, ONE_CARD_COSTS, SPENT, WHOLE_COSTS } from '../../src/core/example.ts';
 import { lang, t, usd } from './i18n.ts';
 
-/** What Stripe takes for a card in the United States, in percent and cents. Looked up in January 2027. */
-const BY_CARD = { percent: 2.9, fixed: 30 }, number = (n: number) => String(n).replace('.', lang === 'de' ? ',' : '.');
+
+const number = (n: number) => String(n).replace('.', lang === 'de' ? ',' : '.');
 
 const Part = ({ kind, text, cents }: { kind: 'trip' | 'costs' | 'back'; text: string; cents: number }) => <div><span><i class={`dot ${kind}`} />{text}</span><span>{usd(cents)}</span></div>;
 
@@ -44,7 +44,7 @@ const Fees = () => <article class="sheet">
   <h3>{t('What would paying in cost with real money?')}</h3>
   <p>{t('For a part of {each}:', { each: usd(EACH) })}</p>
   <dl class="tally fees">
-    <div><dt>{t('By bank card')}<small>{t('{percent}% and {fixed} each time, to the payment service', { percent: number(BY_CARD.percent), fixed: usd(BY_CARD.fixed) })}</small></dt><dd>{usd(Math.round((EACH * BY_CARD.percent) / 100) + BY_CARD.fixed)}</dd></div>
+    <div><dt>{t('By bank card')}<small>{t('{percent}% of what is charged and {fixed}, to the payment service. Changing it into digital dollars comes on top.', { percent: number(CARD_FEE.percent), fixed: usd(CARD_FEE.fixed) })}</small></dt><dd>{usd(addedForCard(EACH))}</dd></div>
     <div><dt>{t('With USDC')}<small>{t('to the network that moves the money')}</small></dt><dd>{t('under a cent')}</dd></div>
   </dl>
   <p class="how">{t('Whoever pays in bears that on top of their part, so that the whole part arrives in the pot. The costs of the cards above stay the same. Prices of Stripe for the United States and of the Solana network, in January 2027. In this demo nobody is charged anything.')}</p>

@@ -70,6 +70,15 @@ export function ontoCard(v: { receipts: { kind: string; by?: string; state: stri
   return { confirmed: sum('back', 'confirmed'), sending: sum('back', 'sending'), offline: sum('back', 'offline'), stuck: sum('pay', 'stuck'), any: mine.some((r) => r.kind === 'back') };
 }
 
+/**
+ * What this person paid with USDC, or in test money without the network. `last`: whose wallet the last payment that arrived came from.
+ * `back`: what came back into the wallet of their own phone.
+ */
+export function usdcOf(v: { receipts: { kind: string; by?: string; state: string; cents: number; members?: string[]; own?: boolean; signature?: string }[] }, id: string): { last: 'own' | 'demo' | null; back: number } {
+  const mine = v.receipts.filter((r) => r.members?.includes(id)), last = mine.filter((r) => r.kind === 'pay').at(-1), home = mine.find((r) => r.kind === 'back' && !r.by && r.state === 'confirmed');
+  return { last: !last || last.by || last.state !== 'confirmed' || !last.signature ? null : last.own ? 'own' : 'demo', back: home?.members?.length === 1 && mine.some((r) => r.kind === 'pay' && r.own) ? home.cents : 0 };
+}
+
 /** How much of what goes back was not really sent, because the test network did not answer. Every packet stands for itself. */
 export function unsentBack(v: { chain: string; receipts: { kind: string; by?: string; state: string }[] }): 'all' | 'some' | 'none' {
   const back = v.receipts.filter((r) => r.kind === 'back' && !r.by), lost = back.filter((r) => r.state === 'offline').length;

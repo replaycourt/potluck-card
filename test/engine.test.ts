@@ -1898,6 +1898,13 @@ test('a key that was not used in the end gives its place to somebody else', asyn
   const s = await withKey(), wallet = () => s.e.s.wallets![s.kim]; await s.pay(); await s.untilAsked(); assert.equal(wallet().counts, true); await s.idle(); assert.deepEqual([wallet().counts, wallet().silent], [undefined, true]);
 });
 
+test('the page is told whose key the next payment will use: exactly when it will', async () => {
+  const s = await withKey(), told = () => !!s.e.view().members.find((m) => m.id === s.kim)!.wallet; assert.equal(told(), true);
+  await s.pay(); await s.untilAsked(); await s.idle(); assert.equal(s.e.s.wallets![s.kim].silent, true); assert.equal(told(), false, 'it stayed silent, so the demo pays from now on');
+  const t = await withKey(); t.e.s.chainOff = true; assert.equal(!!t.e.view().members.find((m) => m.id === t.kim)!.wallet, false, 'without the network there are no wallets');
+  for (const m of s.e.view().members) if (m.id !== s.kim) assert.equal(m.wallet, undefined, m.name);
+});
+
 test('the place of a key that was used stays taken, and one that was given back goes to the seventh', async () => {
   { const s = await withKey(), wallet = () => s.e.s.wallets![s.kim]; await s.pay(); await s.sign(await s.untilAsked()); await s.idle(); await s.e.act(s.kim, { do: 'pay', cents: 1000 }); await s.untilAsked(); await s.idle(); assert.deepEqual([wallet().used, wallet().counts, wallet().silent], [true, true, true]); }
   const s = await setup({ pays: [0], card: false }), all: Awaited<ReturnType<Engine['join']>>[] = []; for (let i = 0; i < 7; i++) all.push(await s.e.join(`F${i}`, undefined, `Phone${i}`));

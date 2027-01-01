@@ -7,7 +7,7 @@ import { readAmount } from './amount.ts';
 import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
 import { afterwards, BackGroups, Who, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
-import { ontoCard, areFamilies, billAgain, type Typed, heldUp, rounding, sharedBy, backGroups, moreFrom, neverUsed, onCardAtEnd } from './reading.ts';
+import { ontoCard, areFamilies, billAgain, type Typed, heldUp, rounding, sharedBy, backGroups, moreFrom, neverUsed, onCardAtEnd, usdcOf } from './reading.ts';
 import { ownAddress, tappedPayIn, tookBack } from './wallet.ts';
 
 type Send = (action: Action) => Promise<unknown>;
@@ -182,16 +182,16 @@ function ByCard({ cents, busy, onPay, onBack }: { cents: number; busy: boolean; 
 }
 
 /** Paying in with digital dollars: from a test wallet that this phone keeps. Only here the page says what USDC is. */
-function ByUsdc({ cents, busy, onPay, onBack }: { cents: number; busy: boolean; onPay(): void; onBack(): void }) {
+function ByUsdc({ cents, own, card, busy, onPay, onBack }: { cents: number; /** The key of this phone will be used. */ own: boolean; /** Something was paid by bank card too. */ card: boolean; busy: boolean; onPay(): void; onBack(): void }) {
   const [address, setAddress] = useState<string | null>(null), amount = plain(cents);
   useEffect(() => { ownAddress().then(setAddress); }, []);
   return <div class="bankcard">
     <h2>{t('Pay with USDC')}</h2>
     <p class="note">{t('USDC are digital dollars: one USDC is meant to be worth one dollar at any time. People keep them in a wallet on their phone.')}</p>
-    <dl><div><dt>{t('From the test wallet')}</dt><dd>{address ?? t('of this phone')}</dd></div><div><dt>{t('Amount')}</dt><dd>{amount} USDC</dd></div><div><dt>{t('Network')}</dt><dd>{t('Solana, test network')}</dd></div></dl>
+    <dl><div><dt>{own ? t('From the test wallet of this phone') : t('From a test wallet that the demo keeps for you')}</dt><dd>{(own && address) || t('Test wallet')}</dd></div><div><dt>{t('Amount')}</dt><dd>{amount} USDC</dd></div><div><dt>{t('Network')}</dt><dd>{t('Solana, test network')}</dd></div></dl>
     <button type="button" class="btn big" disabled={busy} onClick={onPay}>{t('Pay {amount} USDC now', { amount })}</button>
     <button type="button" class="btn line" onClick={onBack}>{t('Back')}</button>
-    <p class="note">{t('The demo made this wallet for you and fills it with test dollars when you pay. They are worth nothing, and no wallet of your own is touched. What is left at the end comes back into it.')}</p>
+    <p class="note">{t('The demo made this wallet for you and fills it with test dollars when you pay. They are worth nothing, and no wallet of your own is touched.')} {card ? t('What is left at the end goes back onto the bank card first, and the rest of it into this wallet.') : t('What is left at the end comes back into it.')}</p>
     <p class="note">{t('For experts: Circle’s test USDC on Solana devnet. It is a real transfer there, but only of a ten-thousandth of the amount, because test dollars are scarce.')}</p>
   </div>;
 }
@@ -204,7 +204,7 @@ function Stuck({ view, me }: { view: TripView; me: PublicMember }) {
 
 function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Send }) {
   const on = useSend(send), room = MAX_PAY - me.paid, [open, setOpen] = useState(false), [text, setText] = useState(''), [way, setWay] = useState<'card' | 'usdc' | null>(null), usdc = view.chain === 'devnet';
-  const mine = view.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === me.id), last = mine.at(-1), sending = last?.state === 'sending';
+  const mine = view.receipts.filter((r) => r.kind === 'pay' && r.members?.[0] === me.id), last = mine.at(-1), sending = last?.state === 'sending', from = usdcOf(view, me.id).last;
   const first = !me.paid && !me.goes, typed = readAmount(text), cents = open ? typed : Math.min(view.suggested, room), ok = cents !== null && cents >= 100 && cents <= room;
   // Who has nothing left, or never paid in, first shares what was paid before.
   const has = view.members.reduce((s, m) => s + m.left, 0), sofar = (first || open) && ok && !me.left && has < paidIn(view) ? partSoFar(view, has, me.id, cents) : 0;
@@ -216,11 +216,11 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
     <Stuck view={view} me={me} />
     {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={mine.findLast((r) => r.state === 'confirmed' || r.state === 'offline')} />}</p>}
     {!sending && last?.by && (last.state === 'confirmed' || last.state === 'offline') && <p class="note">{t('Paid with a test card.')}</p>}
-    {!sending && last?.signature && !last.by && <p class="note">{last.own ? t('Paid with USDC from the test wallet of this phone. It signed the payment with a key that only this phone has.') : t('Paid with USDC from a test wallet that the demo keeps for you.')}</p>}
+    {from && <p class="note">{from === 'own' ? t('Paid with USDC from the test wallet of this phone. It signed the payment with a key that only this phone has.') : t('Paid with USDC from a test wallet that the demo keeps for you.')}</p>}
     {sending ? <p class="news fresh" role="status">{t('Your {amount} is on its way into the pot.', { amount: usd(last!.cents) })}</p>
       : !offered(view, me.id).pay || room < 100 ? null
       : way === 'card' && ok ? <ByCard cents={cents} busy={on.busy} onPay={payByCard} onBack={() => setWay(null)} />
-      : way === 'usdc' && ok ? <ByUsdc cents={cents} busy={on.busy} onPay={pay} onBack={() => setWay(null)} />
+      : way === 'usdc' && usdc && ok ? <ByUsdc cents={cents} own={!!me.wallet} card={mine.some((r) => r.by === 'card' && r.state === 'confirmed')} busy={on.busy} onPay={pay} onBack={() => setWay(null)} />
       : <>
         {last?.state === 'refused' && <p class="news" role="status">{t('The payment by bank card did not work. Nothing was paid.')}</p>}
         {last?.state === 'unclear' && <p class="news" role="status">{t('The payment service does not answer, so nothing went into the pot. If it did take {amount} from the card, that goes back onto it by itself.', { amount: usd(last.cents) })}</p>}
@@ -246,7 +246,7 @@ function Back({ view, me }: { view: TripView; me: PublicMember }) {
   // What the others bear is either money left on somebody's card, or the part of those whose money ran out.
   const owed = view.cards.reduce((s, c) => s + c.owes, 0) / view.members.filter((m) => m.paid).length;
   const { spent, costs, carried } = whereItWent(view, me.id), onCard = owed > 0 && Math.abs(carried - owed) < 5, backs = view.receipts.filter((r) => r.kind === 'back' && r.members?.includes(me.id));
-  const onto = ontoCard(view, me.id), receipt = backs.find((r) => !r.by), sending = backs.some((r) => r.state === 'sending');
+  const wallet = usdcOf(view, me.id).back, onto = ontoCard(view, me.id), receipt = backs.find((r) => !r.by), sending = backs.some((r) => r.state === 'sending');
   const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [onCard ? t('Left on somebody’s card') : carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
   return <section class="payin">
     <p class="home"><span>{sending ? t('On its way back to you') : t('Back to you')}</span><strong><Amount cents={me.back} /></strong></p>
@@ -255,7 +255,7 @@ function Back({ view, me }: { view: TripView; me: PublicMember }) {
     {onto.sending > 0 && <p class="note">{t('{amount} of that is on its way back onto the bank card.', { amount: usd(onto.sending) })}</p>}
     {onto.offline > 0 && <p class="note">{t('{amount} of that did not get back onto the bank card. It was test money.', { amount: usd(onto.offline) })}</p>}
     <Stuck view={view} me={me} />
-    {receipt?.state === 'confirmed' && view.receipts.some((r) => r.kind === 'pay' && r.own && r.members?.[0] === me.id) && <p class="note">{t('{amount} of that is back in the test wallet of this phone, in USDC.', { amount: usd(receipt.cents) })}</p>}
+    {wallet > 0 && <p class="note">{t('{amount} of that is back in the test wallet of this phone, in USDC.', { amount: usd(wallet) })}</p>}
     {(receipt || !onto.any) && <ReceiptLink receipt={receipt} />}
   </section>;
 }

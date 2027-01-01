@@ -184,7 +184,7 @@ export class Engine {
     const can = (what: Action['do'], card?: L.Card) => !this.blocked(what, card);
     return {
       code: this.s.code, name: this.s.name, suggested: this.s.suggested, everyonePays: l.everyonePays, demo: this.s.demo,
-      members: l.members.map((m, i) => ({ ...m, seat: i, left: left?.[i] ?? 0, back: now.back[i], keeps: now.keeps[i], lost: now.lost[i] })),
+      members: l.members.map((m, i) => ({ ...m, seat: i, left: left?.[i] ?? 0, back: now.back[i], keeps: now.keeps[i], lost: now.lost[i], ...(this.ownWallet(m.id) ? { wallet: true } : {}) })),
       pot: l.pot, fees: l.fees,
       cards: l.cards.map((c): PublicCard => {
         const { at: _, closedAt: __, ...card } = c, w = this.workOf(c.id);
@@ -199,6 +199,11 @@ export class Engine {
     };
   }
 
+  /** The key of this person's phone, when the next payment may come from it. */
+  private ownWallet(member: string) {
+    const all = this.s.wallets ?? {}, phone = all[member];
+    return !this.s.chainOff && phone && !phone.silent && (phone.counts || Object.values(all).filter((w) => w.counts).length < MAX_WALLETS) ? phone : undefined;
+  }
   private get charges(): Charge[] { return this.s.charges ??= []; }
   private get hasBank() { const lately = (t?: number) => t !== undefined && this.d.now() - t < HOUR; return !!this.d.bank && !lately(this.s.bankFull) && !lately(this.s.bankShut) && (this.s.charges?.length ?? 0) < MAX_CHARGES; }
   private workOf(card: string): Work { return this.s.cards.find((w) => w.id === card)!; }
@@ -273,9 +278,9 @@ export class Engine {
           break;
         }
         // The demo hands out the test money and passes it on in the same transaction.
-        const all = this.s.wallets ?? {}, phone = all[member], mayUse = phone && !phone.silent && (phone.counts || Object.values(all).filter((w) => w.counts).length < MAX_WALLETS);
-        if (mayUse) phone.counts = true;
-        this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}`, ...(mayUse ? { wallet: phone.address } : {}) });
+        const phone = this.ownWallet(member);
+        if (phone) phone.counts = true;
+        this.queueChain({ kind: 'pay', cents: a.cents, members: [member], moves: [{ from: 'bank', to: own, cents: a.cents }, { from: own, to: 'pot', cents: a.cents }], memo: `chip in ${dollars(a.cents)}`, ...(phone ? { wallet: phone.address } : {}) });
         break;
       }
       case 'sign': {

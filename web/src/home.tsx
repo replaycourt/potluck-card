@@ -114,7 +114,7 @@ const Costs = () => <section class="costs-of-one" id="costs"><div class="wrap">
 const Questions = () => <section class="questions" id="questions"><div class="wrap">
   <h2>{t('Questions')}</h2>
   <div>
-    <Ask q={t('Is this real money?')}>{t('No, this is a demo with test money. Families pay in with a test card that is filled in already, or with one tap. The amounts are in dollars because the test cards are.')}</Ask>
+    <Ask q={t('Is this real money?')}>{t('No, this is a demo with test money. Families pay in with a test card that is filled in already, or with test USDC, digital dollars. The amounts are in dollars because the test cards are.')}</Ask>
     <Ask q={t('Who is behind this?')}>{t('A project for the Vibed Hackathon by replaycourt, not a company. There is no real money here, so nobody holds any.')}</Ask>
     <Ask q={t('What if a phone gets lost?')}>{t('The other teacher freezes the card with one tap, and then it takes nothing more from the pot. Only what was fetched for a bill is on it.')}</Ask>
     <Ask q={t('What if a child is not part of an outing?')}>{t('Then the family does not pay for it. The payment says, for example, “without Mark and Emil”, and the others share the bill.')}</Ask>
