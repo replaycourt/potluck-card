@@ -40,10 +40,10 @@ const Foot = () => <footer class="site-footer"><div class="wrap">
   <div class="row"><Brand /><nav aria-label={t('Foot of the page')}>
     <a href={page('/how')}>{t('How it works')}</a>
     <a href={page('/real')}>{t('What is real')}</a>
-    <a href="/film/">{t('Film')}</a>
+    <a href="/film/">{t('Film, 94 seconds')}</a>
     <a href="https://github.com/replaycourt/potluck-card">{t('Source code')}</a>
   </nav></div>
-  <p>{t('Demo with test money: no real card, no real money. A project by replaycourt for the Vibed Hackathon.')}</p>
+  <p>{t('Demo with test money: test cards, no real money. A project by replaycourt for the Vibed Hackathon.')}</p>
 </div></footer>;
 
 export const Shell = ({ children }: { children: ComponentChildren }) => <><Head /><main>{children}</main><Foot /></>;

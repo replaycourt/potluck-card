@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const { default: front } = await import(new URL('../web/public/_worker.js', import.meta.url).href) as { default: { fetch(r: Request, env: unknown): Promise<Response> } };
 const KEEP = { 'cache-control': 'public, max-age=31536000, immutable' }, page = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8', ...KEEP } });
@@ -15,7 +15,7 @@ test('files, the pages of the app and the server behind it are passed on as they
 });
 
 test('a file that is not there is never kept, and never the start page', async () => {
-  const picture = await get('/files/gone.webp'), style = await get('/files/gone.css'); for (const r of [picture, style]) assert.deepEqual([r.status, r.headers.get('cache-control')], [404, 'no-store']);
+  for (const path of ['/files/gone.webp', '/files/gone.css', '/fonts/gone.woff2']) { const r = await get(path); assert.deepEqual([r.status, r.headers.get('cache-control')], [404, 'no-store']); }
 });
 
 test('when the program itself is not there yet, the page loads once more, five times at most', async () => {
@@ -29,7 +29,8 @@ test('when the program itself is not there yet, the page loads once more, five t
 
 test('the folder of the files is the same for the build, for how long they are kept, and for the front door', () => {
   const read = (f: string) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
-  assert.match(read('vite.config.ts'), /assetsDir: 'files'/); assert.match(read('public/_headers'), /^\/files\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m); assert.match(read('public/_worker.js'), /startsWith\('\/files\/'\)/);
+  assert.match(read('vite.config.ts'), /assetsDir: 'files'/); assert.match(read('public/_headers'), /^\/files\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m); assert.match(read('public/_worker.js'), /startsWith\('\/files\/'\) \|\| pathname\.startsWith\('\/fonts\/'\)/);
+  assert.match(read('public/_headers'), /^\/fonts\/\*$/m); for (const [, font] of read('src/site.css').matchAll(/url\((\/fonts\/[^)]+)\)/g)) { assert.ok(existsSync(new URL(`../web/public${font}`, import.meta.url)), font); assert.ok(read('index.html').includes(`href="${font}" as="font"`), `${font} is fetched first`); }
 });
 
 test('the page itself counts its tries like the front door, and takes the hint away before it draws', () => {

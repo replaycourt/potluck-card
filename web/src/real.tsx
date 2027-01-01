@@ -12,7 +12,7 @@ export const Real = () => <>
       <div><h3>{t('Real')}</h3><ul>
         <li>{t('The trip itself: everything you do happens on our server, and every phone on the trip sees it.')}</li>
         <li>{t('The cards. They are test cards from Vibed, a card service, and are made, loaded, used and frozen with the same commands as cards with real money. If Vibed has given out all its test cards, our own server imitates one, and the page says so. (For experts: Vibed Cards API, sandbox.)')}</li>
-        <li>{t('The way of the money into the pot and back. These are real transfers in a network for digital money, but in its test version, with money that is worth nothing. Who pays in on a phone of their own signs there, with a key that never leaves it. The example families share one in and one back. If that network is down, the page says so. (For experts: Circle’s test USDC on Solana devnet, one ten-thousandth of the amount shown.)')}</li>
+        <li>{t('The way of the money into the pot and back. These are real transfers in a network for digital money, but in its test version, with money that is worth nothing. Anyone who pays in on their own phone signs there, with a key that never leaves it. The example families share one in and one back. If that network is down, the page says so. (For experts: Circle’s test USDC on Solana devnet, one ten-thousandth of the amount shown.)')}</li>
       </ul></div>
       <div><h3>{t('Acted out')}</h3><ul>
         <li>{t('The money. It is test money and worth nothing.')}</li>

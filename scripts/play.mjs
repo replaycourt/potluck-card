@@ -1,4 +1,4 @@
-// Plays the page "How it works" in a silent headless browser: the whole story, back and forth again, then free play up to the end.
+// Looks at the start page and at /real in a silent headless browser, then plays "How it works": the whole story, back and forth again, then free play up to the end.
 // Takes a picture of every step and checks that every list adds up to what is in the pot.
 // usage: node scripts/play.mjs [base-url] [out-dir] [desktop|phone] [en|de]
 import { chromium } from 'playwright-core';
@@ -29,7 +29,18 @@ const shot = async (name) => {
 };
 /** What stands in the pot and on the three phones, but for freezing: that belongs to the trip as it is now. */
 const seen = async () => (await page.locator('.scene').innerText()).split('\n').filter((x) => x.trim() && !/^(Freeze|Karte sperren|If .* loses|Falls )/.test(x)).join('\n');
+/** The start page: what stands below each other adds up, and the menu leads to its places, also from /real. */
+const start = async () => {
+  await page.goto(`${base}/?lang=${lang}`); await page.locator('.statement').waitFor(); await page.screenshot({ path: `${out}/${mode}-${lang}-start.png`, fullPage: true });
+  const lists = await page.evaluate(() => { const cents = (e) => { const s = e.textContent; return (s.includes('−') ? -1 : 1) * Number(s.replace(/\D/g, '')); }, all = (q) => [...document.querySelectorAll(q)].map(cents), sum = (list) => list.reduce((a, b) => a + b, 0); return [[sum(all('.payments .num')), ...all('.payments-sum .num')], [sum(all('.statement tbody .num')), ...all('.statement tfoot .num')]]; });
+  for (const [sum, total] of lists) if (!total || sum !== total) errors.push(`start page: the lines make ${sum}, below them stands ${total}`);
+  for (const [from, id] of [['', 'costs'], ['real', 'questions']]) {
+    await page.goto(`${base}/${from}?lang=${lang}`); await page.locator('.site-footer').waitFor(); if (phone) await page.locator('.menu-button').click(); await page.locator(`.menu a[href$="#${id}"]`).click();
+    await page.waitForFunction((id) => { const e = document.getElementById(id), head = document.querySelector('.site-header'); return location.pathname === '/' && e && Math.abs(e.getBoundingClientRect().top - head.offsetHeight) < 12; }, id, { timeout: 8000 }).catch(() => errors.push(`the menu does not lead to #${id}`));
+  }
+};
 try {
+  await start();
   await page.goto(`${base}/how?lang=${lang}`); await page.evaluate(() => document.fonts.ready);
   const forward = {}, press = (en, de) => page.getByRole('button', { name: say(en, de), exact: true }).click();
   const still = async () => { let a = await place(), b; for (let i = 0; i < 20 && a !== b; i++) { b = a; await page.waitForTimeout(150); a = await place(); } return a; }; // it glides in, and the page glides to the story

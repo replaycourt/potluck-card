@@ -16,7 +16,7 @@ const Costs = () => <article class="sheet">
     <Part kind="costs" text={t('Cards and fees')} cents={COSTS} />
     <Part kind="back" text={t('Left over, goes back')} cents={BACK} />
   </div>
-  <p class="how">{t('Cards and fees for the whole class: {all}. The card service takes {card} once for each of the {n} teachers’ cards, and {percent}% whenever money goes from the pot onto a card, just before a bill is paid. With only one card it is about {one} for each family.', { all: usd(WHOLE_COSTS), n: COMPANIONS.length, card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, one: usd(ONE_CARD_COSTS) })} {t('With real money small bank fees come on top, which are listed below, and the fee for paying in.')}</p>
+  <p class="how">{t('Cards and fees for the whole class: {all}. The card service takes {card} once for each of the {n} teachers’ cards, and {percent}% whenever money goes from the pot onto a card, before a bill is paid. With only one card it is about {one} for each family.', { all: usd(WHOLE_COSTS), n: COMPANIONS.length, card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT, one: usd(ONE_CARD_COSTS) })} {t('With real money small bank fees come on top, which are listed below, and the fee for paying in.')}</p>
   <div class="for-it"><b>{t('Sending the money to a teacher costs nothing. What is better with the pot?')}</b><ul>
     <li>{t('The money belongs to the trip. It is not in a teacher’s own account.')}</li>
     <li>{t('Every family sees on the phone what is paid, as soon as it is paid.')}</li>

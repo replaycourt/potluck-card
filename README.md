@@ -103,4 +103,4 @@ POTLUCK_SOLANA_RPC=https://...   # your own devnet entry; needed on Cloudflare, 
 
 ## Typefaces
 
-[Besley](https://github.com/indestructibletype/Besley) and [Instrument Sans](https://github.com/Instrument/instrument-sans), both under the SIL Open Font License 1.1. The files and their licences are in `web/public/fonts/`.
+[Besley](https://github.com/indestructibletype/Besley) and [Instrument Sans](https://github.com/Instrument/instrument-sans), both under the SIL Open Font License 1.1. The files there hold only the letters this page needs, in one width each; the licences are beside them, in `web/public/fonts/`.

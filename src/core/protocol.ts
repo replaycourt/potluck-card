@@ -9,7 +9,7 @@ export interface PublicMember {
   paid: number;
   /** A companion: goes along and pays the bills. */
   goes: boolean;
-  /** An example family of the demo. The start page says so above them, and once somebody real has joined, every list does beside their names. */
+  /** An example family of the demo. The story says so above them, and once somebody real has joined, every list does beside their names. */
   example?: boolean;
   /** Their part of everything the group still has, in the pot and on the cards. After the trip: 0. */
   left: number;

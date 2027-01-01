@@ -150,7 +150,7 @@ export function Settle({ view, me, on }: { view: TripView; me: PublicMember; on:
   </div>;
 }
 
-/** Everything a companion does, one below the other. On the start page two of them stand side by side. */
+/** Everything a companion does, one below the other. In the story two of them stand side by side. */
 export function Companion({ view, me, send, label, noEnd }: { view: TripView; me: PublicMember; send: Send; label: string; /** The end of the trip stands somewhere else. */ noEnd?: boolean }) {
   const on = useSend(send), others = view.cards.filter((c) => c.holder !== me.id);
   return <>

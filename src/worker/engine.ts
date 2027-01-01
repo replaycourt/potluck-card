@@ -97,7 +97,7 @@ export interface Deps {
 const SAMPLE_PHONE = '+14155550123';
 const HOUR = 3_600_000;
 const KEEP_OPEN = 48 * HOUR; // an unsettled trip
-const KEEP_DEMO = 4 * HOUR; // one from the start page: most are left half way, and hold test money until they end
+const KEEP_DEMO = 4 * HOUR; // one of the story: most are left half way, and hold test money until they end
 const KEEP_SETTLED = 6 * HOUR;
 const CHAIN_PATIENCE = 25_000;
 const SIGN_PATIENCE = 15_000; // how long a phone has to sign its payment

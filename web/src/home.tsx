@@ -52,7 +52,7 @@ const Level = () => <section class="level"><div class="wrap">
       <p class="at-families"><span>{t('{n} families pay', { n: FAMILIES })}</span><b class="num">{t('{amount} each', { amount: usd(EACH) })}</b></p>
       <p class="at-pot"><span>{t('In the pot')}</span><b class="num">{usd(ALL)}</b></p>
     </Part>
-    <Part n={2} title={t('Teachers pay the bills')} words={t('The teachers who go along have a card on their phone. Just before paying, they move the amount of the bill from the pot onto the card.')} path={level(ALL, [[10, AFTER_HOTEL], [43.5, AFTER_BUS], [70, REST]])}>
+    <Part n={2} title={t('Teachers pay the bills')} words={t('The teachers who go along have a card on their phone. Before paying, they move the amount of the bill from the pot onto the card.')} path={level(ALL, [[10, AFTER_HOTEL], [43.5, AFTER_BUS], [70, REST]])}>
       <p style={above(AFTER_HOTEL, '12%')}><span>{t(HOTEL.merchant)}</span><b class="num">{signed(-HOTEL.cents)}</b></p>
       <p style={above(AFTER_BUS, '45.5%')}><span>{t(BUS.merchant)}</span><b class="num">{signed(-BUS.cents)}</b></p>
       <p class="at-fees" style={above(REST, '71.5%')}><span>{t('Cards and fees')}</span><b class="num">{signed(-WHOLE_COSTS)}</b></p>
@@ -128,7 +128,7 @@ const Questions = () => <section class="questions" id="questions"><div class="wr
   <div>
     <Ask q={t('Is this real money?')}>{t('No, this is a demo with test money, and one tap pays it in. Paying in by bank card is not built yet. The amounts are in dollars because the test cards are.')}</Ask>
     <Ask q={t('Who is behind this?')}>{t('A project for the Vibed Hackathon by replaycourt, not a company. There is no real money here, so nobody holds any.')}</Ask>
-    <Ask q={t('What if a phone gets lost?')}>{t('The other teacher freezes the card with one tap. And at most the amount of the next bill is on it, because it is moved there only just before paying.')}</Ask>
+    <Ask q={t('What if a phone gets lost?')}>{t('The other teacher freezes the card with one tap, and then it takes nothing more from the pot. Only what was fetched for a bill is on it.')}</Ask>
     <Ask q={t('What if a child is not part of an outing?')}>{t('Then the family does not pay for it. The payment says, for example, “without Mark and Emil”, and the others share the bill.')}</Ask>
     <Ask q={t('Do the families need an app?')}>{t('No. They open a link or scan a QR code, without an app and without an account.')}</Ask>
     <Ask q={t('Is it only for school classes?')}>{t('No. It also works for friends on holiday, or for a club on its way to a match.')}</Ask>

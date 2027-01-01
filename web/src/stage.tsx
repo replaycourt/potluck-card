@@ -12,7 +12,7 @@ import { backGroups, unsentBack } from './reading.ts';
 /** Ms Weber and Mr Klein, in the language of the page. */
 const NAMES = COMPANIONS.map((name) => t(name));
 const nobody = (name: string, seat: number): PublicMember => ({ id: `g${seat}`, name, seat, paid: 0, goes: true, left: 0, back: 0, keeps: 0, lost: 0 });
-/** What the start page shows before anybody has tapped: both companions, nobody has paid in, and nothing was asked of the server. */
+/** What the story shows before anybody has tapped: both companions, nobody has paid in, and nothing was asked of the server. */
 const PICTURE: PageView = {
   code: '', name: t(TRIP), suggested: EACH, everyonePays: false, demo: true, members: NAMES.map(nobody), pot: 0, fees: 0, cards: [], purchases: [], entries: [], receipts: [],
   settled: false, settling: false, notice: null, can: { pay: false, take: false, settle: false, seed: false }, needed: 0, back: 0, potAddress: null, engine: 'sandbox', chain: 'devnet',
@@ -53,7 +53,10 @@ const BILLS = [{ at: 3, ...HOTEL, where: t('Youth hostel') }, { at: 7, ...BUS, w
 
 const FLIGHT = 900; // how long money is seen on its way from the pot to a card
 
-/** The scene on the start page: the pot, both companions and the families, with the real server behind it. */
+/** How much of the window the head covers, which stays at its top. */
+const covered = () => document.querySelector<HTMLElement>('.site-header')?.offsetHeight ?? 0;
+
+/** The scene of the story: the pot, both companions and the families, with the real server behind it. */
 export function Stage() {
   const [mode, setMode] = useState<'story' | 'free'>('story');
   const [demo, setDemo] = useState<Demo | null>(null), [round, setRound] = useState(0);
@@ -61,7 +64,7 @@ export function Stage() {
   const now = demo && view?.code === demo.code ? view : PICTURE;
   // A trip that is ready only after somebody has gone on to something else belongs to nobody any more.
   const current = useRef(round), keep = (d: Demo) => { if (current.current === round) setDemo(d); };
-  const again = (to: 'story' | 'free') => { setDemo(null); setMode(to); setRound(current.current = round + 1); if (stage.current!.getBoundingClientRect().top < 0) stage.current!.scrollIntoView(); };
+  const again = (to: 'story' | 'free') => { setDemo(null); setMode(to); setRound(current.current = round + 1); if (stage.current!.getBoundingClientRect().top < covered()) stage.current!.scrollIntoView(); };
   const stage = useRef<HTMLElement>(null);
   return <section class="stage" ref={stage} aria-label={t('How it works')}>
     {mode === 'story' ? <Story key={round} demo={demo} setDemo={keep} view={now} gone={gone} onFree={() => again('free')} onAgain={() => again('story')} />
@@ -85,7 +88,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   const [flight, setFlight] = useState<{ text: string; from: DOMRect; to: DOMRect; held: PageView } | null>(null), [landing, setLanding] = useState(false);
   // On most screens text and scene fit only without what stands above them: the story takes the place it needs.
   const top = useRef<HTMLDivElement>(null);
-  useEffect(() => { const box = top.current?.parentElement?.getBoundingClientRect(); if (n && box && (box.top < 0 || box.bottom > innerHeight)) top.current!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }, [n]);
+  useEffect(() => { const box = top.current?.parentElement?.getBoundingClientRect(); if (n && box && (box.top < covered() || box.bottom > innerHeight)) top.current!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }, [n]);
   const live = n === furthest, step = STEPS[n], end = n === LAST;
   // Kept for "Back": the step as its text tells it, so nothing of what its button does.
   if (live && !flight && !asked && !step.done?.(view)) shots.current[n] = view;
@@ -126,7 +129,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
   const sends = [useSend((a) => act(demo!.who[0], a)), useSend((a) => act(demo!.who[1], a))], wrong = stuck ? t('This card is gone, and what was on it too. The pot is still there.') : note ?? sends[0].error ?? sends[1].error;
   // The button is always at hand, the words are not: when something went wrong or has to be done first, they come into the window.
   const heed = wrong ?? (blocked?.frozen && step.on !== undefined ? 'frozen' : null);
-  useEffect(() => { const box = top.current?.getBoundingClientRect(); if (heed && box && (box.top < 0 || box.top > innerHeight * 0.7)) top.current!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [heed]);
+  useEffect(() => { const box = top.current?.getBoundingClientRect(); if (heed && box && (box.top < covered() || box.top > innerHeight * 0.7)) top.current!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [heed]);
 
   const phone = (who: 0 | 1) => {
     const me = shown.members.find((m) => m.name === NAMES[who])!, other = (1 - who) as 0 | 1, own = cardOf(shown, who), theirs = cardOf(shown, other), bill = BILLS[who], turn = step.on === who;
@@ -188,6 +191,7 @@ function Scene({ view, before, glass, end, children }: { view: PageView; before?
     <section class={`box phone1 ${has ? '' : 'off'}`} aria-label={t('The families’ phones')}>
       <h2>{t('The families’ phones')}</h2>
       <p class="tag">{t('Example families')}</p>
+      {!has && <div class="none">{t('Nothing paid in yet')}</div>}
       {has && !view.settled && <p class="live">{t('In the pot:')} <b>{usd(view.pot)}</b></p>}
       {view.settled && groups.map((g) => <p key={g.who[0].id} class="home"><span>{groups.length > 1 ? t('Back: {who}', { who: named(view, g.who) }) : t('Back')}</span><strong>{usd(g.cents)}</strong></p>)}
       <List view={view} before={before} />

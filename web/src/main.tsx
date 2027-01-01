@@ -52,7 +52,7 @@ function NewTrip() {
     <label class="field"><span>{everyone ? t('How much does each person pay in?') : t('How much does each family pay in?')} <b>{usd(suggested)}</b></span><input type="range" min={1000} max={50000} step={1000} value={suggested} onInput={(e) => setSuggested(Number(e.currentTarget.value))} /></label>
     <label class="check"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.currentTarget.checked)} /><span><b>{t('Everyone who pays in may also pay')}</b>{t('For friends. For a class trip leave this off: then only those who go along can pay.')}</span></label>
     <label class="field"><span>{t('What shall we call you?')}</span><input value={who} maxLength={NAME_MAX} autocomplete="off" placeholder={t('Any nickname')} onInput={(e) => setWho(e.currentTarget.value)} /></label>
-    <p class="note">{everyone ? t('You are the first one on the trip. On the next page there is a link for the others.') : t('You are the first one who goes along. On the next page there are two links: one for the families, one for others who go along.')}</p>
+    <p class="note">{everyone ? t('You are the first one on the trip. On the next page there is a link for the others.') : t('You are going along and can pay. On the next page there are two links: one for the families, one for others who go along.')}</p>
     <p class="note">{t('A made-up name is best. We never ask for your real name, phone number or email.')}</p>
     {error && <p class="problem" role="alert">{error}</p>}
     <button class="btn big" disabled={busy || !name.trim() || !who.trim()}>{busy ? t('One moment') : t('Create the trip')}</button>

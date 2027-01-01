@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2024", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": [], "resolveJsonModule": true, "strict": true, "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true,
+    "types": [], "strict": true, "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "jsx": "react-jsx", "jsxImportSource": "preact"
   },
   "include": ["src/core", "web/src", "src/worker/vibed.ts", "src/worker/fake-vibed.ts", "src/worker/solana.ts", "src/worker/engine.ts"]

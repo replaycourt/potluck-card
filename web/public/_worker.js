@@ -20,9 +20,10 @@ export default {
     if (pathname.startsWith('/api/')) return env.API.fetch(request);
     const answer = await env.ASSETS.fetch(request);
     if (pathname.endsWith('.mp4') && answer.headers.get('content-type')?.startsWith('video/')) return part(request, answer);
-    // For a file that is not there Pages answers with the start page, to be kept for a year like every file in /files.
+    // For a file that is not there Pages answers with the start page, to be kept for a year like every file in /files, or for a week like those in /fonts.
     // While a new version is on its way that hits a real visitor, and the page would stay blank for them.
-    if (!pathname.startsWith('/files/') || !answer.headers.get('content-type')?.startsWith('text/html')) return answer;
+    const kept = pathname.startsWith('/files/') || pathname.startsWith('/fonts/');
+    if (!kept || !answer.headers.get('content-type')?.startsWith('text/html')) return answer;
     const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     return pathname.endsWith('.js') ? new Response(AGAIN, { headers: { ...headers, 'content-type': 'application/javascript' } }) : new Response('Not here.', { status: 404, headers });
   },
