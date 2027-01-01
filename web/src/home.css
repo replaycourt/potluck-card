@@ -79,13 +79,13 @@
 /* ---- 4 costs: the statement of one family ---- */
 .costs-of-one { padding-top: var(--gap); }
 .costs-of-one .lead { margin-top: 20px; max-width: 24em; text-wrap: balance; }
-.statement { width: 100%; border-collapse: collapse; border-top: 1px solid var(--ink); }
-.statement tr { border-bottom: 1px solid var(--line); }
-.statement td, .statement th { padding-block: 15px; vertical-align: baseline; }
-.statement td { width: 1%; padding-right: clamp(18px, 2.6vw, 36px); text-align: right; font-size: clamp(30px, 3.7vw, 52px); line-height: 1.1; font-weight: 500; letter-spacing: -.03em; word-spacing: 0; }
-.statement th { text-align: left; font-weight: 600; font-size: clamp(17px, 1.4vw, 19px); line-height: 1.35; }
-.statement small { display: block; margin-top: 4px; font-weight: 400; font-size: 16px; line-height: 1.5; color: var(--dim); text-wrap: balance; }
-.statement tfoot tr { border-top: 1px solid var(--ink); border-bottom: 4px double var(--ink); }
+/* Rows of a grid, not a table: Safari made the row with the small text one line too low. */
+.statement { --sum: clamp(30px, 3.7vw, 52px); border-top: 1px solid var(--ink); }
+.statement div { display: grid; grid-template-columns: calc(4.1 * var(--sum)) minmax(0, 1fr); gap: 0 clamp(18px, 2.6vw, 36px); align-items: baseline; padding-block: 15px; border-bottom: 1px solid var(--line); }
+.statement dd { order: -1; text-align: right; font-size: var(--sum); line-height: 1.1; font-weight: 500; letter-spacing: -.03em; word-spacing: 0; }
+.statement dt { font-weight: 600; font-size: clamp(17px, 1.4vw, 19px); line-height: 1.35; }
+.statement small { display: block; margin-top: 4px; max-width: 30em; font-weight: 400; font-size: 16px; line-height: 1.5; color: var(--dim); }
+.statement div:last-child { border-top: 1px solid var(--ink); border-bottom: 4px double var(--ink); margin-top: -1px; }
 
 /* ---- 5 questions ---- */
 .questions { padding-block: var(--gap); }
