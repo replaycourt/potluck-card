@@ -82,13 +82,12 @@ ul { list-style: none; padding: 0; }
 .pot1 .settle { margin-top: 6px; }
 
 /* why somebody would do it this way */
-.why { padding-block: var(--gap); }
-.reasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
+.why { padding-block: var(--gap) 0; }
+.reasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: clamp(28px, 3.4vw, 44px); }
 @media (max-width: 1240px) { .reasons { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @media (max-width: 640px) { .reasons { grid-template-columns: minmax(0, 1fr); } }
 .reason { background: #fff; border-radius: 14px; padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 12px; } .reason h3 { font-size: 24px; line-height: 1.1; letter-spacing: -.025em; }
 .piece { height: 232px; border-radius: 8px; background: var(--ground); padding: 0 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; } .piece .pc { max-width: 258px; animation: none; } .piece .list { width: 100%; } .piece .home { width: 100%; } .piece .tag { margin: 0; }
 .reason p b { display: block; font-size: 15px; } .reason .today, .reason .here-now { line-height: 1.35; } .today { color: var(--dim); } .here-now { background: var(--fresh); border-radius: 8px; padding: 10px 13px; margin-top: auto; }
-.why .also { margin-top: 22px; }
 /* what it costs, and the way of the money into the pot */
 .money-in { padding-block: 0 var(--gap); }
 .sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 18px; margin-top: 20px; }

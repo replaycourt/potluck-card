@@ -29,6 +29,7 @@ function Head() {
     <button ref={button} class="menu-button" type="button" aria-expanded={open} aria-controls="menu" aria-label={t('Menu')} onClick={() => setOpen(!open)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></button>
     <nav class={`menu ${open ? 'open' : ''}`} id="menu" aria-label={t('Main menu')} onClick={(e) => { if ((e.target as Element).closest('a')) setOpen(false); }}>
       <a href={page('/how')} aria-current={here('/how')}>{t('How it works')}</a>
+      <a href={place('uses')}>{t('What for')}</a>
       <a href={place('costs')}>{t('Costs')}</a>
       <a href={place('questions')}>{t('Questions')}</a>
       <Switch />

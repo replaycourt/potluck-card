@@ -7,6 +7,8 @@ import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { CardFace } from './card.tsx';
 import { exact, page, t, to, usd } from './i18n.ts';
 import { Ask, Shell, Start } from './site.tsx';
+import { Uses } from './uses.tsx';
+import { Why } from './why.tsx';
 import classThree from './pictures/class-three.svg';
 import classTwo from './pictures/class-two.svg';
 import classWide from './pictures/class-wide.svg';
@@ -107,10 +109,10 @@ const Costs = () => <section class="costs-of-one" id="costs"><div class="wrap">
     <p class="lead">{t('The statement for one family, when the trip is over.')}</p>
   </div>
   <dl class="statement">
-    <Line cents={SPENT} what={t('Accommodation and bus')} />
-    <Line cents={COSTS} what={t('Cards and fees')} small={t('A card costs {card} once. Moving the amount of a bill onto the card costs {percent}%.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT })} />
-    <Line cents={BACK} what={t('Back to the family')} />
     <Line cents={EACH} what={t('Paid in')} />
+    <Line cents={-SPENT} what={t('Accommodation and bus')} />
+    <Line cents={-COSTS} what={t('Cards and fees')} small={t('A card costs {card} once. Moving the amount of a bill onto the card costs {percent}%.', { card: usd(CARD_PRICE), percent: LOAD_FEE_PERCENT })} />
+    <Line cents={BACK} what={t('Back to the family')} />
   </dl>
 </div></section>;
 
@@ -131,5 +133,5 @@ const Questions = () => <section class="questions" id="questions"><div class="wr
 export function Home() {
   // The page is drawn after it is loaded, so a link to a place on it has to be followed here.
   useEffect(() => { if (/^#\w+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, []);
-  return <Shell><Opening /><Steps /><Phones /><Costs /><Questions /><Start /></Shell>;
+  return <Shell><Opening /><Steps /><Phones /><Uses /><Why /><Costs /><Questions /><Start /></Shell>;
 }

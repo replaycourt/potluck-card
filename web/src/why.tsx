@@ -13,7 +13,7 @@ const Reason = ({ title, today, here, children }: { title: string; today: string
 </article>;
 
 export const Why = () => <section class="why" aria-labelledby="why">
-  <h2 id="why">{t('Four good reasons for this card')}</h2>
+  <h2 id="why">{t('Four good reasons for this card.')}</h2>
   <div class="reasons">
     <Reason title={t('No teacher lays out the money')} today={t('A teacher pays {amount} for everyone and then runs after {n} families.', { amount: usd(HOTEL.cents), n: FAMILIES })} here={t('The families pay in first. The card pays for the accommodation straight from the pot.')}>
       <Card look="loaded" amount={usd(HOTEL.cents)} holder={t('Ms Weber')} label="">{t('ready to pay')}</Card>
@@ -28,5 +28,4 @@ export const Why = () => <section class="why" aria-labelledby="why">
       <p class="home"><span>{t('Back')}</span><strong>{usd(BACK)}</strong></p><p class="tag">{t('Every family the same')}</p>
     </Reason>
   </div>
-  <p class="also">{t('The same reasons hold for friends on holiday, for a club on its way to an away game, or for a joint present. Then everyone who pays in can take a card.')}</p>
 </section>;

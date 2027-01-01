@@ -16,11 +16,10 @@ import { tripIn } from './reading.ts';
 import { mayTry, secondSelf } from './self.ts';
 import { Shell, Start, Switch } from './site.tsx';
 import { Stage } from './stage.tsx';
-import { Why } from './why.tsx';
 import { ownKey, useSigning } from './wallet.ts';
 
 /** One trip step by step, then one's own turn, and the reasons to do it this way. */
-const How = () => <Shell><h1 class="page-head">{t('One trip, step by step')}</h1><Stage /><Why /><Start /></Shell>;
+const How = () => <Shell><h1 class="page-head">{t('One trip, step by step')}</h1><Stage /><Start /></Shell>;
 
 function NewTrip() {
   const [name, setName] = useState(''), [who, setWho] = useState(''), [suggested, setSuggested] = useState(EACH), [everyone, setEveryone] = useState(false);
