@@ -11,9 +11,14 @@ export function household(ip: string): string {
   return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
 }
 
-/** Through two doors, the own one and the one for everybody. Who is refused at the second has used up no place at the first. */
+/**
+ * Through two doors, the own one and the one for everybody. Who is refused at the second has used up no place at the first,
+ * unless somebody else took the last place in just that moment. Who has no place at the own one troubles nobody else's.
+ */
 export async function through(take: boolean, own: (take: boolean) => Promise<boolean>, all: (take: boolean) => Promise<boolean>): Promise<'in' | 'own' | 'all'> {
+  if (!await own(false)) return 'own';
   if (!await all(false)) return 'all';
-  if (!await own(take)) return 'own';
-  return !take || await all(true) ? 'in' : 'all';
+  if (!take) return 'in';
+  if (!await own(true)) return 'own';
+  return await all(true) ? 'in' : 'all';
 }

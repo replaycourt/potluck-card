@@ -15,6 +15,7 @@ test('one connection is one visitor, also with the many addresses of IPv6', () =
 
 test('who is refused at the door for everybody has used up no place at the own one', async () => {
   const left = { own: 2, all: 1 }, asked: string[] = [], door = (name: 'own' | 'all') => async (take: boolean) => { asked.push(`${name} ${take}`); if (left[name] < 1) return false; if (take) left[name]--; return true; }, go = (take: boolean) => through(take, door('own'), door('all'));
-  assert.deepEqual([await go(false), left, asked.splice(0)], ['in', { own: 2, all: 1 }, ['all false', 'own false']], 'asking alone takes nothing, and asks each door once'); assert.deepEqual([await go(true), left], ['in', { own: 1, all: 0 }]); assert.deepEqual([await go(true), left], ['all', { own: 1, all: 0 }]);
-  left.own = 0; left.all = 5; assert.deepEqual([await go(true), left], ['own', { own: 0, all: 5 }]);
+  assert.deepEqual([await go(false), left, asked.splice(0)], ['in', { own: 2, all: 1 }, ['own false', 'all false']], 'asking alone takes nothing, and asks each door once'); assert.deepEqual([await go(true), left], ['in', { own: 1, all: 0 }]); assert.deepEqual([await go(true), left], ['all', { own: 1, all: 0 }]);
+  left.own = 0; left.all = 5; asked.length = 0; assert.deepEqual([await go(true), left, asked], ['own', { own: 0, all: 5 }, ['own false']], 'the door for everybody is left in peace');
+  let free = 1; assert.equal(await through(true, async () => true, async (take) => (take ? free-- > 1 : true)), 'all', 'somebody else was quicker');
 });
