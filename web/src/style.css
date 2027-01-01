@@ -57,6 +57,7 @@ ul { list-style: none; padding: 0; }
 .quiet { font-size: 16px; line-height: 1.35; color: var(--dim); }
 
 /* start page */
+.how { max-width: 1420px; margin: 0 auto; padding: 6px var(--side) 18px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; } .how h1 { font-size: clamp(26px, 3vw, 40px); line-height: 1.08; letter-spacing: -.02em; } .how a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .stage { max-width: 1420px; margin: 0 auto; padding: 0 var(--side); }
 .tell { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 40px; align-items: start; min-height: 176px; padding: 14px 0 18px; border-top: 2px solid rgba(16, 48, 43, .18); }
 .tell small { font-size: 16px; font-weight: 700; color: var(--dim); }

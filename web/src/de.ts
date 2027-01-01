@@ -343,6 +343,7 @@ export const de: Record<string, string> = {
   'What it costs, and how the money gets in': 'Was es kostet, und wie das Geld hineinkommt',
   'What would a real card cost on top?': 'Was käme bei einer echten Karte dazu?',
   'With a real card the bank behind it takes small fees from the card: {phone}% when paying with the phone, {small} on payments under {under}, 1 to 2% abroad, {other} in another currency. So a little more than the bill has to be on it then.': 'Bei einer echten Karte nimmt die Bank dahinter kleine Gebühren von der Karte: {phone}\u00a0% beim Bezahlen mit dem Handy, {small} bei Zahlungen unter {under}, 1 bis 2\u00a0% im Ausland, {other} in anderer Währung. Dann muss also etwas mehr darauf sein, als die Rechnung ausmacht.',
+  'One trip, step by step': 'Eine Fahrt, Schritt für Schritt',
   'Start a trip of your own': 'Eine eigene Fahrt anlegen',
   'You get two links, each with a QR code to scan: one for the families, one for those who go along. Nobody needs an app or an account.': 'Du bekommst zwei Links, jeweils mit QR-Code zum Scannen: einen für die Familien, einen für alle, die mitfahren. Niemand braucht eine App oder ein Konto.',
   'What is real here, and what is acted out': 'Was hier echt ist und was gespielt',

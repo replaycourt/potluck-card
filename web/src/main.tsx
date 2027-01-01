@@ -60,6 +60,9 @@ const Home = () => <><Opening onStart={() => document.querySelector('.stage')!.s
   </section>
 </main></>;
 
+/** The story by itself, on a page of its own: one trip step by step, and then one's own turn. */
+const How = () => <Shell><div class="how"><h1>{t('One trip, step by step')}</h1><a href={page('/new')}>{t('Start a trip of your own')}</a></div><Stage /></Shell>;
+
 function NewTrip() {
   const [name, setName] = useState(''), [who, setWho] = useState(''), [suggested, setSuggested] = useState(EACH), [everyone, setEveryone] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
@@ -146,7 +149,7 @@ function TripPage({ code }: { code: string }) {
 
 const trip = tripIn(location.pathname);
 const app = document.getElementById('app')!; app.replaceChildren(); // the hint for a page that stays empty goes
-render(<><CardParts />{trip ? <TripPage code={trip} /> : location.pathname.startsWith('/new') ? <NewTrip /> : <Home />}</>, app);
+render(<><CardParts />{trip ? <TripPage code={trip} /> : location.pathname.startsWith('/new') ? <NewTrip /> : /^\/how\/?$/.test(location.pathname) ? <How /> : <Home />}</>, app);
 // The program is there: the tries of the front door (web/public/_worker.js) to load it begin at zero again. Only the
 // style sheet can still be missing while a new version is on its way: then the page loads once more, as it does there, unless somebody has begun to use it.
 try {
