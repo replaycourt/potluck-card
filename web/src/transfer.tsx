@@ -25,8 +25,8 @@ export function PlayBank({ receipt, busy, onArrive }: { receipt: Receipt } & Pla
   </div>;
 }
 
-/** What goes back to the bank it came from, because it was too much or too late. */
-export const GoesBack = ({ cents }: { cents: number }) => <p class="news" role="status">{t('{amount} more has arrived than counts. It goes back to the account it came from. In this test that is only acted out.', { amount: usd(cents) })}</p>;
+/** What goes back to the bank it came from. */
+export const GoesBack = ({ over, late }: { /** More than was announced. */ over: number; late: number }) => <>{late > 0 && <p class="news" role="status">{t('{amount} arrived too late to count. It goes back to the account it came from. In this test that is only acted out.', { amount: usd(late) })}</p>}{over > 0 && <p class="news" role="status">{t('{amount} more has arrived than was announced. It goes back to the account it came from. In this test that is only acted out.', { amount: usd(over) })}</p>}</>;
 
 /** The account is there, the money is not. */
 export function Waiting({ receipt, onWithdraw, ...play }: { receipt: Receipt; onWithdraw(): void } & Play) {

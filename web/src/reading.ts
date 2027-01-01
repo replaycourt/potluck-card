@@ -79,11 +79,14 @@ export function usdcOf(v: { receipts: { kind: string; by?: string; state: string
   return { last: !last || last.by || last.state !== 'confirmed' || !last.signature ? null : last.own ? 'own' : 'demo', back: home?.members?.length === 1 && mine.some((r) => r.kind === 'pay' && r.own) ? home.cents : 0 };
 }
 
-/** The transfer this person still has to make, the last one they gave up or that came too late, what arrived of their transfers and does not count, and what goes back to the bank at the end. In cents. */
-export function transfersOf(v: { receipts: Receipt[] }, id: string): { waiting?: Receipt; missed?: Receipt; over: number; back: number } {
+/** What has arrived of this bank transfer and does not count: too much, or after it was given up or the pot was closed. */
+export const notCounted = (r: Receipt): number => (!r.transfer || r.state === 'waiting' ? 0 : r.state === 'withdrawn' ? r.transfer.came : r.transfer.came - r.cents);
+
+/** The transfer this person still has to make, the last one they gave up or that came too late, what arrived of their transfers beyond what was announced (`over`) or too late, and what goes back to the bank at the end. In cents. */
+export function transfersOf(v: { receipts: Receipt[] }, id: string): { waiting?: Receipt; missed?: Receipt; over: number; late: number; back: number } {
   const mine = v.receipts.filter((r) => r.by === 'transfer' && r.members?.includes(id)), pays = mine.filter((r) => r.kind === 'pay' && r.transfer);
-  const over = pays.reduce((s, r) => s + (r.state === 'waiting' ? 0 : r.state === 'withdrawn' ? r.transfer!.came : r.transfer!.came - r.cents), 0);
-  return { waiting: pays.find((r) => r.state === 'waiting'), missed: pays.findLast((r) => r.state === 'withdrawn'), over, back: mine.reduce((s, r) => s + (r.kind === 'back' ? r.cents : 0), 0) };
+  const sum = (late: boolean) => pays.reduce((s, r) => s + ((r.state === 'withdrawn') === late ? notCounted(r) : 0), 0);
+  return { waiting: pays.find((r) => r.state === 'waiting'), missed: pays.findLast((r) => r.state === 'withdrawn'), over: sum(false), late: sum(true), back: mine.reduce((s, r) => s + (r.kind === 'back' ? r.cents : 0), 0) };
 }
 
 /** How much of what goes back was not really sent, because the test network did not answer. Every packet stands for itself. */

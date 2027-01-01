@@ -402,7 +402,10 @@ export function entries(l: Ledger): Entry[] {
   }
   list.sort((a, b) => a.at - b.at);
   const back = l.end && sum(l.end.back);
-  if (back) list.push({ kind: 'back', cents: -back, fee: 0, ...group(l.end!.back), at: 0 });
+  if (back) {
+    const { each, people } = group(l.end!.back), all = people === l.members.filter((m) => m.paid).length; // the same for all only when nobody who paid in gets nothing
+    list.push({ kind: 'back', cents: -back, fee: 0, people, ...(all && each ? { each } : {}), at: 0 });
+  }
   return list.map(({ at: _, ...e }) => e);
 }
 

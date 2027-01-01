@@ -549,3 +549,9 @@ test('who pays in later shares what was before, but not what they were left out 
   const l = usual([10000, 10000]); L.addMember(l, 'new', 'New'); bill(l, 3000); l.purchases.at(-1)!.without = ['new']; const has = L.holdings(l), told = L.partSoFar(l, sum(has), 'new', 9000);
   L.pay(l, 'new', 9000); const now = L.holdings(l).at(-1)!; assert.equal(9000 - now, told); assert.ok(Math.abs(told - (l.fees - 90) / 3) < 2, `${told}`);
 });
+
+test('when one of two gets nothing back, nobody reads that everybody got that much', () => {
+  const l = L.newLedger(); L.addMember(l, 'a', 'A', { goes: true }); L.addMember(l, 'b', 'B'); L.pay(l, 'a', 6000); L.pay(l, 'b', 12000); L.take(l, 'a', 'c1'); L.load(l, 'c1', 9900); L.landLoad(l, 'c1');
+  const { back } = L.settle(l), end = L.entries(l).at(-1)!; assert.equal(back.filter((x) => x > 0).length, 1, String(back)); assert.deepEqual([end.kind, end.people, end.each], ['back', 1, undefined]);
+  const one = L.newLedger(); L.addMember(one, 'a', 'A'); L.addMember(one, 'b', 'B'); L.pay(one, 'a', 6000); L.settle(one); assert.equal(L.entries(one).at(-1)!.each, 6000, 'only one has paid in, and gets all of it');
+});

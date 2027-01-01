@@ -6,7 +6,7 @@ import type { Entry, PublicCard, PublicMember, Receipt, TripView } from '../../s
 import type { PageView } from './api.ts';
 import { list, of, said, signed, t, to, usd } from './i18n.ts';
 import { Card } from './card.tsx';
-import { areFamilies, backGroups, feeBases, mayStayOut, onCardAtEnd, realJoined } from './reading.ts';
+import { areFamilies, backGroups, feeBases, mayStayOut, notCounted, onCardAtEnd, realJoined } from './reading.ts';
 
 const INK = '#10302B';
 
@@ -51,7 +51,7 @@ function payers(view: TripView, e: Entry): string {
 export function Pot({ view, glass }: { view: TripView; glass?: Ref<HTMLDivElement> }) {
   const paid = paidIn(view), away = paid - view.pot, n = view.members.filter((m) => m.paid > 0).length;
   const part = view.pot / Math.max(1, n), about = !Number.isInteger(part), step = part >= 1000 ? 100 : 1, each = about ? Math.round(part / step) * step : part;
-  const per = view.entries.some((e) => e.without) ? null /* not the same for all any more */ : !areFamilies(view) ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
+  const per = backGroups(view).length > 1 ? null /* not the same for all: somebody was not part of a bill, or has some of it on a card */ : !areFamilies(view) ? t(about ? 'about {each} per person' : '{each} per person', { each: usd(each) }) : t(about ? 'about {each} per family' : '{each} per family', { each: usd(each) });
   return <div class="glass" ref={glass}>
     {!paid ? <div class="away" style={{ flexGrow: 1 }}><b>{t('Still empty')}</b></div>
       : view.settled ? <div class="away" style={{ flexGrow: 1 }}><b>{view.settling ? t('Empty: what was left is on its way back.') : !areFamilies(view) ? t('Empty: what was left is back with everyone.') : t('Empty: what was left is back with the families.')}</b></div>
@@ -72,7 +72,7 @@ function say(view: TripView, e: Entry): { text: string; by?: string } {
     case 'load': return { text: t(!e.cents ? 'Money fetched onto {of} card' : card?.loading ? 'On its way to {of} card' : 'On {of} card', { of: of(name) }) };
     case 'lost': return { text: t(card?.closed ? 'Lost with {of} card' : 'Never arrived on {of} card', { of: of(name) }) };
     case 'over': return { text: t('Not paid from the pot') };
-    case 'back': return { text: t('Back to everyone'), by: e.each ? (!areFamilies(view) ? t('{each} per person', { each: usd(e.each) }) : t('{each} per family', { each: usd(e.each) })) : undefined };
+    case 'back': return { text: t('Back to everyone'), by: e.each ? (!areFamilies(view) ? t('{each} per person', { each: usd(e.each) }) : t('{each} per family', { each: usd(e.each) })) : backGroups(view).length > 1 ? t('not the same to everyone') : undefined };
   }
 }
 /** The fee, and on what it was taken where that is not the amount beside it. */
@@ -137,9 +137,12 @@ export function Who({ view, out, onOut }: { view: TripView; out: string[]; onOut
 }
 
 /** Bank transfers that were announced and are not there yet: everybody sees them, and the pot does not count them. */
-export function Coming({ view, me }: { view: TripView; me?: string }) {
-  const on = view.receipts.filter((r) => r.kind === 'pay' && r.state === 'waiting'), who = (r: Receipt) => t('{name} ({amount})', { name: r.members![0] === me ? t('you') : nameOf(view, r.members![0]), amount: usd(r.cents) });
-  return on.length ? <p class="note coming">{t('On its way by bank transfer, not in the pot yet: {names}.', { names: list(on.map(who)) })}</p> : null;
+export function Coming({ view, me, closing }: { view: TripView; me?: string; /** Said before the pot is closed. */ closing?: boolean }) {
+  const on = view.receipts.filter((r) => r.kind === 'pay' && r.state === 'waiting'), back = view.receipts.filter((r) => notCounted(r) > 0), who = (r: Receipt, cents: number) => t('{name} ({amount})', { name: r.members![0] === me ? t('you') : nameOf(view, r.members![0]), amount: usd(cents) }), names = list(on.map((r) => who(r, r.cents)));
+  return <>
+    {on.length > 0 && <p class={closing ? 'news' : 'note coming'}>{closing ? t('Still on its way by bank transfer: {names}. What arrives after this does not count and goes back.', { names }) : t('On its way by bank transfer, not in the pot yet: {names}.', { names })}</p>}
+    {!closing && back.length > 0 && <p class="note coming">{t('Arrived too late or too much, goes back to the bank: {names}.', { names: list(back.map((r) => who(r, notCounted(r)))) })}</p>}
+  </>;
 }
 
 /** The list on the phones: every amount in the order in which it happened, each with its fee. */
