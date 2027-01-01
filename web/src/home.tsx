@@ -7,9 +7,9 @@ import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { CardFace } from './card.tsx';
 import { exact, page, t, to, usd } from './i18n.ts';
 import { Ask, Shell, Start } from './site.tsx';
-import classThree from './pictures/class-three.svg';
-import classTwo from './pictures/class-two.svg';
-import classWide from './pictures/class-wide.svg';
+import classThree from './pictures/class-three.webp';
+import classTwo from './pictures/class-two.webp';
+import classWide from './pictures/class-wide.webp';
 import stepOne from './pictures/step-1.webp';
 import stepThree from './pictures/step-3.webp';
 import stepTwo from './pictures/step-2.webp';
@@ -30,7 +30,7 @@ const Opening = () => <section class="opening">
   <picture>
     <source media="(max-width: 640px)" srcset={classThree} />
     <source media="(max-width: 900px)" srcset={classTwo} />
-    <img class="opening-class" src={classWide} alt={t('Class 7b from behind: 24 children sit on the quay and look out over the sea early in the morning, with a teacher on each side. The one on the right holds her phone, with the card on its screen.')} />
+    <img class="opening-class" src={classWide} fetchpriority="high" alt={t('Class 7b from behind: 24 children sit on the quay and look out over the sea early in the morning, with a teacher on each side. The one on the right holds her phone, with the card on its screen.')} />
   </picture>
 </section>;
 
@@ -50,7 +50,7 @@ const Steps = () => <section class="how-short"><div class="wrap">
     <Step n={2} title={t('Teachers pay the bills')} words={t('The teachers who go along have a card on their phone. Before paying, they move the amount of the bill from the pot onto the card.')} picture={stepTwo} alt={t('At noon at the reception of the hostel: the teacher holds her phone with the card to the card terminal, and the host waits. Two children point to the sea and the yellow bus.')}>
       <Sum what={t(HOTEL.merchant)} cents={-HOTEL.cents} /><Sum what={t(BUS.merchant)} cents={-BUS.cents} /><Sum what={t('Cards and fees')} cents={-WHOLE_COSTS} />
     </Step>
-    <Step n={3} title={t('The rest goes back')} words={t('Every family gets its part back.')} picture={stepThree} alt={t('In the evening in front of the house: mother and daughter hug, the bus drives off. The mother’s phone shows a green tick.')} on={<p class="on-phone">+{exact(BACK)}</p>}>
+    <Step n={3} title={t('The rest goes back')} words={t('Every family gets its part back.')} picture={stepThree} alt={t('In the evening in front of the house: mother and daughter hug, the bus drives off. The mother’s phone shows a green tick.')} on={<p class="on-phone" aria-hidden="true">+{exact(BACK)}</p>}>
       <Sum what={t('Left over')} cents={REST} /><Sum what={t('To each family')} cents={BACK} />
     </Step>
   </ol>

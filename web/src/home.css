@@ -32,7 +32,7 @@
 .step { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; }
 .step-picture { position: relative; container-type: inline-size; margin-bottom: 24px; }
 .step-picture img { display: block; width: 100%; height: auto; aspect-ratio: 640 / 560; border-radius: 4px; }
-.on-phone { position: absolute; left: 75.25%; top: 45.7%; width: 8.8%; transform: rotate(7deg); text-align: center; white-space: nowrap; font-size: 2.55cqw; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; word-spacing: 0; }
+.on-phone { position: absolute; left: 71.48%; top: 41.76%; width: 14.92%; transform: rotate(6deg); text-align: center; white-space: nowrap; font-size: 3.85cqw; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; word-spacing: 0; }
 .step-words { display: contents; }
 .step-words h3 { text-wrap: balance; }
 .step-words h3 span { color: var(--dim); font-weight: 500; margin-right: .5em; }
