@@ -705,4 +705,7 @@ export const de: Record<string, string> = {
   'From the pot to the payment service': 'Aus dem Topf an den Zahlungsdienst',
   'Simulated on {time}.': 'Nachgespielt am {time} Uhr.',
   'What is this ledger?': 'Was ist dieses Kassenbuch?',
+  'By our own records it was sent on {time}.': 'Nach unseren eigenen Angaben überwiesen am {time} Uhr.',
+  'This money is on its way onto the card. Its transfer is entered as soon as it has arrived.': 'Dieses Geld ist auf dem Weg auf die Karte. Die Überweisung wird eingetragen, sobald es angekommen ist.',
+  'This is left from the money for an earlier payment. The transfer is in the receipt there.': 'Das ist übrig von dem Geld für eine frühere Zahlung. Die Überweisung steht dort im Beleg.',
 };

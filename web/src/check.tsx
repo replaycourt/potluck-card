@@ -6,7 +6,7 @@ import { CARD_PRICE, loadFee, mostToLoad } from '../../src/core/ledger.ts';
 import type { PublicCard, Purchase, Receipt, TripView } from '../../src/core/protocol.ts';
 import { lang, list, of, said, t, to, usd } from './i18n.ts';
 import { lookUp, type Found } from './lookup.ts';
-import { proofOf, toBanks } from './reading.ts';
+import { proofOf, toBanks, type Proof } from './reading.ts';
 
 /** The pot as it is right now, for pages that show an earlier moment: a payment that was on its way then is there by now. */
 export const Latest = createContext<TripView | null>(null);
@@ -38,7 +38,7 @@ const Part = ({ title, source, own, children }: { title: string; source: string;
 
 /** One transfer into the pot or out of it. */
 function Moved({ view, receipt: r, title, me, children }: { view: TripView; receipt: Receipt; title: string; me?: string; /** How the amount is made up. */ children?: ComponentChildren }) {
-  const [seen, again] = useLookup(r.signature, view.potAddress), found = typeof seen === 'object' ? seen : null, right = found && Math.abs(found.moved) === r.cents, people = r.members?.length ?? 0;
+  const [seen, again] = useLookup(r.signature, view.potAddress), found = typeof seen === 'object' ? seen : null, right = found && found.moved === (r.kind === 'pay' ? r.cents : -r.cents), people = r.members?.length ?? 0;
   if (r.state === 'sending') return <Part title={title} source={t('Not in the public ledger yet')}><p>{t('This payment is on its way. In a few seconds you will see it here.')}</p></Part>;
   if (!r.signature) return <Part title={title} source={t('Not in the public ledger')}><p>{t('The ledger was not responding, so nothing was really sent here. The pot counts it all the same: it is test money.')}</p></Part>;
   return <Part own title={title} source={t('Public ledger: Solana, test version')}>
@@ -46,7 +46,7 @@ function Moved({ view, receipt: r, title, me, children }: { view: TripView; rece
       : seen === 'away' ? t('The ledger is not responding right now, so your browser could not look it up. Try again later.')
       : seen === 'missing' ? t('The ledger shows nothing under this number right now. Try again later.')
       : !right ? t('Careful: the entry says another amount, {there}.', { there: moved(found!.moved) })
-      : found!.final ? t('Your browser has just looked it up itself: the entry is there and final.') : t('Your browser has just looked it up itself: the entry is there. In a few seconds it is final.')}{right && found!.at && <small>{t('Entered on {time}.', { time: when(found!.at) })}</small>}</p>
+      : found!.final ? t('Your browser has just looked it up itself: the entry is there and final.') : t('Your browser has just looked it up itself: the entry is there. In a few seconds it is final.')}{right && found!.at && <small>{t('Entered on {time}.', { time: when(found!.at) })}</small>}{!found && r.at !== undefined && <small>{t('By our own records it was sent on {time}.', { time: when(r.at) })}</small>}</p>
     {(seen === 'away' || seen === 'missing') && <button type="button" class="btn soft" onClick={again}>{t('Look again')}</button>}
     <dl class="both"><div><dt>{t('In this demo')}</dt><dd>{usd(r.cents)}</dd></div><div><dt>{found ? t('In the ledger') : t('Expected in the ledger')}</dt><dd>{moved(found && !right ? found.moved : r.cents)}</dd></div></dl>
     {(!found || right) && <p>{t('The same transfer, scaled down because test money is scarce: {usd} ÷ 10,000 = {usdc}. USDC are digital dollars.', { usd: usd(r.cents), usdc: moved(r.cents) })}</p>}
@@ -65,7 +65,7 @@ function Bank({ receipt: r, who }: { receipt: Receipt; who?: string }) {
     <p>{back ? (r.state === 'played' ? t('With real money {amount} would go back to the bank account now. In this test that is only said.', { amount }) : r.state === 'sending' ? t('{amount} is on its way back.', { amount }) : r.state === 'confirmed' ? t('The payment service has told us that {amount} went back onto the test card.', { amount }) : t('It did not work. It was test money.'))
       : card ? t('The payment service has told us that the test card paid {amount}.', { amount }) : t('The payment service has told us that {amount} arrived. How much arrives you say yourself in this demo: no bank sends anything.', { amount })}</p>
     {(r.bankAt ?? (back ? r.at : undefined)) && <p>{t('Reported on {time}.', { time: when((r.bankAt ?? r.at)!) })}</p>}
-    <p>{t('This part is not in the public ledger.')} {!back && t('The same amount was then put into the pot, and that is.')}</p>
+    <p>{t('This part is not in the public ledger.')} {!back && r.signature && t('The same amount was then put into the pot, and that is.')}</p>
   </Part>;
 }
 
@@ -79,7 +79,7 @@ function Till({ view, purchase: p, card }: { view: TripView; purchase: Purchase;
   </Part>;
 }
 
-interface Proof { title: string; cents: number; who?: string; moved: Receipt[]; /** What went on to bank cards and accounts. */ bank?: Receipt[]; purchase?: Purchase; card?: PublicCard; me?: string }
+interface Shown extends Proof { title: string; cents: number; who?: string; card?: PublicCard; me?: string }
 
 /** How much of what left the pot went where: the card service takes its part of it at once. */
 const makeUp = (view: TripView, r: Receipt): string => {
@@ -87,7 +87,7 @@ const makeUp = (view: TripView, r: Receipt): string => {
   return first ? t('By our books {onto} of it went onto the card. The card service took {fee} as its fee and {card} for the card itself.', { onto: usd(onto), fee: usd(fee), card: usd(CARD_PRICE) }) : t('By our books {onto} of it went onto the card. The card service took {fee} as its fee.', { onto: usd(onto), fee: usd(fee) });
 };
 
-function Slip({ view, proof: p, onClose }: { view: TripView; proof: Proof; onClose(): void }) {
+function Slip({ view, proof: p, onClose }: { view: TripView; proof: Shown; onClose(): void }) {
   const box = useRef<HTMLDialogElement>(null), [one, setOne] = useState<Receipt['id'] | null>(null), many = p.moved.length > 1, shown = many ? p.moved.filter((r) => r.id === one) : p.moved;
   useEffect(() => { box.current!.showModal(); }, []);
   const title = (r: Receipt) => (r.kind === 'pay' ? t('Into the pot') : toBanks(r) ? t('From the pot to the payment service') : r.kind === 'back' ? t('Back out of the pot') : t('From the pot onto the card'));
@@ -100,13 +100,13 @@ function Slip({ view, proof: p, onClose }: { view: TripView; proof: Proof; onClo
       <Moved view={view} receipt={r} title={title(r)} me={p.me}>{r.kind === 'load' && <p>{makeUp(view, r)}</p>}{toBanks(r) && <p>{t('What goes back to bank cards and bank accounts goes by way of the payment service, all in this one transfer.')}</p>}</Moved>
       {toBanks(r) && p.bank?.map((b) => <Bank key={b.id} receipt={b} who={p.me ? undefined : whose(view, b)} />)}
     </div>)}
-    {!p.moved.length && <Part title={t('From the pot onto the card')} source={t('No transfer of its own')}><p>{p.purchase ? t('The money for this was on the card already.') : t('A card is paid together with the first money that goes onto it. That has not happened yet, so nothing has left the pot.')}</p></Part>}
+    {p.none && <Part title={t('From the pot onto the card')} source={t('No transfer of its own')}><p>{p.none === 'first' ? t('A card is paid together with the first money that goes onto it. That has not happened yet, so nothing has left the pot.') : p.none === 'coming' ? t('This money is on its way onto the card. Its transfer is entered as soon as it has arrived.') : p.none === 'rest' ? t('This is left from the money for an earlier payment. The transfer is in the receipt there.') : t('The money for this was on the card already.')}</p></Part>}
     {p.purchase && p.card && <Till view={view} purchase={p.purchase} card={p.card} />}
     <button type="button" class="btn soft" onClick={() => box.current!.close()}>{t('Close')}</button>
   </div></dialog>;
 }
 
-const Tap = ({ view, proof }: { view: TripView; proof: Proof }) => {
+const Tap = ({ view, proof }: { view: TripView; proof: Shown }) => {
   const [open, setOpen] = useState(false), latest = useContext(Latest), now = latest?.code === view.code ? latest : view, fresh = (all?: Receipt[]) => all?.map((r) => now.receipts.find((x) => x.id === r.id) ?? r);
   return <><button type="button" class="check-it" onClick={() => setOpen(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.7 12.7L18 18" /></svg>{t('Check it yourself')}</button>{open && <Slip view={now} proof={{ ...proof, moved: fresh(proof.moved)!, bank: fresh(proof.bank) }} onClose={() => setOpen(false)} />}</>;
 };
@@ -114,7 +114,7 @@ const Tap = ({ view, proof }: { view: TripView; proof: Proof }) => {
 /** Beside one line of the list. */
 export function Check({ view, i, text, by }: { view: TripView; i: number; /** What the line says. */ text: string; by?: string }) {
   const e = view.entries[i], proof = e && proofOf(view, i); if (!proof) return null; const card = view.cards.find((c) => c.id === e.card);
-  return <Tap view={view} proof={{ title: text, cents: Math.abs(e.cents), who: by, moved: proof.moved, bank: proof.bank, purchase: proof.purchase, card }} />;
+  return <Tap view={view} proof={{ title: text, cents: Math.abs(e.cents), who: by, ...proof, card }} />;
 }
 /** The same for the last bill of a card, on the phone it was paid with. */
 export const CheckBill = ({ view, card }: { view: TripView; card: PublicCard }) => { const i = view.entries.findLastIndex((e) => e.kind === 'bill' && e.card === card.id); return i < 0 ? null : <Check view={view} i={i} text={said(view.entries[i].merchant!)} by={t('paid by {name}', { name: to(nameOf(view, card.holder)) })} />; };

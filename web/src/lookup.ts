@@ -1,17 +1,19 @@
 // Looks up a payment in the public ledger itself, the test version of Solana. The browser of whoever reads the page asks it
 // directly, and not our server: so nobody has to believe us.
-const DOORS = ['https://api.devnet.solana.com', 'https://rpc.magicblock.app/devnet'];
+export const DOORS = ['https://api.devnet.solana.com', 'https://rpc.magicblock.app/devnet'];
 
+/** Circle's USDC there. Anybody can make a coin that looks like it. */
+const USDC = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
 /** What stands there. `moved`: into the pot, or out of it when below zero, in millionths of a USDC, so that one cent of the demo is one. */
 export interface Found { moved: number; /** What we wrote beside it. */ note: string; at: number | null; /** For good: nothing can take its place any more. */ final: boolean }
-interface Balance { accountIndex: number; owner?: string; uiTokenAmount?: { amount?: string } }
+interface Balance { accountIndex: number; mint?: string; owner?: string; uiTokenAmount?: { amount?: string } }
 interface Entry { blockTime?: number | null; meta?: { err: unknown; preTokenBalances?: Balance[]; postTokenBalances?: Balance[] } | null; transaction?: { message?: { instructions?: { program?: string; parsed?: unknown }[] } } }
 
 /** Our mark before the note: it keeps two equal payments apart, and says nothing to anybody. */
 const plainly = (note: string) => note.replace(/^Potluck Card \S+: /, '');
 /** What an answer of the network says about this pot, or null when it is no payment of it. */
 export function read(x: Entry | null, pot: string, final: boolean): Found | null {
-  if (!x?.meta || x.meta.err) return null; const of = (list?: Balance[]) => (list ?? []).filter((b) => b.owner === pot).reduce((s, b) => s + Number(b.uiTokenAmount?.amount ?? NaN), 0), moved = of(x.meta.postTokenBalances) - of(x.meta.preTokenBalances);
+  if (!x?.meta || x.meta.err) return null; const of = (list?: Balance[]) => (list ?? []).filter((b) => b.owner === pot && b.mint === USDC).reduce((s, b) => s + Number(b.uiTokenAmount?.amount ?? NaN), 0), moved = of(x.meta.postTokenBalances) - of(x.meta.preTokenBalances);
   if (!Number.isSafeInteger(moved) || !moved) return null; const note = x.transaction?.message?.instructions?.find((s) => s.program === 'spl-memo')?.parsed;
   return { moved, note: typeof note === 'string' ? plainly(note) : '', at: x.blockTime ? x.blockTime * 1000 : null, final };
 }

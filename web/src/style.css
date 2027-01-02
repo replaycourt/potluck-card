@@ -138,7 +138,6 @@ ul { list-style: none; padding: 0; }
 .screen .all, .screen .people, .screen .own + .payin, .screen .potpart + .payin { border-top: 2px solid var(--soft); padding-top: 14px; }
 .screen .invites { grid-template-columns: minmax(0, 1fr); } .screen .invite { background: var(--ground); } .screen .qr { width: 118px; height: 118px; } .screen .qr rect { rx: 1.5px; }
 .paid { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 14px; font-weight: 700; }
-.receipt { font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; } span.receipt { font-weight: 500; color: var(--dim); font-size: 16px; }
 .people summary { font-weight: 700; min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; } .people li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; } .people li span:first-child { min-width: 0; overflow-wrap: anywhere; } .people li span:last-child { white-space: nowrap; }
 .screen footer { margin-top: auto; padding-top: 10px; }
 

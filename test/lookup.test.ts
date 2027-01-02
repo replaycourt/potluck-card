@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lookUp, read } from '../web/src/lookup.ts';
 
-const balance = (owner: string, amount: string, accountIndex = 1) => ({ accountIndex, owner, uiTokenAmount: { amount } }), memo = (parsed: unknown) => ({ instructions: [{ program: 'spl-token', parsed: {} }, { program: 'spl-memo', parsed }] });
+const MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', balance = (owner: string, amount: string, accountIndex = 1, mint = MINT) => ({ accountIndex, mint, owner, uiTokenAmount: { amount } }), memo = (parsed: unknown) => ({ instructions: [{ program: 'spl-token', parsed: {} }, { program: 'spl-memo', parsed }] });
 const entry = (o: object = {}) => ({ blockTime: 1_800_000_000, meta: { err: null, preTokenBalances: [balance('bank', '9000000', 2), balance('pot', '5000')], postTokenBalances: [balance('bank', '8640000', 2), balance('pot', '365000')] }, transaction: { message: memo('Potluck Card d5d5b7cf/r27: 24 example families chip in $3600.00') }, ...o });
 /** An entry to the network that answers from a list, by commitment. */
 const door = (answers: Record<string, unknown>, asked: string[] = []) => (async (url: string, o: { body: string }) => { const { method, params } = JSON.parse(o.body), host = new URL(url).host, a = answers[`${host} ${params[1].commitment}`] ?? answers[params[1].commitment]; asked.push(`${host} ${params[1].commitment} ${method}`); if (a instanceof Error) throw a; return a instanceof Response ? a.clone() : Response.json({ result: a === undefined ? null : a }); }) as unknown as typeof fetch;
@@ -15,7 +15,7 @@ test('what moved is read from the balance of the pot, with its sign, its note an
 });
 
 test('an entry that failed, is not about this pot, or cannot be read is none', () => {
-  for (const x of [null, entry({ meta: null }), entry({ meta: { ...entry().meta, err: { InstructionError: [0, 'x'] } } }), entry({ meta: { err: null } }), entry({ meta: { err: null, preTokenBalances: [balance('pot', '5')], postTokenBalances: [balance('pot', '5')] } }), entry({ meta: { err: null, preTokenBalances: [balance('pot', '5')], postTokenBalances: [{ accountIndex: 1, owner: 'pot' }] } })]) assert.equal(read(x as never, 'pot', true), null); assert.equal(read(entry(), 'another pot', true), null);
+  for (const x of [null, entry({ meta: null }), entry({ meta: { ...entry().meta, err: { InstructionError: [0, 'x'] } } }), entry({ meta: { err: null } }), entry({ meta: { err: null, preTokenBalances: [balance('pot', '5')], postTokenBalances: [balance('pot', '5')] } }), entry({ meta: { err: null, preTokenBalances: [balance('pot', '5')], postTokenBalances: [{ accountIndex: 1, owner: 'pot', mint: MINT }] } }), entry({ meta: { err: null, postTokenBalances: [balance('pot', '360000', 1, 'a coin of somebody')] } })]) assert.equal(read(x as never, 'pot', true), null); assert.equal(read(entry(), 'another pot', true), null);
 });
 
 test('for good only when it is, missing only when somebody has answered, and the second door is tried', async () => {

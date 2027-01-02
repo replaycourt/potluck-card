@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { DOORS } from '../web/src/lookup.ts';
 import { existsSync, readFileSync } from 'node:fs';
 
 const { default: front } = await import(new URL('../web/public/_worker.js', import.meta.url).href) as { default: { fetch(r: Request, env: unknown): Promise<Response> } };
@@ -57,4 +58,8 @@ test('a film is given in the parts an iPhone asks for', async () => {
 test('nobody who has begun to use the page loses what they have typed to a new try', () => {
   const main = readFileSync(new URL('../web/src/main.tsx', import.meta.url), 'utf8');
   assert.match(main, /for \(const e of \['input', 'click'\]\) addEventListener\(e, \(\) => \{ busy = true; \}/); assert.match(main, /if \(!busy\) location\.reload\(\)/);
+});
+
+test('the browser may ask exactly the entries to the public ledger that it asks, and nobody else', () => {
+  const allowed = readFileSync(new URL('../web/public/_headers', import.meta.url), 'utf8').match(/connect-src ([^;]+);/)![1].split(' '); assert.deepEqual(allowed, ["'self'", ...DOORS.map((d) => new URL(d).origin)]); assert.ok(DOORS.every((d) => /devnet/.test(d)), 'the test network, and never the real one');
 });
