@@ -264,7 +264,7 @@ test('whatever happens on two cards: every payment has its own proof, each trans
 
 test('what is paid in and what goes back is shown with all its transfers, also those that were never sent, and nothing that does not count yet', () => {
   const r = (id: string, kind: Receipt['kind'], state: Receipt['state']): Receipt => ({ id, kind, state, cents: 100 }), entries = [{ kind: 'in', cents: 300, fee: 0 }, { kind: 'back', cents: -300, fee: 0 }] as L.Entry[], v = { cards: [], purchases: [], entries, receipts: [r('1', 'pay', 'confirmed'), r('2', 'pay', 'sending'), r('3', 'pay', 'offline'), r('4', 'pay', 'refused'), r('5', 'pay', 'withdrawn'), r('6', 'back', 'sending'), { ...r('7', 'back', 'played'), by: 'transfer' as const, members: ['a'] }, r('8', 'back', 'confirmed')] };
-  assert.deepEqual([0, 1].map((i) => proofOf(v, i)!.moved.map((x) => x.id)), [['1', '3'], ['6', '8']]); assert.deepEqual(proofOf(v, 1)!.bank!.map((x) => x.id), ['7'], 'what goes on to a bank is no second transfer'); assert.deepEqual([toBanks(v.receipts[7]), toBanks({ ...v.receipts[7], members: ['a'] }), toBanks(v.receipts[6]), toBanks(v.receipts[0])], [true, false, false, false]);
+  assert.deepEqual([0, 1].map((i) => proofOf(v, i)!.moved.map((x) => x.id)), [['1', '3'], ['6', '8']]); assert.deepEqual(proofOf(v, 1)!.bank!.map((x) => x.id), ['7'], 'what goes on to a bank is no second transfer'); assert.deepEqual([toBanks(v.receipts[7]), toBanks({ ...v.receipts[7], members: ['a'] }), toBanks(v.receipts[6]), toBanks({ ...v.receipts[6], members: undefined }), toBanks(v.receipts[0])], [true, false, false, false, false]);
 });
 
 test('when a receipt is missing all transfers of that card are shown, rather than the wrong one', () => {

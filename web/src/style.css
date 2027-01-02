@@ -172,7 +172,7 @@ ul { list-style: none; padding: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .hint { box-shadow: 0 0 0 5px rgba(240, 180, 41, .45); } }
 
 /* check it yourself: the button beside a payment, and the receipt it opens */
-.check-it { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; font-weight: 700; font-size: 16px; text-decoration: underline; text-underline-offset: .2em; text-align: left; } .check-it svg { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); } .check-it path { fill: none; stroke: #fff; stroke-width: 2.4; }
+.check-it { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; font-weight: 700; font-size: 16px; text-decoration: underline; text-underline-offset: .2em; text-align: left; } .check-it svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .list .check-it { margin: -4px 0 -6px; } .paid .check-it, .payin > .check-it { justify-self: start; }
 .slip { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; border-radius: 18px; background: #fff; color: var(--ink); overflow: auto; overscroll-behavior: contain; } .slip::backdrop { background: rgba(11, 37, 33, .6); }
 .slip p { display: block; font-weight: 400; font-size: 17px; } .slip small { font-weight: 400; } .slip .seen { font-weight: 700; } .slip .seen small { display: block; margin-top: 2px; font-size: 15px; }
@@ -183,3 +183,4 @@ ul { list-style: none; padding: 0; }
 .both { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .both div { background: var(--ground); border-radius: 10px; padding: 9px 12px; } .both dt { font-size: 15px; color: var(--dim); } .both dd { margin: 0; font-weight: 700; font-size: 19px; overflow-wrap: anywhere; } .proof a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .choose { display: grid; gap: 6px; } .choose button { width: 100%; min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 10px; background: var(--soft); text-align: left; }
 .scene .list li { padding-inline: 9px; } .scene .list p { gap: 4px; letter-spacing: -.01em; }
+.slip summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; } .slip summary::-webkit-details-marker { display: none; } .slip details { margin: -8px 0 -6px; } .slip details[open] { margin-bottom: 0; }

@@ -15,7 +15,7 @@ test('what moved is read from the balance of the pot, with its sign, its note an
 });
 
 test('an entry that failed, is not about this pot, or cannot be read is none', () => {
-  for (const x of [null, entry({ meta: null }), entry({ meta: { ...entry().meta, err: { InstructionError: [0, 'x'] } } }), entry({ meta: { err: null } }), entry({ meta: { err: null, preTokenBalances: [balance('pot', '5')], postTokenBalances: [balance('pot', '5')] } }), entry({ meta: { err: null, postTokenBalances: [{ accountIndex: 1, owner: 'pot' }] } })]) assert.equal(read(x as never, 'pot', true), null); assert.equal(read(entry(), 'another pot', true), null);
+  for (const x of [null, entry({ meta: null }), entry({ meta: { ...entry().meta, err: { InstructionError: [0, 'x'] } } }), entry({ meta: { err: null } }), entry({ meta: { err: null, preTokenBalances: [balance('pot', '5')], postTokenBalances: [balance('pot', '5')] } }), entry({ meta: { err: null, preTokenBalances: [balance('pot', '5')], postTokenBalances: [{ accountIndex: 1, owner: 'pot' }] } })]) assert.equal(read(x as never, 'pot', true), null); assert.equal(read(entry(), 'another pot', true), null);
 });
 
 test('for good only when it is, missing only when somebody has answered, and the second door is tried', async () => {

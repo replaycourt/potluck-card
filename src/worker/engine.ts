@@ -414,9 +414,9 @@ export class Engine {
     for (const w of this.s.cards) { w.job = w.question = undefined; if (!w.locking) w.notice = null; }
     this.s.notice = null;
     const due = l.members.map((m, i) => ({ id: m.id, example: m.example, cents: back[i] })).filter((m) => m.cents > 0);
-    const send = (to: typeof due, moves?: Move[], members = to.map((m) => m.id)) => {
+    const send = (to: typeof due, moves?: Move[], members = to.map((m) => m.id), whom = to.length === 1 ? '1 person' : `${to.length} people`) => {
       const cents = to.reduce((s, m) => s + m.cents, 0);
-      if (cents) this.queueChain({ kind: 'back', cents, members, moves: moves ?? to.map((m) => ({ from: 'pot', to: `member:${m.id}`, cents: m.cents })), memo: `${dollars(cents)} back to ${to.length}` });
+      if (cents) this.queueChain({ kind: 'back', cents, members, moves: moves ?? to.map((m) => ({ from: 'pot', to: `member:${m.id}`, cents: m.cents })), memo: `${dollars(cents)} back to ${whom}` });
     };
     // What was paid by bank card goes back onto that card first. In the pot it is one transfer for all of them, to where the payment service gets its money.
     let onCards = 0;
@@ -430,11 +430,11 @@ export class Engine {
       const back = Math.min(m.cents, t.cents); m.cents -= back; onCards += back;
       this.s.receipts.push({ id: `${t.id}b`, kind: 'back', by: 'transfer', state: 'played', cents: back, members: [m.id] });
     }
-    send([{ id: '', example: false, cents: onCards }], [{ from: 'pot', to: 'bank', cents: onCards }], []);
+    send([{ id: '', example: false, cents: onCards }], [{ from: 'pot', to: 'bank', cents: onCards }], [], 'bank cards and accounts');
     const rest = due.filter((m) => m.cents), own = rest.filter((m) => this.s.wallets?.[m.id]?.used), people = rest.filter((m) => !m.example && !own.includes(m)), examples = rest.filter((m) => m.example);
     for (let i = 0; i < people.length; i += PACKET) send(people.slice(i, i + PACKET));
     for (const m of own) send([m]); // what somebody does with an address of their own holds up nobody else
-    send(examples, [{ from: 'pot', to: 'bank', cents: examples.reduce((s, m) => s + m.cents, 0) }]);
+    send(examples, [{ from: 'pot', to: 'bank', cents: examples.reduce((s, m) => s + m.cents, 0) }], undefined, `${examples.length} example families`);
   }
 
   /**
@@ -773,7 +773,7 @@ export class Engine {
     if (job.kind === 'issue') this.cardOf(w).last4 = card.last4;
     L.observe(l, w.id, { balance: toCents(card.balance_usd!), frozen: card.frozen === true });
     const cost = L.loadCost(job.cents) + (job.kind === 'issue' ? L.CARD_PRICE : 0);
-    this.queueChain({ kind: 'load', cents: cost, card: w.id, moves: [{ from: 'pot', to: 'bank', cents: cost }], memo: `${dollars(job.cents)} onto a card` });
+    this.queueChain({ kind: 'load', cents: cost, card: w.id, moves: [{ from: 'pot', to: 'bank', cents: cost }], memo: `${dollars(cost)} out of the pot, ${dollars(job.cents)} of it onto a card, the rest for the card service` });
     w.job = undefined;
     w.notice = null;
     await this.commit();
