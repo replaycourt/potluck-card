@@ -33,5 +33,8 @@
     "api": "wrangler dev --port 8787 --ip 127.0.0.1 --persist-to .tmp/wrangler-state",
     "web": "vite web --config web/vite.config.ts",
     "local": "wrangler dev -c wrangler.local.jsonc --port 8787 --ip 127.0.0.1 --persist-to .tmp/wrangler-local"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }
