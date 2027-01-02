@@ -64,7 +64,7 @@ test('the numbers of the example come from the rules', () => {
 
 test('amounts are read as people type them, in both languages', () => {
   for (const [text, cents] of [['186', 18600], ['186.50', 18650], ['186,5', 18650], ['1.250', 125000], ['1,250.00', 125000], ['1.250,75 $', 125075], ['$2,280', 228000], ['0,50', 50], ['12.345', 1234500]] as const) assert.equal(readAmount(text), cents, text);
-  for (const text of ['', ' ', 'abc', '1,2,3', '-5', '12.', '1.2345', '5e3']) assert.equal(readAmount(text), null, text);
+  for (const text of ['', ' ', 'abc', '1,2,3', '-5', '12.', '1.2345', '5e3', '0.050', '0,100', '00.500', '$0.025']) assert.equal(readAmount(text), null, text);
 });
 
 test('the most that the pot can put on a card', () => {
