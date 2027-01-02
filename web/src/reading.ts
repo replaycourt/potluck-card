@@ -34,18 +34,19 @@ export const toBanks = (r: Receipt) => r.kind === 'back' && !r.by && !r.members?
  * What shows that the payment of this entry was made. `moved`: the transfers in the public ledger, or those that should be there.
  * `purchase`: what the card service told about the till. `bank`: what went on from there to bank cards and accounts, all in one
  * transfer that belongs to nobody alone. `none`: why there is no transfer of its own. `first`, the card is not paid before money
- * goes onto it; `coming`, that is happening; `rest`, it came with the money for an earlier bill; `there`, this bill was paid with
- * such a rest. Null: this is no payment out of the pot or into it.
+ * goes onto it; `coming`, that is happening; `never`, it was, and the pot or the card was closed before it arrived; `rest`, it came
+ * with the money for an earlier bill; `there`, this bill was paid with such a rest. Null: this is no payment out of the pot or into it.
  */
-export interface Proof { moved: Receipt[]; bank?: Receipt[]; purchase?: TripView['purchases'][number]; none?: 'first' | 'coming' | 'rest' | 'there' }
-export function proofOf(v: Pick<TripView, 'cards' | 'receipts' | 'entries' | 'purchases'>, i: number): Proof | null {
+export interface Proof { moved: Receipt[]; bank?: Receipt[]; purchase?: TripView['purchases'][number]; none?: 'first' | 'coming' | 'never' | 'rest' | 'there' }
+export function proofOf(v: Pick<TripView, 'cards' | 'receipts' | 'entries' | 'purchases' | 'settled'>, i: number): Proof | null {
   const e = v.entries[i], of = (kind: Receipt['kind']) => v.receipts.filter((r) => r.kind === kind), card = v.cards.find((c) => c.id === e.card);
   if (e.kind === 'in') return { moved: of('pay').filter((r) => r.state === 'confirmed' || r.state === 'offline') };
   if (e.kind === 'back') return { moved: of('back').filter((r) => !r.by), bank: of('back').filter((r) => r.by) };
   if (e.kind === 'lost' || !card) return null;
-  if (e.kind === 'card') { const moved = of('load').filter((r) => r.card === e.card).slice(0, 1); return moved.length ? { moved } : card.loading ? { moved, none: 'coming' } : card.status === 'taken' ? { moved, none: 'first' } : null; }
+  const all = of('load').filter((r) => r.card === e.card), open = v.settled || card.closed ? 'never' as const : 'coming' as const; // what was on its way then stays so in the books, and nothing comes any more
+  if (e.kind === 'card') { const moved = all.slice(0, 1); return moved.length ? { moved } : card.loading ? { moved, none: open } : card.status === 'taken' ? { moved, none: 'first' } : null; }
   const { loads: moved } = fetchedFor(v)[i]; if (e.kind === 'over') return moved.length ? { moved } : null;
-  if (e.kind === 'load') return moved.length ? { moved } : { moved, none: card.loading ? 'coming' : 'rest' };
+  if (e.kind === 'load') return moved.length ? { moved } : { moved, none: card.loading && (open === 'coming' || !all.length) ? open : 'rest' };
   const nth = v.entries.slice(0, i).filter((x) => x.kind === 'bill' && x.card === e.card).length, purchase = v.purchases.filter((p) => p.card === e.card && p.approved)[nth]; return { moved, purchase, ...(moved.length ? {} : { none: 'there' as const }) };
 }
 

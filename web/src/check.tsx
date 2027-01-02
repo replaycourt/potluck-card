@@ -28,7 +28,7 @@ function useLookup(signature: string | undefined, pot: string | null): [Seen, ()
   const [seen, setSeen] = useState<Seen>('looking'), [round, setRound] = useState(0);
   useEffect(() => {
     if (!signature || !pot) return; let stop = false, timer = 0, tries = 0; setSeen('looking');
-    const look = async () => { const x = await lookUp(signature, pot); if (stop) return; setSeen(x); if (++tries < 8 && x !== 'away' && (x === 'missing' || !x.final)) timer = window.setTimeout(look, 4000); };
+    const look = async () => { const x = await lookUp(signature, pot); if (stop) return; if (++tries > 2 || x !== 'missing') setSeen(x); /* a payment of this moment may not have got around to every door */ if (tries < 8 && x !== 'away' && (x === 'missing' || !x.final)) timer = window.setTimeout(look, 4000); };
     look(); return () => { stop = true; clearTimeout(timer); };
   }, [signature, pot, round]);
   return [seen, () => setRound(round + 1)];
@@ -40,7 +40,7 @@ const Part = ({ title, source, own, children }: { title: string; source: string;
 function Moved({ view, receipt: r, title, me, children }: { view: TripView; receipt: Receipt; title: string; me?: string; /** How the amount is made up. */ children?: ComponentChildren }) {
   const [seen, again] = useLookup(r.signature, view.potAddress), found = typeof seen === 'object' ? seen : null, right = found && found.moved === (r.kind === 'pay' ? r.cents : -r.cents), people = r.members?.length ?? 0;
   if (r.state === 'sending') return <Part title={title} source={t('Not in the public ledger yet')}><p>{t('This payment is on its way. In a few seconds you will see it here.')}</p></Part>;
-  if (!r.signature) return <Part title={title} source={t('Not in the public ledger')}><p>{t('The ledger was not responding, so nothing was really sent here. The pot counts it all the same: it is test money.')}</p></Part>;
+  if (!r.signature) return <Part title={title} source={t('Not in the public ledger')}><p>{t('Nothing was really sent here: the demo could not use the test network then. The pot counts it all the same: it is test money.')}</p></Part>;
   return <Part own title={title} source={t('Public ledger: Solana, test version')}>
     <p class={`seen ${right ? 'yes' : ''}`} role="status">{seen === 'looking' ? t('Your browser is looking it up …')
       : seen === 'away' ? t('The ledger is not responding right now, so your browser could not look it up. Try again later.')
@@ -51,7 +51,7 @@ function Moved({ view, receipt: r, title, me, children }: { view: TripView; rece
     <dl class="both"><div><dt>{t('In this demo')}</dt><dd>{usd(r.cents)}</dd></div><div><dt>{found ? t('In the ledger') : t('Expected in the ledger')}</dt><dd>{moved(found && !right ? found.moved : r.cents)}</dd></div></dl>
     {(!found || right) && <p>{t('The same transfer, scaled down because test money is scarce: {usd} ÷ 10,000 = {usdc}. USDC are digital dollars.', { usd: usd(r.cents), usdc: moved(r.cents) })}</p>}
     {children}
-    {r.kind === 'back' && people > 1 && <p>{t('This one transfer pays back {who} together.', { who: whose(view, r, me) })}</p>}
+    {r.kind === 'back' && people > 1 && <p>{me ? t('This one transfer pays back {n} people together, you among them.', { n: people }) : t('This one transfer pays back {who} together.', { who: whose(view, r) })}</p>}
     {right && found!.note && <p>{t('Note stored in the entry: “{note}”', { note: found!.note })}</p>}
     <details><summary>{t('What is this ledger?')}</summary><p>{t('Solana is a public ledger that is not ours. Everyone can read it, and no names are in it. Nobody can change an entry afterwards, not even us. Only its test version may be cleared as a whole one day.')}</p></details>
     <p><a href={`https://explorer.solana.com/tx/${r.signature}?cluster=devnet`} target="_blank" rel="noreferrer">{t('Open the entry in the ledger')}</a></p>
@@ -93,14 +93,14 @@ function Slip({ view, proof: p, onClose }: { view: TripView; proof: Shown; onClo
   const title = (r: Receipt) => (r.kind === 'pay' ? t('Into the pot') : toBanks(r) ? t('From the pot to the payment service') : r.kind === 'back' ? t('Back out of the pot') : t('From the pot onto the card'));
   return <dialog class="slip" ref={box} aria-labelledby="slip" onClose={onClose} onClick={(e) => { if (e.target === box.current) box.current!.close(); }}><div>
     <header><small>{t('Receipt')}</small><button type="button" class="shut" aria-label={t('Close the receipt')} onClick={() => box.current!.close()}>×</button><h2 id="slip">{p.title}</h2><p class="sum">{usd(p.cents)}</p>{p.who && <p>{p.who}</p>}</header>
-    {many && !one && <><p>{t('These are {n} payments. Choose one:', { n: p.moved.length })}</p><ul class="choose">{p.moved.map((r) => <li key={r.id}><button type="button" onClick={() => setOne(r.id)}><span>{toBanks(r) ? t('By way of the payment service: {who}', { who: list((p.bank ?? []).map((b) => whose(view, b, p.me))) }) : whose(view, r, p.me)}</span><b>{usd(r.cents)}</b></button></li>)}</ul></>}
+    {many && !one && <><p>{t('These are {n} payments. Choose one:', { n: p.moved.length })}</p><ul class="choose">{p.moved.map((r) => <li key={r.id}><button type="button" onClick={() => setOne(r.id)}><span>{toBanks(r) ? t('By way of the payment service: {who}', { who: list((p.bank ?? []).map((b) => whose(view, b, p.me))) }) : whose(view, r, p.me) || title(r)}</span><b>{usd(r.cents)}</b></button></li>)}</ul></>}
     {many && one && <button type="button" class="btn line" onClick={() => setOne(null)}>{t('All {n} payments', { n: p.moved.length })}</button>}
     {shown.map((r) => <div key={r.id} class="parts">
       {r.by && r.kind === 'pay' && <Bank receipt={r} />}
       <Moved view={view} receipt={r} title={title(r)} me={p.me}>{r.kind === 'load' && <p>{makeUp(view, r)}</p>}{toBanks(r) && <p>{t('What goes back to bank cards and bank accounts goes by way of the payment service, all in this one transfer.')}</p>}</Moved>
       {toBanks(r) && p.bank?.map((b) => <Bank key={b.id} receipt={b} who={p.me ? undefined : whose(view, b)} />)}
     </div>)}
-    {p.none && <Part title={t('From the pot onto the card')} source={t('No transfer of its own')}><p>{p.none === 'first' ? t('A card is paid together with the first money that goes onto it. That has not happened yet, so nothing has left the pot.') : p.none === 'coming' ? t('This money is on its way onto the card. Its transfer is entered as soon as it has arrived.') : p.none === 'rest' ? t('This is left from the money for an earlier payment. The transfer is in the receipt there.') : t('The money for this was on the card already.')}</p></Part>}
+    {p.none && <Part title={t('From the pot onto the card')} source={t('No transfer of its own')}><p>{p.none === 'first' ? t('A card is paid together with the first money that goes onto it. That has not happened yet, so nothing has left the pot.') : p.none === 'coming' ? t('This money is on its way onto the card. Its transfer is entered as soon as it has arrived.') : p.none === 'never' ? t('No transfer was entered for this: the card service never told us that the money had arrived.') : p.none === 'rest' ? t('This is left from the money for an earlier payment. The transfer is in the receipt there.') : t('The money for this was on the card already.')}</p></Part>}
     {p.purchase && p.card && <Till view={view} purchase={p.purchase} card={p.card} />}
     <button type="button" class="btn soft" onClick={() => box.current!.close()}>{t('Close')}</button>
   </div></dialog>;

@@ -640,7 +640,7 @@ export const de: Record<string, string> = {
   'Not in the public ledger yet': 'Noch nicht im öffentlichen Kassenbuch',
   'This payment is on its way. In a few seconds you will see it here.': 'Diese Zahlung ist unterwegs. In ein paar Sekunden steht sie hier.',
   'Not in the public ledger': 'Nicht im öffentlichen Kassenbuch',
-  'The ledger was not responding, so nothing was really sent here. The pot counts it all the same: it is test money.': 'Das Kassenbuch hat nicht geantwortet, deshalb wurde hier nichts wirklich überwiesen. Der Topf zählt es trotzdem: Es ist Testgeld.',
+  'Nothing was really sent here: the demo could not use the test network then. The pot counts it all the same: it is test money.': 'Hier wurde nichts wirklich überwiesen: Die Vorführung konnte das Testnetz in dem Moment nicht nutzen. Der Topf zählt es trotzdem: Es ist Testgeld.',
   'Public ledger: Solana, test version': 'Öffentliches Kassenbuch: Solana, Testversion',
   'Your browser is looking it up …': 'Dein Browser sieht gerade nach …',
   'The ledger is not responding right now, so your browser could not look it up. Try again later.': 'Das Kassenbuch antwortet gerade nicht, deshalb konnte dein Browser nicht nachsehen. Versuch es später noch einmal.',
@@ -708,4 +708,6 @@ export const de: Record<string, string> = {
   'By our own records it was sent on {time}.': 'Nach unseren eigenen Angaben überwiesen am {time} Uhr.',
   'This money is on its way onto the card. Its transfer is entered as soon as it has arrived.': 'Dieses Geld ist auf dem Weg auf die Karte. Die Überweisung wird eingetragen, sobald es angekommen ist.',
   'This is left from the money for an earlier payment. The transfer is in the receipt there.': 'Das ist übrig von dem Geld für eine frühere Zahlung. Die Überweisung steht dort im Beleg.',
+  'This one transfer pays back {n} people together, you among them.': 'Mit dieser einen Überweisung bekommen {n} Leute zusammen ihr Geld zurück, du auch.',
+  'No transfer was entered for this: the card service never told us that the money had arrived.': 'Dafür wurde keine Überweisung eingetragen: Der Kartendienst hat nie gemeldet, dass das Geld angekommen ist.',
 };
