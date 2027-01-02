@@ -27,8 +27,8 @@ type Seen = Found | 'looking' | 'missing' | 'away';
 function useLookup(signature: string | undefined, pot: string | null): [Seen, () => void] {
   const [seen, setSeen] = useState<Seen>('looking'), [round, setRound] = useState(0);
   useEffect(() => {
-    if (!signature || !pot) return; let stop = false, timer = 0, tries = 0; setSeen('looking');
-    const look = async () => { const x = await lookUp(signature, pot); if (stop) return; if (++tries > 2 || x !== 'missing') setSeen(x); /* a payment of this moment may not have got around to every door */ if (tries < 8 && x !== 'away' && (x === 'missing' || !x.final)) timer = window.setTimeout(look, 4000); };
+    if (!signature || !pot) return; let stop = false, timer = 0, tries = 0, rounds = 0, found = false; setSeen('looking');
+    const look = async () => { const x = await lookUp(signature, pot); if (stop) return; const there = typeof x === 'object'; found ||= there; if (there || (!found && (++tries > 2 || x !== 'missing'))) setSeen(x); /* what was found once stays found, and a payment of this moment may not have got around to every door */ if (++rounds < 8 && (there ? !x.final : found || x === 'missing')) timer = window.setTimeout(look, 4000); };
     look(); return () => { stop = true; clearTimeout(timer); };
   }, [signature, pot, round]);
   return [seen, () => setRound(round + 1)];
@@ -60,12 +60,12 @@ function Moved({ view, receipt: r, title, me, children }: { view: TripView; rece
 
 /** What came from a bank card or a bank account, or went back there. */
 function Bank({ receipt: r, who }: { receipt: Receipt; who?: string }) {
-  const card = r.by === 'card', back = r.kind === 'back', amount = usd(r.cents);
+  const card = r.by === 'card', back = r.kind === 'back', amount = usd(r.cents), came = r.transfer?.came ?? r.cents;
   return <Part title={back ? (who ? t(card ? '{who}: back onto the bank card' : '{who}: back to the bank account', { who }) : card ? t('Back onto the bank card') : t('Back to the bank account')) : card ? t('From the bank card') : t('From the bank account')} source={r.state === 'played' ? t('Acted out') : t('Reported by the payment service Stripe, in test mode')}>
     <p>{back ? (r.state === 'played' ? t('With real money {amount} would go back to the bank account now. In this test that is only said.', { amount }) : r.state === 'sending' ? t('{amount} is on its way back.', { amount }) : r.state === 'confirmed' ? t('The payment service has told us that {amount} went back onto the test card.', { amount }) : t('It did not work. It was test money.'))
-      : card ? t('The payment service has told us that the test card paid {amount}.', { amount }) : t('The payment service has told us that {amount} arrived. How much arrives you say yourself in this demo: no bank sends anything.', { amount })}</p>
+      : card ? t('The payment service has told us that the test card paid {amount}.', { amount }) : t('The payment service has told us that {amount} arrived. How much arrives you say yourself in this demo: no bank sends anything.', { amount: usd(came) })}{!back && came > r.cents && ` ${t('Only what was announced counts, {amount}. The rest goes back.', { amount })}`}</p>
     {(r.bankAt ?? (back ? r.at : undefined)) && <p>{t('Reported on {time}.', { time: when((r.bankAt ?? r.at)!) })}</p>}
-    <p>{t('This part is not in the public ledger.')} {!back && r.signature && t('The same amount was then put into the pot, and that is.')}</p>
+    <p>{t('This part is not in the public ledger.')} {!back && r.signature && t('{amount} then went into the pot, and that transfer is in it.', { amount })}</p>
   </Part>;
 }
 
@@ -100,7 +100,7 @@ function Slip({ view, proof: p, onClose }: { view: TripView; proof: Shown; onClo
       <Moved view={view} receipt={r} title={title(r)} me={p.me}>{r.kind === 'load' && <p>{makeUp(view, r)}</p>}{toBanks(r) && <p>{t('What goes back to bank cards and bank accounts goes by way of the payment service, all in this one transfer.')}</p>}</Moved>
       {toBanks(r) && p.bank?.map((b) => <Bank key={b.id} receipt={b} who={p.me ? undefined : whose(view, b)} />)}
     </div>)}
-    {p.none && <Part title={t('From the pot onto the card')} source={t('No transfer of its own')}><p>{p.none === 'first' ? t('A card is paid together with the first money that goes onto it. That has not happened yet, so nothing has left the pot.') : p.none === 'coming' ? t('This money is on its way onto the card. Its transfer is entered as soon as it has arrived.') : p.none === 'never' ? t('No transfer was entered for this: the card service never told us that the money had arrived.') : p.none === 'rest' ? t('This is left from the money for an earlier payment. The transfer is in the receipt there.') : t('The money for this was on the card already.')}</p></Part>}
+    {p.none && <Part title={t('From the pot onto the card')} source={t('No transfer of its own')}><p>{p.none === 'first' ? t('A card is paid together with the first money that goes onto it. That has not happened yet, so nothing has left the pot.') : p.none === 'coming' ? t('This money is on its way onto the card. Its transfer is entered as soon as it has arrived.') : p.none === 'unused' ? t('No money ever went onto this card, so nothing has left the pot for it.') : p.none === 'never' ? t('No transfer was entered for this: the card service never told us that the money had arrived.') : p.none === 'rest' ? t('This is left from the money for an earlier payment. The transfer is in the receipt there.') : t('The money for this was on the card already.')}</p></Part>}
     {p.purchase && p.card && <Till view={view} purchase={p.purchase} card={p.card} />}
     <button type="button" class="btn soft" onClick={() => box.current!.close()}>{t('Close')}</button>
   </div></dialog>;
