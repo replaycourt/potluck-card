@@ -8,6 +8,7 @@ import { ApiFailure } from './api.ts';
 import { lang, list, of, plain, said, signed, t, to, unsaid, usd } from './i18n.ts';
 import { afterwards, BackGroups, Coming, Who, Amount, cardNews, holderOf, leftover, List, nameOf, paidIn, PCard, Pot, useBefore } from './parts.tsx';
 import { ontoCard, areFamilies, billAgain, type Typed, heldUp, rounding, sharedBy, backGroups, moreFrom, neverUsed, onCardAtEnd, transfersOf, usdcOf } from './reading.ts';
+import { CheckOwn } from './check.tsx';
 import { GoesBack, PlayBank, Waiting } from './transfer.tsx';
 import { ownAddress, tappedPayIn, tookBack } from './wallet.ts';
 
@@ -165,12 +166,6 @@ export function Companion({ view, me, send, label, noEnd }: { view: TripView; me
 
 // ---- paying in, and what comes back ------------------------------------------------
 
-function ReceiptLink({ receipt }: { receipt?: Receipt }) {
-  if (!receipt) return null;
-  if (receipt.signature) return <a class="receipt" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=devnet`} target="_blank" rel="noreferrer">{t('Receipt on the test network')}</a>;
-  return <span class="receipt">{receipt.state === 'sending' ? t('On its way') : t('Test money: nothing was really sent.')}</span>;
-}
-
 /** The payment by bank card: what it will be, with the test card that is filled in already. */
 function ByCard({ cents, busy, onPay, onBack }: { cents: number; busy: boolean; onPay(): void; onBack(): void }) {
   return <div class="bankcard">
@@ -217,7 +212,7 @@ function PayIn({ view, me, send }: { view: TripView; me: PublicMember; send: Sen
   const payByTransfer = async () => { if (await on.run({ do: 'pay', cents: cents!, by: 'transfer' })) { setOpen(false); setText(''); } };
   return <section class="payin">
     <Stuck view={view} me={me} />
-    {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <ReceiptLink receipt={mine.findLast((r) => !r.by && (r.state === 'confirmed' || r.state === 'offline'))} />}</p>}
+    {me.paid > 0 && <p class="paid"><span>{t('You have paid in {amount}.', { amount: usd(me.paid) })}</span>{!sending && <CheckOwn view={view} me={me.id} kind="pay" cents={me.paid} />}</p>}
     {!sending && last?.by && (last.state === 'confirmed' || last.state === 'offline') && <p class="note">{last.by === 'transfer' ? t('Paid by bank transfer, in test money.') : t('Paid with a test card.')}</p>}
     {from && <p class="note">{from === 'own' ? t('Paid with USDC from the test wallet of this phone. It signed the payment with a key that only this phone has.') : t('Paid with USDC from a test wallet that the demo keeps for you.')}</p>}
     <GoesBack over={over} late={late} />
@@ -267,7 +262,7 @@ function Back({ view, me, send }: { view: TripView; me: PublicMember; send: Send
   // What the others bear is either money left on somebody's card, or the part of those whose money ran out.
   const owed = view.cards.reduce((s, c) => s + c.owes, 0) / view.members.filter((m) => m.paid).length;
   const { spent, costs, carried } = whereItWent(view, me.id), onCard = owed > 0 && Math.abs(carried - owed) < 5, backs = view.receipts.filter((r) => r.kind === 'back' && r.members?.includes(me.id));
-  const wallet = usdcOf(view, me.id).back, onto = ontoCard(view, me.id), receipt = backs.find((r) => !r.by), sending = backs.some((r) => r.state === 'sending');
+  const wallet = usdcOf(view, me.id).back, onto = ontoCard(view, me.id), sending = backs.some((r) => r.state === 'sending');
   const rows: [string, number][] = [[t('You paid in'), me.paid], [t('For what was paid'), -spent], [t('For cards and fees'), -costs], [t('Lost with a card'), -me.lost], [t('Still on your card'), -me.keeps], [onCard ? t('Left on somebody’s card') : carried > 0 ? t('Taken over for others') : t('Taken over by the others'), -carried]];
   return <section class="payin">
     <p class="home"><span>{sending ? t('On its way back to you') : t('Back to you')}</span><strong><Amount cents={me.back} /></strong></p>
@@ -280,7 +275,7 @@ function Back({ view, me, send }: { view: TripView; me: PublicMember; send: Send
     {wallet > 0 && <p class="note">{wallet === me.back ? t('All of it is back in the test wallet of this phone, in USDC.') : t('{amount} of that is back in the test wallet of this phone, in USDC.', { amount: usd(wallet) })}</p>}
     {toBank > 0 && <p class="note">{toBank === me.back ? t('All of it goes back to the bank account it came from. In this test that is only acted out.') : t('{amount} of that goes back to the bank account it came from. In this test that is only acted out.', { amount: usd(toBank) })}</p>}
     <TooLate view={view} me={me} send={send} />
-    {(receipt || (!onto.any && !toBank)) && <ReceiptLink receipt={receipt} />}
+    <CheckOwn view={view} me={me.id} kind="back" cents={me.back} />
   </section>;
 }
 

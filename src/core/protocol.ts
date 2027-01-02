@@ -59,6 +59,10 @@ export interface Receipt {
   own?: boolean;
   /** Of a bank transfer, once there is an account for it. */
   transfer?: Transfer;
+  /** When it was there: on the network, or back on a bank card. */
+  at?: number;
+  /** When the payment service had it. */
+  bankAt?: number;
 }
 
 /** The same for every phone. Nothing in it opens more than a payer may do. */

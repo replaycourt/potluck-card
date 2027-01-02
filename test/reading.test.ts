@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
 import { BUS, HOTEL } from '../src/core/example.ts';
-import { ontoCard, areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, realJoined, sharedBy, tripIn, unusedCards, unsentBack, notCounted, transfersOf, usdcOf } from '../web/src/reading.ts';
+import { ontoCard, areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, proofOf, realJoined, sharedBy, toBanks, tripIn, unusedCards, unsentBack, notCounted, transfersOf, usdcOf } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -244,4 +244,30 @@ test('the bank transfers of a person: what is waited for, what arrived and does 
   assert.deepEqual(of(t('confirmed', 5000, 7000), gone), { waiting: undefined, missed: gone, over: 2000, late: 0, back: 0 }); assert.deepEqual(of(gone, late), { waiting: undefined, missed: late, over: 0, late: 6000, back: 0 });
   assert.deepEqual(of(t('sending', 5000, 5000), { kind: 'back', by: 'transfer', state: 'played', cents: 3000, members: ['a'] }, { kind: 'back', by: 'card', state: 'confirmed', cents: 900, members: ['a'] }), { waiting: undefined, missed: undefined, over: 0, late: 0, back: 3000 });
   assert.deepEqual(of({ id: 'r', kind: 'pay', by: 'transfer', state: 'sending', cents: 5000, members: ['a'] }), { waiting: undefined, missed: undefined, over: 0, late: 0, back: 0 }, 'the account is not there yet'); assert.deepEqual(transfersOf({ receipts: [open] as never }, 'b'), { waiting: undefined, missed: undefined, over: 0, late: 0, back: 0 });
+});
+
+test('whatever happens on two cards: every payment has its own proof, each transfer stands behind one entry, and a loss has none', () => {
+  let x = 11; const rnd = (n: number) => (x = (x * 48271) % 2147483647) % n; let bills = 0, without = 0;
+  for (let round = 0; round < 300; round++) {
+    const { l, land, buy, view } = trip(); L.take(l, 'a', 'c1'); L.take(l, 'b', 'c2');
+    for (let i = 0; i < 14; i++) { const c = l.cards[rnd(2)]; if (c.loading) land(c.id); else if (c.balance >= 50 && rnd(2)) buy(c.id, 50 + rnd(c.balance - 49)); else if (L.toLoad(c, 50 + rnd(6000))) try { L.load(l, c.id, 50 + rnd(6000)); } catch { /* the pot is not enough */ } }
+    if (rnd(3) === 0) L.close(l, 'c1', 'lost', 'b'); const v = { ...view(), purchases: l.purchases }, seen: string[] = [];
+    v.entries.forEach((e, i) => {
+      const p = proofOf(v, i); if (e.kind === 'lost') { assert.equal(p, null); return; } assert.ok(p); if (e.kind === 'bill') { bills++; assert.deepEqual([p.purchase!.card, p.purchase!.cents], [e.card, -e.cents]); if (!p.moved.length) without++; } else assert.equal(p.purchase, undefined);
+      if (e.kind === 'card') { const first = v.receipts.find((r) => r.card === e.card); assert.deepEqual(p.moved, first ? [first] : []); return; }
+      if (e.card) { assert.ok(p.moved.every((r) => r.card === e.card)); seen.push(...p.moved.map((r) => r.id)); const fees = p.moved.reduce((s, r) => s + L.loadFee(L.mostToLoad(r.cents - (v.receipts.find((q) => q.card === r.card) === r ? L.CARD_PRICE : 0))), 0), c = l.cards.find((y) => y.id === e.card)!; assert.ok(fees === Math.abs(e.fee) || (c.loading && fees < Math.abs(e.fee)), `${fees} of ${e.fee}`); }
+    });
+    assert.equal(new Set(seen).size, seen.length, 'none is shown for two'); assert.deepEqual(l.purchases.length, v.entries.filter((e) => e.kind === 'bill').length);
+  }
+  assert.ok(bills > 900 && without > 20, `${bills}, ${without}`);
+});
+
+test('what is paid in and what goes back is shown with all its transfers, also those that were never sent, and nothing that does not count yet', () => {
+  const r = (id: string, kind: Receipt['kind'], state: Receipt['state']): Receipt => ({ id, kind, state, cents: 100 }), entries = [{ kind: 'in', cents: 300, fee: 0 }, { kind: 'back', cents: -300, fee: 0 }] as L.Entry[], v = { cards: [], purchases: [], entries, receipts: [r('1', 'pay', 'confirmed'), r('2', 'pay', 'sending'), r('3', 'pay', 'offline'), r('4', 'pay', 'refused'), r('5', 'pay', 'withdrawn'), r('6', 'back', 'sending'), { ...r('7', 'back', 'played'), by: 'transfer' as const, members: ['a'] }, r('8', 'back', 'confirmed')] };
+  assert.deepEqual([0, 1].map((i) => proofOf(v, i)!.moved.map((x) => x.id)), [['1', '3'], ['6', '8']]); assert.deepEqual(proofOf(v, 1)!.bank!.map((x) => x.id), ['7'], 'what goes on to a bank is no second transfer'); assert.deepEqual([toBanks(v.receipts[7]), toBanks({ ...v.receipts[7], members: ['a'] }), toBanks(v.receipts[6]), toBanks(v.receipts[0])], [true, false, false, false]);
+});
+
+test('when a receipt is missing all transfers of that card are shown, rather than the wrong one', () => {
+  const { l, receipts, land, buy, view } = trip(); L.take(l, 'a', 'c1'); for (const cents of [3000, 5000, 7000]) { L.load(l, 'c1', cents); land('c1'); buy('c1', cents); } receipts.shift();
+  const v = { ...view(), purchases: l.purchases }; v.entries.forEach((e, i) => { if (e.kind === 'bill') assert.equal(proofOf(v, i)!.moved.length, 2); });
 });

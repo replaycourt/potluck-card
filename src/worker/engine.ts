@@ -113,6 +113,7 @@ export interface TripState {
   halted?: boolean; // an answer looked like real money: no more card work on this trip
   notice: string | null;
   names: Record<string, string>; // what a phone called the shop, by purchase
+  times?: Record<string, number>; // when we first heard of it, by purchase
   without?: Record<string, string[]>; // who is not part of it, by purchase
   n: number;
 }
@@ -523,12 +524,13 @@ export class Engine {
   private called(id: string, { merchant, without }: { merchant: string; without?: string[] }) { this.s.names[id] = merchant; if (without?.length) (this.s.without ??= {})[id] = without; }
 
   private purchase(t: VibedTx): Omit<L.Purchase, 'card'> {
-    const why = (t.decline_reason ?? '').toLowerCase();
+    const why = (t.decline_reason ?? '').toLowerCase(), times = (this.s.times ??= {}); if (this.s.ledger.seen[t.id] === undefined) times[t.id] ??= this.d.now(); // of one from before we do not know it
     const approved = went(t.status);
     return {
       id: t.id, cents: Math.abs(toCents(t.amount_usd)), approved,
       merchant: this.s.names[t.id] ?? (cleanName(t.description, 24).toLowerCase().replace(/^./, (c) => c.toUpperCase()) || 'Shop'),
       ...(this.s.without?.[t.id] ? { without: this.s.without[t.id] } : {}),
+      ...(times[t.id] !== undefined ? { at: times[t.id] } : {}),
       ...(approved ? {} : { reason: why.includes('frozen') ? 'frozen' as const : why.includes('insufficient') ? 'limit' as const : 'declined' as const }),
     };
   }
@@ -835,12 +837,12 @@ export class Engine {
         c.maybe = false; c.turn = 0; c.next = undefined;
         if (c.late) { c.payment = paid; c.back = c.cents; c.next = this.d.now(); } else {
           this.queueChain({ kind: 'pay', cents: c.cents, members: [c.member], moves: [{ from: 'bank', to: 'pot', cents: c.cents }], memo: `${dollars(c.cents)} by bank card` }, c.id);
-          c.payment = paid;
+          c.payment = paid; receipt(c.id).bankAt = this.d.now();
         }
       } else if (c.back) {
         c.maybe = true; await this.save(); if (this.ended) return;
         await bank.refund(`${name}-back`, c.payment, c.back, c.turn ?? 0, before);
-        over('confirmed');
+        over('confirmed'); if (!c.late) receipt(`${c.id}b`).at = this.d.now();
       }
     } catch (e) {
       const no = e instanceof BankError ? e : new BankError(0, 'UNKNOWN');
@@ -879,7 +881,7 @@ export class Engine {
         }
         t.asks.shift(); t.came += ask.cents; receipt.transfer!.came = t.came; t.next = t.asks.length || (t.over === 'off' && !t.closed) ? this.d.now() : undefined;
         if (!t.over && t.came >= t.cents) {
-          t.over = 'in'; receipt.state = 'sending';
+          t.over = 'in'; receipt.state = 'sending'; receipt.bankAt = this.d.now();
           this.queueChain({ kind: 'pay', cents: t.cents, members: [t.member], moves: [{ from: 'bank', to: 'pot', cents: t.cents }], memo: `${dollars(t.cents)} by bank transfer` }, t.id);
         }
       } else {
@@ -976,7 +978,7 @@ export class Engine {
   private async chainDone(job: ChainJob, landed: boolean): Promise<void> {
     if (!this.s.chain.includes(job)) return;
     const receipt = this.s.receipts.find((r) => r.id === job.id)!;
-    if (landed) { receipt.state = 'confirmed'; receipt.signature = job.signed!.signature; if (receipt.own) this.s.wallets![job.members![0]].used = true; }
+    if (landed) { receipt.state = 'confirmed'; receipt.at = this.d.now(); receipt.signature = job.signed!.signature; if (receipt.own) this.s.wallets![job.members![0]].used = true; }
     // Without a payment or a load the pot there is not ours any more. A refund stands for itself.
     else { receipt.state = 'offline'; if (job.kind !== 'back') this.s.chainOff = true; }
     this.s.chain = this.s.chain.filter((j) => j !== job);

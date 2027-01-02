@@ -5,6 +5,7 @@ import { useEffect } from 'preact/hooks';
 import { BACK, BUS, COMPANIONS, COSTS, EACH, FAMILIES, HOTEL, REST, SPENT, TRIP, WHOLE_COSTS } from '../../src/core/example.ts';
 import { CARD_PRICE, LOAD_FEE_PERCENT } from '../../src/core/ledger.ts';
 import { CardFace } from './card.tsx';
+import { moved } from './check.tsx';
 import { exact, page, t, to, usd } from './i18n.ts';
 import { Ask, Shell, Start } from './site.tsx';
 import { Uses } from './uses.tsx';
@@ -96,6 +97,27 @@ const Phones = () => <section class="phones"><div class="wrap">
   </div>
 </div></section>;
 
+/** What "Check it yourself" is good for, with the receipt of the example beside it. */
+const Trust = () => <section class="trust" id="check"><div class="wrap">
+  <div>
+    <h2>{t('Check it instead of believing it.')}</h2>
+    <p class="lead">{t('Next to every payment it says “Check it yourself”. One tap shows the receipt, and your own browser looks the payment up in a public ledger that is not ours. It is called Solana.')}</p>
+    <ul>
+      <li>{t('The families see that their money is in the pot. They do not have to take the teachers’ word for it, or ours.')}</li>
+      <li>{t('The teachers can show for every amount where it went, without a bag full of slips.')}</li>
+      <li>{t('Once something is written in the ledger, nobody can change it afterwards, not even us.')}</li>
+    </ul>
+    <p class="small-print">{t('What is paid at the till is reported by the card service. The receipt says so.')}</p>
+    <a class="button" href={page('/how')}>{t('Try it in the example')}</a>
+  </div>
+  <figure><figcaption>{t('Example of a receipt')}</figcaption><div class="slip-example">
+    <small>{t('Receipt')}</small><p class="slip-title">{t('Paid in')}</p><p class="sum num">{usd(ALL)}</p><p>{t('{n} example families', { n: FAMILIES })}</p>
+    <div class="proof ledger"><p class="slip-part">{t('Into the pot')}</p><p class="source">{t('Public ledger: Solana, test version')}</p><p class="seen yes">{t('The entry is there, for good.')}</p>
+      <dl class="both"><div><dt>{t('In this demo')}</dt><dd>{usd(ALL)}</dd></div><div><dt>{t('In the ledger')}</dt><dd>{moved(ALL)}</dd></div></dl>
+      <p>{t('That is the same payment. Test money is scarce, so only a ten-thousandth of every dollar really moves.')}</p></div>
+  </div></figure>
+</div></section>;
+
 const Line = ({ cents, what, small }: { cents: number; what: string; small?: string }) => <div><dt>{what}{small && <small>{small}</small>}</dt><dd class="num">{exact(cents)}</dd></div>;
 
 const Costs = () => <section class="costs-of-one" id="costs"><div class="wrap">
@@ -127,5 +149,5 @@ const Questions = () => <section class="questions" id="questions"><div class="wr
 export function Home() {
   // The page is drawn after it is loaded, so a link to a place on it has to be followed here.
   useEffect(() => { if (/^#\w+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, []);
-  return <Shell><Opening /><Steps /><Phones /><Uses /><Why /><Costs /><Questions /><Start /></Shell>;
+  return <Shell><Opening /><Steps /><Phones /><Trust /><Uses /><Why /><Costs /><Questions /><Start /></Shell>;
 }

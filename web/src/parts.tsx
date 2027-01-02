@@ -6,6 +6,7 @@ import type { Entry, PublicCard, PublicMember, Receipt, TripView } from '../../s
 import type { PageView } from './api.ts';
 import { list, of, said, signed, t, to, usd } from './i18n.ts';
 import { Card } from './card.tsx';
+import { Check } from './check.tsx';
 import { areFamilies, backGroups, feeBases, mayStayOut, notCounted, onCardAtEnd, realJoined } from './reading.ts';
 
 const INK = '#10302B';
@@ -156,6 +157,7 @@ export function List({ view, before, total }: { view: PageView; before?: Entry[]
         {by && <small>{by}</small>}
         {e.without && <small class="apart">{without(view, e.without)}</small>}
         {e.fee !== 0 && <p class="fee"><span>{feeText(e, bases[i], t('Fee, {percent}%', { percent: LOAD_FEE_PERCENT }))}</span><span>{signed(e.fee)}</span></p>}
+        <Check view={view} i={i} text={text} by={by} />
       </li></>; })}
       {end < 0 && unused}
     </ul>

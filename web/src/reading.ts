@@ -7,21 +7,42 @@ import { mayUnfreeze, type PublicCard, type TripView, type Receipt } from '../..
  * stands with the bill the money was fetched for, and that is not always as much as the bill:
  * there is a least amount to fetch, and something may still have been on the card.
  */
-export function feeBases(v: Pick<TripView, 'cards' | 'receipts' | 'entries'>): (number | null)[] {
-  const bases: (number | null)[] = v.entries.map(() => null);
+export const feeBases = (v: Pick<TripView, 'cards' | 'receipts' | 'entries'>): (number | null)[] => fetchedFor(v).map((x) => x.base);
+
+/** The same, with the receipts of what was fetched for each entry. Where it cannot be told which those were: all of that card. */
+function fetchedFor(v: Pick<TripView, 'cards' | 'receipts' | 'entries'>): { base: number | null; loads: Receipt[] }[] {
+  const found: { base: number | null; loads: Receipt[] }[] = v.entries.map(() => ({ base: null, loads: [] }));
   for (const card of v.cards) {
     // Every load has a receipt of what it took from the pot, the first one together with the price of the card.
-    const loads = v.receipts.filter((r) => r.kind === 'load' && r.card === card.id).map((r, i) => mostToLoad(r.cents - (i ? 0 : CARD_PRICE)));
-    if (card.loading) loads.push(card.loading);
+    const all = v.receipts.filter((r) => r.kind === 'load' && r.card === card.id), loads: { cents: number; receipt?: Receipt }[] = all.map((receipt, i) => ({ cents: mostToLoad(receipt.cents - (i ? 0 : CARD_PRICE)), receipt }));
+    if (card.loading) loads.push({ cents: card.loading });
     const mine = v.entries.flatMap((e, i) => (e.card === card.id && e.fee ? [i] : []));
     for (const i of [...mine.filter((i) => v.entries[i].kind === 'bill'), ...mine.filter((i) => v.entries[i].kind !== 'bill')]) {
-      let base = 0, fee = 0;
-      while (loads.length && fee < -v.entries[i].fee) { const cents = loads.shift()!; base += cents; fee += loadFee(cents); }
-      if (fee !== -v.entries[i].fee) break; // something is missing: better no amount than a wrong one
-      bases[i] = base;
+      let base = 0, fee = 0; const these: Receipt[] = [];
+      while (loads.length && fee < -v.entries[i].fee) { const { cents, receipt } = loads.shift()!; base += cents; fee += loadFee(cents); if (receipt) these.push(receipt); }
+      if (fee !== -v.entries[i].fee) { for (const k of mine) if (found[k].base === null) found[k].loads = all; break; } // something is missing: better no amount than a wrong one
+      found[i] = { base, loads: these };
     }
   }
-  return bases;
+  return found;
+}
+
+/** The one transfer from the pot for all that goes back to bank cards and accounts. */
+export const toBanks = (r: Receipt) => r.kind === 'back' && !r.by && !r.members?.length;
+
+/**
+ * What shows that the payment of this entry was made. `moved`: the transfers in the public ledger, or those that should be there.
+ * `purchase`: what the card service told about the till. `bank`: what went on from there to bank cards and accounts, all in one
+ * transfer that belongs to nobody alone. Null: this is no payment.
+ */
+export function proofOf(v: Pick<TripView, 'cards' | 'receipts' | 'entries' | 'purchases'>, i: number): { moved: Receipt[]; bank?: Receipt[]; purchase?: TripView['purchases'][number] } | null {
+  const e = v.entries[i], of = (kind: Receipt['kind']) => v.receipts.filter((r) => r.kind === kind);
+  if (e.kind === 'in') return { moved: of('pay').filter((r) => r.state === 'confirmed' || r.state === 'offline') };
+  if (e.kind === 'back') return { moved: of('back').filter((r) => !r.by), bank: of('back').filter((r) => r.by) };
+  if (e.kind === 'card') return { moved: of('load').filter((r) => r.card === e.card).slice(0, 1) };
+  if (e.kind === 'lost') return null;
+  const { loads } = fetchedFor(v)[i]; if (e.kind !== 'bill') return { moved: loads };
+  const nth = v.entries.slice(0, i).filter((x) => x.kind === 'bill' && x.card === e.card).length; return { moved: loads, purchase: v.purchases.filter((p) => p.card === e.card && p.approved)[nth] };
 }
 
 export interface Taken { id: string; holder: string }

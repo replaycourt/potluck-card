@@ -6,6 +6,7 @@ import type { Action, Entry, PublicMember, TripView } from '../../src/core/proto
 import { act, ApiFailure, companionLink, familyLink, startDemo, useTrip, type Demo, type PageView } from './api.ts';
 import { list, of, t, usd } from './i18n.ts';
 import { afterwards, Amount, BackGroups, named, cardNews, Coming, CompanionInvite, FamilyInvite, leftover, List, PCard, Pot, Tally, useBefore } from './parts.tsx';
+import { CheckBill, Latest } from './check.tsx';
 import { Companion, OtherCard, Problem, Settle, useSend } from './phone.tsx';
 import { backGroups, unsentBack } from './reading.ts';
 import { secondSelf } from './self.ts';
@@ -68,8 +69,8 @@ export function Stage() {
   const again = (to: 'story' | 'free') => { setDemo(null); setMode(to); setRound(current.current = round + 1); if (stage.current!.getBoundingClientRect().top < covered()) stage.current!.scrollIntoView(); };
   const stage = useRef<HTMLElement>(null);
   return <section class="stage" ref={stage} aria-label={t('How it works')}>
-    {mode === 'story' ? <Story key={round} demo={demo} setDemo={keep} view={now} gone={gone} onFree={() => again('free')} onAgain={() => again('story')} />
-      : <Free key={round} demo={demo} setDemo={keep} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}
+    <Latest.Provider value={demo ? now : null}>{mode === 'story' ? <Story key={round} demo={demo} setDemo={keep} view={now} gone={gone} onFree={() => again('free')} onAgain={() => again('story')} />
+      : <Free key={round} demo={demo} setDemo={keep} view={now} gone={gone} onStory={() => again('story')} onAgain={() => again('free')} />}</Latest.Provider>
     {demo && !online && <p class="offline" role="status">{t('No connection. Trying again.')}</p>}
     {demo && view?.engine === 'local' && <p class="aside">{t('The cards in this pot are played by our own server right now. The card service has none for it.')}</p>}
     {demo && view?.chain === 'off' && <p class="aside">{t('The test network is not part of it right now. No transfers are sent.')}</p>}
@@ -140,7 +141,7 @@ function Story({ demo, setDemo, view, gone, onFree, onAgain }: Part & { onFree()
       <ul class="feed">
         {n === bill.at && <li class="fresh"><b>{t('Bill: {amount}', { amount: usd(bill.cents) })}</b>{bill.where}</li>}
         {n === bill.at + 1 && (own?.frozen ? <li><b>{t('The card is frozen')}</b>{t('Nobody can pay with it.')}</li> : <li class="fresh"><b>{t('Hold the phone to the card terminal')}</b></li>)}
-        {n === bill.at + 2 && <li class="fresh"><b>{t('Paid: {amount}', { amount: usd(bill.cents) })}</b>{t('for the whole class')}</li>}
+        {n === bill.at + 2 && <li class="fresh"><b>{t('Paid: {amount}', { amount: usd(bill.cents) })}</b>{t('for the whole class')}{own && <CheckBill view={shown} card={own} />}</li>}
         {end && <li><b>{t('Everything is settled')}</b>{shown.settling ? t('What was left is on its way back to the families.') : t('What was left is back with the families.')}</li>}
         {own?.notice && !end && <li>{t(own.notice)}</li>}
       </ul>

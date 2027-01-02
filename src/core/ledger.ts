@@ -37,6 +37,8 @@ export interface Purchase {
   reason?: 'frozen' | 'limit' | 'declined';
   /** Who is not part of this bill, said before it was paid. The others share it, with its fee. */
   without?: string[];
+  /** When the card service told us. */
+  at?: number;
 }
 
 export interface Card {

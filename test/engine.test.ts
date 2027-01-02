@@ -2194,3 +2194,9 @@ test('transfers and cards share the payments of the day and of the trip', async 
   await s.arrive(1500); assert.deepEqual([s.now(), s.receipt().transfer!.trouble, s.e.view().bank], [['waiting', 1500, 5000, 0], 'full', false]); await s.e.act(s.ben, { do: 'withdraw', receipt: s.id }); await s.idle(); await ends(s);
   left = 1; const t = await setup({ bank: new FakeBank(), bankRoom: room, pays: [0, 0], card: false }); await t.e.act(t.who[1], { do: 'pay', cents: 100, by: 'transfer' }); await t.idle(); assert.deepEqual([mine(t.e, t.who[1]), t.e.view().bank, left], [[['transfer', 'refused', 100]], false, 1], 'one place is not enough for an account, and it is not used up');
 });
+
+test('the time of every payment is kept: when it was on the network, when a service told us, and never for one from before', async () => {
+  const bank = new FakeBank(), s = await setup({ bank, pays: [0, 0], card: false }), { e, who, idle, clock } = s, t0 = clock.t; await e.act(who[1], byCard(15_000)); await idle(); const r = e.view().receipts[0]; assert.equal(r.state, 'confirmed'); assert.ok(r.bankAt! >= t0 && r.at! >= r.bankAt! && r.at! <= clock.t);
+  await e.act(who[0], { do: 'take' }); await e.act(who[0], { do: 'load', cents: 3000 }); await idle(); await e.act(who[0], { do: 'shop', merchant: 'Museum', cents: 3000 }); await idle(); const p = e.view().purchases[0], load = e.view().receipts.find((x) => x.kind === 'load')!; assert.deepEqual([load.at! >= r.at!, p.at! <= clock.t, p.at! >= load.at!], [true, true, true], JSON.stringify([r, load, p])); const first = p.at; clock.t += 60_000; await idle(); assert.equal(e.view().purchases[0].at, first, 'the first time counts');
+  await e.act(who[0], { do: 'settle' }); await idle(); const back = e.view().receipts.filter((x) => x.kind === 'back'); assert.ok(back.length && back.every((x) => x.state !== 'confirmed' || x.at! >= p.at!)); assert.ok(back.some((x) => x.by === 'card' && x.at));
+});
