@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as L from '../src/core/ledger.ts';
 import type { Receipt } from '../src/core/protocol.ts';
 import { BUS, HOTEL } from '../src/core/example.ts';
-import { ontoCard, areFamilies, backGroups, billAgain, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, proofOf, realJoined, sharedBy, toBanks, tripIn, unusedCards, unsentBack, notCounted, transfersOf, usdcOf } from '../web/src/reading.ts';
+import { ontoCard, areFamilies, backGroups, billAgain, caughtUp, feeBases, heldUp, moreFrom, neverUsed, mayStayOut, onCardAtEnd, proofOf, realJoined, sharedBy, toBanks, tripIn, unusedCards, unsentBack, notCounted, transfersOf, usdcOf } from '../web/src/reading.ts';
 
 /** A trip as the page gets it: every load that landed has a receipt, the first one with the price of the card in it. */
 function trip() {
@@ -253,11 +253,11 @@ test('whatever happens on two cards: every payment has its own proof, each trans
     for (let i = 0; i < 14; i++) { const c = l.cards[rnd(2)]; if (c.loading) land(c.id); else if (c.balance >= 50 && rnd(2)) buy(c.id, 50 + rnd(c.balance - 49)); else if (L.toLoad(c, 50 + rnd(6000))) try { L.load(l, c.id, 50 + rnd(6000)); } catch { /* the pot is not enough */ } }
     if (rnd(3) === 0) L.close(l, 'c1', 'lost', 'b'); if (rnd(3) === 0) L.settle(l); const v = { ...view(), purchases: l.purchases, settled: !!l.end }, seen: string[] = [];
     v.entries.forEach((e, i) => {
-      const p = proofOf(v, i); if (e.kind === 'lost' || (e.kind === 'over' && !p)) { assert.equal(p, null); return; } assert.ok(p); if (e.card) assert.equal(!!p.none, !p.moved.length, 'either a transfer, or the reason why there is none'); if (p.none) { const c = l.cards.find((y) => y.id === e.card)!, had = v.receipts.some((r) => r.card === e.card); why[p.none]++; assert.ok(p.none === 'first' ? e.kind === 'card' && !had && !c.loading : p.none === 'coming' ? c.loading > 0 && !c.closed && !l.end : p.none === 'never' ? c.loading > 0 && (!!c.closed || !!l.end) && !had : had, `${p.none} of ${e.kind}`); } if (e.kind === 'bill') { bills++; assert.deepEqual([p.purchase!.card, p.purchase!.cents], [e.card, -e.cents]); if (!p.moved.length) without++; } else assert.equal(p.purchase, undefined);
+      const p = proofOf(v, i); if ((e.kind === 'lost' || e.kind === 'over') && !p) return; assert.ok(p); if (e.card) assert.equal(!!p.none, !p.moved.length, 'either a transfer, or the reason why there is none'); if (p.none) { const c = l.cards.find((y) => y.id === e.card)!, had = v.receipts.some((r) => r.card === e.card); why[p.none]++; assert.ok(p.none === 'first' ? e.kind === 'card' && !had && !c.loading && !c.closed : p.none === 'coming' ? c.loading > 0 && !c.closed && !l.end : p.none === 'never' ? c.loading > 0 && (!!c.closed || !!l.end) && !had : had, `${p.none} of ${e.kind}`); } if (e.kind === 'bill') { bills++; assert.deepEqual([p.purchase!.card, p.purchase!.cents], [e.card, -e.cents]); if (!p.moved.length) without++; } else assert.equal(p.purchase, undefined);
       if (e.kind === 'card') { const first = v.receipts.find((r) => r.card === e.card); assert.deepEqual(p.moved, first ? [first] : []); return; }
       if (e.card) { assert.ok(p.moved.every((r) => r.card === e.card)); seen.push(...p.moved.map((r) => r.id)); const fees = p.moved.reduce((s, r) => s + L.loadFee(L.mostToLoad(r.cents - (v.receipts.find((q) => q.card === r.card) === r ? L.CARD_PRICE : 0))), 0), c = l.cards.find((y) => y.id === e.card)!; assert.ok(fees === Math.abs(e.fee) || (c.loading && fees < Math.abs(e.fee)), `${fees} of ${e.fee}`); }
     });
-    assert.equal(new Set(seen).size, seen.length, 'none is shown for two'); assert.deepEqual(l.purchases.length, v.entries.filter((e) => e.kind === 'bill').length);
+    assert.equal(new Set(seen).size, seen.length, 'none is shown for two'); assert.deepEqual([...seen].sort(), v.receipts.filter((x) => x.kind === 'load').map((x) => x.id).sort(), 'and none is left out'); assert.deepEqual(l.purchases.length, v.entries.filter((e) => e.kind === 'bill').length);
   }
   assert.ok(bills > 900 && without > 20, `${bills}, ${without}`); assert.ok(why.coming > 20 && why.rest > 20 && why.there > 20, JSON.stringify(why));
 });
@@ -279,7 +279,7 @@ test('money left on a card after a bill: it has left the pot long ago, and the r
 });
 
 test('where nothing is known of a transfer nothing is claimed: no receipt at all', () => {
-  const at = (kind: L.Entry['kind'], status: string) => proofOf({ settled: false, cards: [{ id: 'c1', status, loading: 0 } as any], purchases: [], receipts: [], entries: [{ kind, card: 'c1', cents: -500, fee: 0 }] }, 0); assert.equal(at('over', 'active'), null); assert.equal(at('card', 'active'), null); assert.equal(at('card', 'taken')!.none, 'first'); assert.equal(at('lost', 'active'), null);
+  const at = (kind: L.Entry['kind'], status: string) => proofOf({ settled: false, cards: [{ id: 'c1', status, loading: 0 } as any], purchases: [], receipts: [], entries: [{ kind, card: 'c1', cents: -500, fee: 0 }] }, 0); assert.equal(at('over', 'active'), null); assert.equal(at('card', 'active'), null); assert.equal(at('card', 'taken')!.none, 'first'); assert.equal(proofOf({ settled: false, cards: [{ id: 'c1', status: 'taken', loading: 0, closed: 'gone' } as any], purchases: [], receipts: [], entries: [{ kind: 'card', card: 'c1', cents: -2010, fee: 0 }] }, 0)!.none, 'never', 'no money goes onto it any more'); assert.equal(at('lost', 'active'), null);
 });
 
 test('money that was on its way when the pot or the card was closed never arrives, and nothing promises that it will', () => {
@@ -288,4 +288,10 @@ test('money that was on its way when the pot or the card was closed never arrive
     L.take(l, 'a', 'c1'); if (before) { L.load(l, 'c1', 1000); land('c1'); buy('c1', 600); } L.load(l, 'c1', 3000); assert.ok(proofs().some(([, why]) => why === 'coming')); if (end === 'settle') L.settle(l); else L.close(l, 'c1', 'lost', 'b');
     assert.ok(!proofs().some(([, why]) => why === 'coming'), `${end}, ${before}: ${JSON.stringify(proofs())}`); assert.equal(proofs().find(([kind]) => kind === 'card')![1], before ? undefined : 'never'); assert.ok(proofs().some(([kind]) => kind === 'lost'));
   }
+});
+
+test('a page that shows an earlier moment shows the transfer that has come since, and only that', () => {
+  const { l, receipts, land, buy, view } = trip(), now = () => structuredClone({ ...view(), purchases: l.purchases, settled: false }); L.take(l, 'a', 'c1'); const taken = now(); L.load(l, 'c1', 1000); const coming = now(); land('c1'); buy('c1', 1000); L.take(l, 'b', 'c2'); L.load(l, 'c2', 2000); land('c2'); L.load(l, 'c1', 4000); const second = now(); land('c1'); const late = now();
+  const was = (v: ReturnType<typeof now>, kind: string) => { const i = v.entries.findIndex((e) => e.kind === kind && e.card === 'c1'), p = caughtUp(proofOf(v, i)!, v.entries[i], v, late); return [p.moved.map((r) => r.id), p.none]; }; const [one, , three] = receipts.map((r) => r.id);
+  assert.deepEqual([was(taken, 'card'), was(coming, 'card'), was(coming, 'load')], [[[one], undefined], [[one], undefined], [[one, three], undefined]]); assert.deepEqual(was(second, 'load'), [[three], undefined], 'what stands behind an earlier bill already is not shown again'); const same = proofOf(late, late.entries.findIndex((e) => e.kind === 'bill'))!; assert.equal(caughtUp(same, late.entries[2], taken, late), same); const first = proofOf(taken, 1)!; assert.equal(caughtUp(first, taken.entries[1], taken, taken), first, 'nothing new');
 });

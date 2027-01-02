@@ -6,7 +6,7 @@ import { CARD_PRICE, loadFee, mostToLoad } from '../../src/core/ledger.ts';
 import type { PublicCard, Purchase, Receipt, TripView } from '../../src/core/protocol.ts';
 import { lang, list, of, said, t, to, usd } from './i18n.ts';
 import { lookUp, type Found } from './lookup.ts';
-import { proofOf, toBanks, type Proof } from './reading.ts';
+import { caughtUp, proofOf, toBanks, type Proof } from './reading.ts';
 
 /** The pot as it is right now, for pages that show an earlier moment: a payment that was on its way then is there by now. */
 export const Latest = createContext<TripView | null>(null);
@@ -113,7 +113,7 @@ const Tap = ({ view, proof }: { view: TripView; proof: Shown }) => {
 
 /** Beside one line of the list. */
 export function Check({ view, i, text, by }: { view: TripView; i: number; /** What the line says. */ text: string; by?: string }) {
-  const e = view.entries[i], proof = e && proofOf(view, i); if (!proof) return null; const card = view.cards.find((c) => c.id === e.card);
+  const latest = useContext(Latest), e = view.entries[i], then = e && proofOf(view, i); if (!then) return null; const proof = latest?.code === view.code ? caughtUp(then, e, view, latest) : then; const card = view.cards.find((c) => c.id === e.card);
   return <Tap view={view} proof={{ title: text, cents: Math.abs(e.cents), who: by, ...proof, card }} />;
 }
 /** The same for the last bill of a card, on the phone it was paid with. */

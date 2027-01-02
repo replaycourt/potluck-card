@@ -42,12 +42,17 @@ export function proofOf(v: Pick<TripView, 'cards' | 'receipts' | 'entries' | 'pu
   const e = v.entries[i], of = (kind: Receipt['kind']) => v.receipts.filter((r) => r.kind === kind), card = v.cards.find((c) => c.id === e.card);
   if (e.kind === 'in') return { moved: of('pay').filter((r) => r.state === 'confirmed' || r.state === 'offline') };
   if (e.kind === 'back') return { moved: of('back').filter((r) => !r.by), bank: of('back').filter((r) => r.by) };
-  if (e.kind === 'lost' || !card) return null;
+  if (!card) return null;
   const all = of('load').filter((r) => r.card === e.card), open = v.settled || card.closed ? 'never' as const : 'coming' as const; // what was on its way then stays so in the books, and nothing comes any more
-  if (e.kind === 'card') { const moved = all.slice(0, 1); return moved.length ? { moved } : card.loading ? { moved, none: open } : card.status === 'taken' ? { moved, none: 'first' } : null; }
-  const { loads: moved } = fetchedFor(v)[i]; if (e.kind === 'over') return moved.length ? { moved } : null;
+  if (e.kind === 'card') { const moved = all.slice(0, 1); return moved.length ? { moved } : card.loading ? { moved, none: open } : card.status === 'taken' ? { moved, none: open === 'never' ? open : 'first' } : null; }
+  const { loads: moved } = fetchedFor(v)[i]; if (e.kind === 'over' || e.kind === 'lost') return moved.length ? { moved } : null; // what is lost had left the pot, unless it never arrived
   if (e.kind === 'load') return moved.length ? { moved } : { moved, none: card.loading && (open === 'coming' || !all.length) ? open : 'rest' };
   const nth = v.entries.slice(0, i).filter((x) => x.kind === 'bill' && x.card === e.card).length, purchase = v.purchases.filter((p) => p.card === e.card && p.approved)[nth]; return { moved, purchase, ...(moved.length ? {} : { none: 'there' as const }) };
+}
+
+/** A page may show an earlier moment. What was still to come then may be there by `now`. */
+export function caughtUp(p: Proof, e: TripView['entries'][number], then: Pick<TripView, 'receipts'>, now: Pick<TripView, 'receipts'>): Proof {
+  if (p.none !== 'first' && p.none !== 'coming') return p; const since = now.receipts.filter((r) => r.kind === 'load' && r.card === e.card && !then.receipts.some((x) => x.id === r.id)), moved = e.kind === 'card' ? since.slice(0, 1) : since; return moved.length ? { ...p, moved, none: undefined } : p;
 }
 
 export interface Taken { id: string; holder: string }
