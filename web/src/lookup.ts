@@ -26,3 +26,12 @@ export async function lookUp(signature: string, pot: string, ask: typeof fetch =
   } catch { break; } // the other one may answer
   return heard ? 'missing' : 'away';
 }
+
+/** What is shown while it is looked for, again and again until it is there for good. `again`: ask once more in a moment. */
+export interface Look { seen: Found | 'looking' | 'missing' | 'away'; rounds: number; again: boolean }
+export const FIRST: Look = { seen: 'looking', rounds: 0, again: true };
+const ROUNDS = 8;
+/** What was found once stays found, whoever is silent afterwards. A payment of this moment may not have got around to every door yet: it is only called missing after a few seconds. */
+export function after(p: Look, x: Found | 'missing' | 'away'): Look {
+  const rounds = p.rounds + 1, seen = typeof x === 'object' ? x : typeof p.seen === 'object' ? p.seen : x === 'missing' && rounds <= 2 ? 'looking' : x; return { seen, rounds, again: rounds < ROUNDS && (typeof seen === 'object' ? !seen.final : x === 'missing') };
+}

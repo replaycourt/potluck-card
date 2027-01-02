@@ -5,7 +5,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { CARD_PRICE, loadFee, mostToLoad } from '../../src/core/ledger.ts';
 import type { PublicCard, Purchase, Receipt, TripView } from '../../src/core/protocol.ts';
 import { lang, list, of, said, t, to, usd } from './i18n.ts';
-import { lookUp, type Found } from './lookup.ts';
+import { after, FIRST, lookUp, type Look } from './lookup.ts';
 import { caughtUp, proofOf, toBanks, type Proof } from './reading.ts';
 
 /** The pot as it is right now, for pages that show an earlier moment: a payment that was on its way then is there by now. */
@@ -22,23 +22,22 @@ function whose(v: TripView, r: Receipt, me?: string): string {
   return list([...rest, ...(examples ? [examples === 1 ? t('1 example family') : t('{n} example families', { n: examples })] : [])]);
 }
 
-type Seen = Found | 'looking' | 'missing' | 'away';
 /** Asks the ledger as long as the receipt is open and the entry is not there for good. */
-function useLookup(signature: string | undefined, pot: string | null): [Seen, () => void] {
-  const [seen, setSeen] = useState<Seen>('looking'), [round, setRound] = useState(0);
+function useLookup(signature: string | undefined, pot: string | null): [Look, () => void] {
+  const [look, setLook] = useState(FIRST), [round, setRound] = useState(0);
   useEffect(() => {
-    if (!signature || !pot) return; let stop = false, timer = 0, tries = 0, rounds = 0, found = false; setSeen('looking');
-    const look = async () => { const x = await lookUp(signature, pot); if (stop) return; const there = typeof x === 'object'; found ||= there; if (there || (!found && (++tries > 2 || x !== 'missing'))) setSeen(x); /* what was found once stays found, and a payment of this moment may not have got around to every door */ if (++rounds < 8 && (there ? !x.final : found || x === 'missing')) timer = window.setTimeout(look, 4000); };
-    look(); return () => { stop = true; clearTimeout(timer); };
+    if (!signature || !pot) return; let stop = false, timer = 0, now = FIRST; setLook(FIRST);
+    const ask = async () => { const x = await lookUp(signature, pot); if (stop) return; setLook(now = after(now, x)); if (now.again) timer = window.setTimeout(ask, 4000); };
+    ask(); return () => { stop = true; clearTimeout(timer); };
   }, [signature, pot, round]);
-  return [seen, () => setRound(round + 1)];
+  return [look, () => setRound(round + 1)];
 }
 
 const Part = ({ title, source, own, children }: { title: string; source: string; /** It stands in the public ledger. */ own?: boolean; children: ComponentChildren }) => <section class={`proof ${own ? 'ledger' : ''}`}><h3>{title}</h3><p class="source">{source}</p>{children}</section>;
 
 /** One transfer into the pot or out of it. */
 function Moved({ view, receipt: r, title, me, children }: { view: TripView; receipt: Receipt; title: string; me?: string; /** How the amount is made up. */ children?: ComponentChildren }) {
-  const [seen, again] = useLookup(r.signature, view.potAddress), found = typeof seen === 'object' ? seen : null, right = found && found.moved === (r.kind === 'pay' ? r.cents : -r.cents), people = r.members?.length ?? 0;
+  const [{ seen, again: asks }, again] = useLookup(r.signature, view.potAddress), found = typeof seen === 'object' ? seen : null, right = found && found.moved === (r.kind === 'pay' ? r.cents : -r.cents), people = r.members?.length ?? 0;
   if (r.state === 'sending') return <Part title={title} source={t('Not in the public ledger yet')}><p>{t('This payment is on its way. In a few seconds you will see it here.')}</p></Part>;
   if (!r.signature) return <Part title={title} source={t('Not in the public ledger')}><p>{t('Nothing was really sent here: the demo could not use the test network then. The pot counts it all the same: it is test money.')}</p></Part>;
   return <Part own title={title} source={t('Public ledger: Solana, test version')}>
@@ -46,8 +45,8 @@ function Moved({ view, receipt: r, title, me, children }: { view: TripView; rece
       : seen === 'away' ? t('The ledger is not responding right now, so your browser could not look it up. Try again later.')
       : seen === 'missing' ? t('The ledger shows nothing under this number right now. Try again later.')
       : !right ? t('Careful: the entry says another amount, {there}.', { there: moved(found!.moved) })
-      : found!.final ? t('Your browser has just looked it up itself: the entry is there and final.') : t('Your browser has just looked it up itself: the entry is there. In a few seconds it is final.')}{right && found!.at && <small>{t('Entered on {time}.', { time: when(found!.at) })}</small>}{!found && r.at !== undefined && <small>{t('By our own records it was sent on {time}.', { time: when(r.at) })}</small>}</p>
-    {(seen === 'away' || seen === 'missing') && <button type="button" class="btn soft" onClick={again}>{t('Look again')}</button>}
+      : found!.final ? t('Your browser has just looked it up itself: the entry is there and final.') : asks ? t('Your browser has just looked it up itself: the entry is there. In a few seconds it is final.') : t('Your browser has just looked it up itself: the entry is there. Whether it is final it could not see yet.')}{right && found!.at && <small>{t('Entered on {time}.', { time: when(found!.at) })}</small>}{!found && r.at !== undefined && <small>{t('By our own records it was sent on {time}.', { time: when(r.at) })}</small>}</p>
+    {!asks && !(found?.final) && <button type="button" class="btn soft" onClick={again}>{t('Look again')}</button>}
     <dl class="both"><div><dt>{t('In this demo')}</dt><dd>{usd(r.cents)}</dd></div><div><dt>{found ? t('In the ledger') : t('Expected in the ledger')}</dt><dd>{moved(found && !right ? found.moved : r.cents)}</dd></div></dl>
     {(!found || right) && <p>{t('The same transfer, scaled down because test money is scarce: {usd} ÷ 10,000 = {usdc}. USDC are digital dollars.', { usd: usd(r.cents), usdc: moved(r.cents) })}</p>}
     {children}
@@ -63,9 +62,9 @@ function Bank({ receipt: r, who }: { receipt: Receipt; who?: string }) {
   const card = r.by === 'card', back = r.kind === 'back', amount = usd(r.cents), came = r.transfer?.came ?? r.cents;
   return <Part title={back ? (who ? t(card ? '{who}: back onto the bank card' : '{who}: back to the bank account', { who }) : card ? t('Back onto the bank card') : t('Back to the bank account')) : card ? t('From the bank card') : t('From the bank account')} source={r.state === 'played' ? t('Acted out') : t('Reported by the payment service Stripe, in test mode')}>
     <p>{back ? (r.state === 'played' ? t('With real money {amount} would go back to the bank account now. In this test that is only said.', { amount }) : r.state === 'sending' ? t('{amount} is on its way back.', { amount }) : r.state === 'confirmed' ? t('The payment service has told us that {amount} went back onto the test card.', { amount }) : t('It did not work. It was test money.'))
-      : card ? t('The payment service has told us that the test card paid {amount}.', { amount }) : t('The payment service has told us that {amount} arrived. How much arrives you say yourself in this demo: no bank sends anything.', { amount: usd(came) })}{!back && came > r.cents && ` ${t('Only what was announced counts, {amount}. The rest goes back.', { amount })}`}</p>
+      : card ? t('The payment service has told us that the test card paid {amount}.', { amount }) : t('The payment service has told us that {amount} arrived. How much arrives you say yourself in this demo: no bank sends anything.', { amount: usd(came) })}{!back && came > r.cents && ` ${t('Only what was announced counts, {amount}. The rest goes back, which in this test is only acted out.', { amount })}`}</p>
     {(r.bankAt ?? (back ? r.at : undefined)) && <p>{t('Reported on {time}.', { time: when((r.bankAt ?? r.at)!) })}</p>}
-    <p>{t('This part is not in the public ledger.')} {!back && r.signature && t('{amount} then went into the pot, and that transfer is in it.', { amount })}</p>
+    <p>{t('This part is not in the public ledger.')} {!back && r.signature && t('{amount} then went into the pot, and that transfer is in the ledger.', { amount })}</p>
   </Part>;
 }
 

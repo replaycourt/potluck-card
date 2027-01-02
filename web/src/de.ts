@@ -669,7 +669,7 @@ export const de: Record<string, string> = {
   'The payment service has told us that {amount} arrived. How much arrives you say yourself in this demo: no bank sends anything.': 'Der Zahlungsdienst hat uns gemeldet, dass {amount} angekommen sind. Wie viel ankommt, sagst du in dieser Vorführung selbst: Keine Bank überweist etwas.',
   'Reported on {time}.': 'Gemeldet am {time} Uhr.',
   'This part is not in the public ledger.': 'Dieser Teil steht nicht im öffentlichen Kassenbuch.',
-  '{amount} then went into the pot, and that transfer is in it.': 'Danach kamen {amount} in den Topf, und diese Überweisung steht darin.',
+  '{amount} then went into the pot, and that transfer is in the ledger.': 'Danach kamen {amount} in den Topf, und diese Überweisung steht im Kassenbuch.',
   'Paid at the till': 'An der Kasse bezahlt',
   'Simulated by our own server': 'Von unserem eigenen Server nachgespielt',
   'Reported by the card service Vibed, in its test version': 'Meldung des Kartendienstes Vibed, in der Testversion',
@@ -710,6 +710,7 @@ export const de: Record<string, string> = {
   'This is left from the money for an earlier payment. The transfer is in the receipt there.': 'Das ist übrig von dem Geld für eine frühere Zahlung. Die Überweisung steht dort im Beleg.',
   'This one transfer pays back {n} people together, you among them.': 'Mit dieser einen Überweisung bekommen {n} Leute zusammen ihr Geld zurück, du auch.',
   'No transfer was entered for this: the card service never told us that the money had arrived.': 'Dafür wurde keine Überweisung eingetragen: Der Kartendienst hat nie gemeldet, dass das Geld angekommen ist.',
-  'Only what was announced counts, {amount}. The rest goes back.': 'Es zählt nur, was angekündigt war, {amount}. Der Rest geht zurück.',
+  'Only what was announced counts, {amount}. The rest goes back, which in this test is only acted out.': 'Es zählt nur, was angekündigt war, {amount}. Der Rest geht zurück, in diesem Test wird das nur gespielt.',
   'No money ever went onto this card, so nothing has left the pot for it.': 'Auf diese Karte ging nie Geld, also hat dafür auch nichts den Topf verlassen.',
+  'Your browser has just looked it up itself: the entry is there. Whether it is final it could not see yet.': 'Dein Browser hat gerade selbst nachgesehen: Der Eintrag steht dort. Ob er endgültig bestätigt ist, konnte er noch nicht sehen.',
 };
